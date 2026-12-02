@@ -1,6 +1,7 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Inject, NotFoundException, Param, Patch, Post } from "@nestjs/common";
-import { exampleItems, parseCreateItem, parseUpdateItem } from "@app/contract";
-import type { Health, Item } from "@app/contract";
+import { randomUUID } from "node:crypto";
+import { BadRequestException, Body, Controller, Get, HttpCode, Inject, Logger, NotFoundException, Param, Patch, Post } from "@nestjs/common";
+import { answerQuestion, exampleDocuments, exampleItems, explainQuestion, parseAsk, parseCreateItem, parseUpdateItem } from "@app/contract";
+import type { Answer, DocumentSummary, Health, Item } from "@app/contract";
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 
@@ -23,6 +24,35 @@ export class HealthController {
   @Get()
   health(): Health {
     return { ok: true, data: this.store.kind };
+  }
+}
+
+/** As pastas da mesa, na ordem em que aparecem. Só o resumo: o texto dos itens não sai daqui. */
+@Controller("documents")
+export class DocumentsController {
+  @Get()
+  list(): DocumentSummary[] {
+    return exampleDocuments.map((doc) => ({ ...doc }));
+  }
+}
+
+/**
+ * A pergunta do chat. O motor (packages/contract/src/engine) decide e monta a resposta; aqui só entram o id e a
+ * hora, e o registro: a recusa grava a categoria (sem a pergunta) e a abstenção grava o encaminhamento ao atendimento.
+ */
+@Controller("ask")
+export class AskController {
+  private readonly logger = new Logger("Ask");
+
+  @Post()
+  @HttpCode(200)
+  ask(@Body() body: unknown): Answer {
+    const { question } = valid(parseAsk(body));
+    const answer = answerQuestion(question, { id: randomUUID(), now: new Date() });
+    if (answer.kind === "refused") this.logger.warn(`refused: ${explainQuestion(question).reason}`);
+    // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
+    if (answer.kind === "abstained") this.logger.log(`handoff: ${JSON.stringify(question)}`);
+    return answer;
   }
 }
 

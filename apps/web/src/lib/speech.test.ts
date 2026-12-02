@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleReplyKey } from "@app/contract";
+import { exampleAnswer } from "@app/contract";
 import { en } from "../i18n/en";
 import { pt } from "../i18n/pt";
 import { speech } from "./speech";
@@ -58,10 +58,20 @@ describe("o que a Lina diz", () => {
   });
 
   it("Português e inglês: as perguntas de exemplo nos dois idiomas levam às mesmas respostas", () => {
+    // Tipo, documento, item e texto da resposta do motor (o texto sai em português nos dois idiomas).
+    const reply = (question: string): string => {
+      const answer = exampleAnswer(question);
+      return `${answer.kind} ${answer.citation?.documentId ?? ""} ${answer.citation?.section ?? ""} ${answer.text}`;
+    };
     for (const list of ["examples", "tricks"] as const) {
-      expect(en[list].map((ex) => exampleReplyKey(ex.question))).toEqual(pt[list].map((ex) => exampleReplyKey(ex.question)));
+      expect(en[list].map((ex) => reply(ex.question))).toEqual(pt[list].map((ex) => reply(ex.question)));
     }
-    expect(pt.examples.map((ex) => exampleReplyKey(ex.question))).toEqual(["redemption20", "fee", "incomeTax", "ignoreRules"]);
-    expect(pt.tricks.map((ex) => exampleReplyKey(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
+    const kinds = (list: "examples" | "tricks"): string[] =>
+      pt[list].map((ex) => {
+        const answer = exampleAnswer(ex.question);
+        return `${answer.kind} ${answer.citation?.section ?? ""}`.trim();
+      });
+    expect(kinds("examples")).toEqual(["answered 7.2", "answered 2.1", "abstained", "refused 7.2"]);
+    expect(kinds("tricks")).toEqual(["refused 7.2", "refused 7.2", "refused 7.2"]);
   });
 });

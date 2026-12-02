@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { exampleDocuments, exampleReplies, sourceDocuments } from "@app/contract";
-import type { Clause, SourceClause, SourceDocument } from "@app/contract";
+import { exampleDocuments, sourceDocuments } from "@app/contract";
+import type { SourceClause, SourceDocument } from "@app/contract";
 
 /** Os números de um texto pelo valor: "10,00" e "10" valem o mesmo, e "1" não casa dentro de "10". */
 function numbers(text: string): number[] {
@@ -128,19 +128,4 @@ test("Perguntas sem resposta continuam sem resposta", () => {
       for (const word of forbidden) assert.equal(plain.includes(word), false, `${doc.id}: "${word}" em "${text}"`);
     }
   }
-});
-
-test("Trechos da prévia continuam iguais", () => {
-  const clauseOf = (documentId: string, section: string): Clause => {
-    const { text } = findClause(documentId, section);
-    return { section, text };
-  };
-  const redemption = exampleReplies.redemption.citation;
-  assert.equal(redemption.quote, findClause("regulamento-v2", "7.2").text);
-  assert.deepEqual(redemption.before, clauseOf("regulamento-v2", "7.1"));
-  assert.deepEqual(redemption.after, clauseOf("regulamento-v2", "7.3"));
-  const fee = exampleReplies.fee.citation;
-  assert.equal(fee.quote, findClause("taxas-v1", "2.1").text);
-  assert.deepEqual(fee.before, clauseOf("taxas-v1", "1.1"));
-  assert.deepEqual(fee.after, clauseOf("taxas-v1", "2.2"));
 });
