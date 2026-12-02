@@ -29,7 +29,7 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 ## Estrutura
 
 ```
-packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts) e dados de exemplo (fixtures/)
+packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts), dados de exemplo (fixtures/), o motor de exemplo (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts). Os testes dele ficam em apps/web/src/api/*.test.ts
 apps/api            NestJS. Responde no formato do contrato. Dados em memória ou no PostgreSQL (items.store.ts)
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md

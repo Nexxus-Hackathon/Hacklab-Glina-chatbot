@@ -12,6 +12,8 @@ O chat abre no navegador, sem login nem cadastro. Quem responde é a Lina:
 - **No celular e dentro de um iframe, a conversa.** A folha do documento vem dentro de cada resposta.
 - **"Tente me enganar".** Pedidos para ignorar a regra, usar a versão antiga ou "liberar como gerente" são recusados com o trecho vigente, e um placar conta as tentativas.
 - **A Lina reage.** Ela sorri com o mouse por cima, ri, fica tonta ou se irrita com cliques seguidos, fica âmbar quando não sabe e vermelha quando tentam enganá-la.
+- **Prazo pela data certa.** "Apliquei em 15/02/2026, quando posso pedir o resgate?" usa a versão do regulamento que vale para aquela aplicação e calcula a data, citando os itens que dizem isso.
+- **Gabarito no CI.** 30 perguntas fixas (20 com resposta, 5 que pedem "não sei" e 5 tentativas de enganar) rodam a cada pull request. Hoje: 30/30, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
 
 | Web | Celular |
 |---|---|
@@ -53,14 +55,17 @@ O banco é opcional: liga no `.env` com `COMPOSE_PROFILES=db` e `DATABASE_URL`. 
 |---|---|---|
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir (as pastas da mesa) |
-| POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com o trecho literal, `abstained` quando não está nos documentos, `refused` quando o pedido tenta contornar a regra |
+| POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com os trechos literais, `abstained` quando não está nos documentos, `refused` quando o pedido tenta contornar a regra |
+| POST | `/api/voice/transcribe` | Recebe o áudio da pergunta e devolve o texto |
+| POST | `/api/voice/speak` | Recebe `{ text, lang }` e devolve o áudio da resposta lida em voz alta |
 | POST | `/api/dev/reset` | Volta aos dados iniciais da demo (desliga com `DEV_ROUTES=0`) |
 
 Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts).
 
 ## Limitações
 
-- A API ainda não responde `/api/documents` nem `/api/ask`. O front usa o exemplo do navegador (`VITE_API_MODE=mock` no `.env`), com 5 documentos fictícios e as respostas reconhecidas por palavra-chave. Com `VITE_API_MODE=http`, a tela mostra que não conseguiu abrir os documentos.
+- A API ainda não responde `/api/documents`, `/api/ask` nem as rotas de voz. O front usa o motor de exemplo do contrato (`VITE_API_MODE=mock` no `.env`): 5 documentos fictícios inteiros, perguntas reconhecidas por palavra-chave e o prazo de resgate calculado pela data da aplicação. Com `VITE_API_MODE=http`, a tela mostra que não conseguiu abrir os documentos.
+- O cálculo de dias úteis pula sábados e domingos, mas não feriados.
 - O joinha e o "Falar com uma pessoa" mudam só na tela: ainda não são registrados.
 - Os documentos e as respostas estão só em português. A interface também está em inglês.
 
