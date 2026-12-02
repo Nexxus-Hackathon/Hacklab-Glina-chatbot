@@ -492,6 +492,9 @@ button { font: inherit; }
 
 .lina-col { flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 40px; }
 .lina-col__hint { color: var(--muted); font-size: 13px; text-align: center; }
+/* O balão tem altura reservada (quatro linhas): trocar o texto, como com o mouse em cima, não move a Lina. Se ela se
+   movesse, sairia de baixo do mouse, o texto voltaria e ela ficaria subindo e descendo sem parar. */
+.lina-col__say { min-height: 112px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .trick-toggle {
   min-height: 44px;
   display: inline-flex;
