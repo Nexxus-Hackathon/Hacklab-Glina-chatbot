@@ -31,6 +31,7 @@ export function ChatView({
   gab,
   speaker,
   embed,
+  hush,
   onClose,
 }: {
   conv: Conversation;
@@ -39,6 +40,8 @@ export function ChatView({
   gab: Gabarito;
   speaker: Speaker;
   embed: EmbedPage | null;
+  /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
+  hush: number;
   onClose?: () => void;
 }) {
   const { t } = useI18n();
@@ -162,7 +165,7 @@ export function ChatView({
 
       <div className="chat-page__bottom">
         {conv.turns.length > 0 && <Pills className="pills--scroll" examples={conv.trick ? t.tricks : t.examples} busy={conv.pending} onPick={conv.send} />}
-        <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} />
+        <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         <Footer compact onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} />
       </div>
 

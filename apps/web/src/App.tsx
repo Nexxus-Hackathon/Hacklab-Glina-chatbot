@@ -10,7 +10,7 @@ import { useGabarito } from "./hooks/useGabarito";
 import { useViewport } from "./hooks/useViewport";
 import { useSpeaker } from "./hooks/useVoice";
 import { splashMs } from "./lib/layout";
-import { WIDGET_CLOSE_MESSAGE, pageParams } from "./lib/widget";
+import { isWidgetMessage, pageParams, widgetMessage } from "./lib/widget";
 
 /**
  * A tela da Lina. A partir de 900 px de largura, a mesa; abaixo disso (celular e iframe), a conversa. As duas usam a
@@ -48,27 +48,44 @@ export function App() {
     if (!conversation.turns.length) stopSpeaking();
   }, [conversation.turns.length, stopSpeaking]);
 
-  const closeWidget = useCallback(() => {
+  // Chat do widget fechado: a leitura para e o microfone fecha sem enviar nada (`hush` chega ao campo).
+  const [hush, setHush] = useState(0);
+  const silence = useCallback(() => {
     stopSpeaking();
-    window.parent.postMessage({ type: WIDGET_CLOSE_MESSAGE }, "*");
+    setHush((n) => n + 1);
   }, [stopSpeaking]);
+  const closeWidget = useCallback(() => {
+    silence();
+    window.parent.postMessage(widgetMessage("close"), "*");
+  }, [silence]);
+
   useEffect(() => {
     if (!inWidget) return;
+    // o widget.js tira o botão redondo da frente (em tela cheia) só depois deste aviso: o "Fechar" já está aqui
+    window.parent.postMessage(widgetMessage("ready"), "*");
     const onKey = (event: KeyboardEvent) => {
       // com o placar aberto, o Esc fecha só o placar
       if (event.key === "Escape" && !gabaritoOpen) closeWidget();
     };
+    // fechado pela página (botão redondo ou Esc fora do chat); a origem da página é a do site, que não conhecemos
+    const onMessage = (event: MessageEvent) => {
+      if (event.source === window.parent && isWidgetMessage(event.data, "hidden")) silence();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [inWidget, gabaritoOpen, closeWidget]);
+    window.addEventListener("message", onMessage);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("message", onMessage);
+    };
+  }, [inWidget, gabaritoOpen, closeWidget, silence]);
 
   return (
     <>
       <div className="app" aria-hidden={splash || undefined}>
         {layout === "desk" ? (
-          <DeskView conv={conversation} documents={documents} gab={gabarito} speaker={speaker} embed={embed} />
+          <DeskView conv={conversation} documents={documents} gab={gabarito} speaker={speaker} embed={embed} hush={hush} />
         ) : (
-          <ChatView conv={conversation} documents={documents} embedded={embedded} gab={gabarito} speaker={speaker} embed={embed} onClose={inWidget ? closeWidget : undefined} />
+          <ChatView conv={conversation} documents={documents} embedded={embedded} gab={gabarito} speaker={speaker} embed={embed} hush={hush} onClose={inWidget ? closeWidget : undefined} />
         )}
       </div>
       {splash && <Splash duration={splashFor} documents={documents.data} onDone={hideSplash} />}

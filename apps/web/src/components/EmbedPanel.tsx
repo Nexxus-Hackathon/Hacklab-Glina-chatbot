@@ -24,8 +24,13 @@ export function EmbedPanel({ onClose }: { onClose: () => void }) {
   const snippet = useMemo(() => widgetSnippet(appUrl()), []);
   const preview = useMemo(() => previewPage(snippet, lang, t.embedSample), [snippet, lang, t.embedSample]);
 
+  // abre com o foco no título; ao fechar, o foco volta para onde estava (o link ou o botão que abriu)
   useEffect(() => {
+    const before = document.activeElement;
     heading.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
   }, []);
 
   useEffect(() => {

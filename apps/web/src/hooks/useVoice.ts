@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@app/contract";
 import { VOICE_MODE, api } from "../api";
 import { useI18n } from "../i18n";
-import { VOICE_SOUND_LEVEL, microphoneProblem, pickVoice, recognitionProblem, sayAloud, shouldStopListening, soundLevel, speechLang, voiceButtons } from "../lib/voice";
+import { VOICE_SOUND_LEVEL, microphoneProblem, pickVoice, recognitionProblem, sayAloud, shouldStopListening, soundLevel, speechLang, voiceButtons, voiceLangs } from "../lib/voice";
 import type { VoiceProblem, VoiceSupport } from "../lib/voice";
 
 /** O reconhecimento de fala do navegador. Não está nos tipos do TypeScript: aqui só o que a tela usa. */
@@ -37,11 +37,13 @@ export function browserVoiceSupport(): VoiceSupport {
 export interface VoiceInput {
   /** Se o microfone aparece. */
   available: boolean;
-  /** Microfone aberto, ou o áudio indo para a API transcrever. */
-  listening: boolean;
+  /** Ouvindo (microfone aberto) ou transcrevendo (o áudio foi para a API, no modo api). */
+  state: "idle" | "listening" | "transcribing";
   problem: VoiceProblem | null;
-  /** Começa a ouvir; tocar de novo para (e o que foi ouvido é enviado). */
+  /** Começa a ouvir; tocar de novo para, e o que foi ouvido é enviado. Transcrevendo, não faz nada. */
   toggle(): void;
+  /** Para tudo sem enviar nada: o chat do widget fechou, por exemplo. */
+  cancel(): void;
   clearProblem(): void;
 }
 
@@ -51,14 +53,14 @@ export interface VoiceInput {
  * `onText`.
  */
 export function useVoiceInput(onText: (text: string) => void): VoiceInput {
-  const { lang } = useI18n();
+  const lang = voiceLangs(useI18n().lang).listen;
   const [support] = useState(browserVoiceSupport);
   const available = voiceButtons(VOICE_MODE, support).mic;
-  const [listening, setListening] = useState(false);
+  const [state, setState] = useState<VoiceInput["state"]>("idle");
   const [problem, setProblem] = useState<VoiceProblem | null>(null);
-  // para de ouvir e envia o que ouviu
+  // para de ouvir e envia o que ouviu; null enquanto não há o que parar (pedindo permissão, transcrevendo)
   const stopRef = useRef<(() => void) | null>(null);
-  // para tudo sem enviar nada (sair da tela, ou desistir enquanto a API transcreve)
+  // para tudo sem enviar nada
   const cancelRef = useRef<(() => void) | null>(null);
   const onTextRef = useRef(onText);
   useEffect(() => {
@@ -88,48 +90,80 @@ export function useVoiceInput(onText: (text: string) => void): VoiceInput {
       if (found && !cancelled) setProblem(found);
     };
     recognition.onend = () => {
+      if (cancelled) return;
       stopRef.current = null;
       cancelRef.current = null;
-      setListening(false);
-      if (!cancelled) deliver(heard);
+      setState("idle");
+      deliver(heard);
     };
     stopRef.current = () => recognition.stop();
     cancelRef.current = () => {
       cancelled = true;
+      stopRef.current = null;
+      cancelRef.current = null;
+      setState("idle");
       recognition.abort();
     };
-    setListening(true);
+    setState("listening");
     try {
       recognition.start();
     } catch {
       stopRef.current = null;
       cancelRef.current = null;
-      setListening(false);
+      setState("idle");
       setProblem("failed");
     }
   }, [lang, deliver]);
 
   const listenWithApi = useCallback(async () => {
-    setListening(true);
+    // pedindo permissão: tocar de novo (ou fechar o chat) desiste antes de o microfone abrir
+    let cancelled = false;
+    const giveUp = () => {
+      cancelled = true;
+      stopRef.current = null;
+      cancelRef.current = null;
+      setState("idle");
+    };
+    cancelRef.current = giveUp;
+    setState("listening");
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch (error) {
-      setListening(false);
+      if (cancelled) return;
+      cancelRef.current = null;
+      setState("idle");
       setProblem(microphoneProblem(error));
       return;
     }
+    const release = () => stream.getTracks().forEach((track) => track.stop());
+    if (cancelled) {
+      release();
+      return;
+    }
 
-    const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+    let recorder: MediaRecorder;
+    let context: AudioContext;
+    let analyser: AnalyserNode;
+    try {
+      recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+      context = new AudioContext();
+      analyser = context.createAnalyser();
+      analyser.fftSize = 2048;
+      context.createMediaStreamSource(stream).connect(analyser);
+    } catch {
+      release();
+      giveUp();
+      setProblem("failed");
+      return;
+    }
+
     const chunks: Blob[] = [];
-    const context = new AudioContext();
-    const analyser = context.createAnalyser();
-    analyser.fftSize = 2048;
-    context.createMediaStreamSource(stream).connect(analyser);
     const samples = new Float32Array(analyser.fftSize);
     const startedAt = performance.now();
     let lastSoundAt: number | null = null;
-    // por que parou: a pessoa tocou de novo, silêncio depois de falar, nada falado, ou saiu da tela
+    // por que parou: a pessoa tocou de novo, silêncio depois de falar, nada falado, ou desistiu
     let ending: "tap" | "silence" | "nothing" | "cancel" = "tap";
 
     const stop = () => {
@@ -150,31 +184,46 @@ export function useVoiceInput(onText: (text: string) => void): VoiceInput {
     };
     recorder.onstop = () => {
       window.clearInterval(timer);
-      stream.getTracks().forEach((track) => track.stop());
+      release();
       void context.close();
       stopRef.current = null;
-      cancelRef.current = null;
-      if (ending === "cancel" || ending === "nothing" || !chunks.length) {
-        setListening(false);
+      if (ending === "cancel") return;
+      if (ending === "nothing" || !chunks.length) {
+        cancelRef.current = null;
+        setState("idle");
         return;
       }
       const controller = new AbortController();
-      cancelRef.current = () => controller.abort();
+      const done = () => {
+        if (cancelRef.current === abort) cancelRef.current = null;
+        setState("idle");
+      };
+      const abort = () => {
+        controller.abort();
+        done();
+      };
+      cancelRef.current = abort;
+      setState("transcribing");
       api
         .transcribe(new Blob(chunks, { type: "audio/webm" }), lang, controller.signal)
-        .then((transcript) => (transcript.text.trim() ? deliver(transcript.text) : setProblem("failed")))
+        .then((transcript) => {
+          // desistiu no meio (sem AbortSignal.any, o pedido não é cortado): o texto não vai
+          if (controller.signal.aborted) return;
+          if (transcript.text.trim()) deliver(transcript.text);
+          else setProblem("failed");
+        })
         .catch(() => {
           if (!controller.signal.aborted) setProblem("failed");
         })
         .finally(() => {
-          cancelRef.current = null;
-          setListening(false);
+          if (!controller.signal.aborted) done();
         });
     };
 
     stopRef.current = stop;
     cancelRef.current = () => {
       ending = "cancel";
+      giveUp();
       stop();
     };
     recorder.start();
@@ -182,19 +231,21 @@ export function useVoiceInput(onText: (text: string) => void): VoiceInput {
 
   const toggle = useCallback(() => {
     setProblem(null);
-    if (listening) {
-      // ouvindo: para e envia; transcrevendo: desiste
+    if (state === "transcribing") return;
+    if (state === "listening") {
+      // ouvindo: para e envia; ainda pedindo permissão: desiste
       (stopRef.current ?? cancelRef.current)?.();
       return;
     }
     if (VOICE_MODE === "api") void listenWithApi();
     else listenInBrowser();
-  }, [listening, listenInBrowser, listenWithApi]);
+  }, [state, listenInBrowser, listenWithApi]);
 
+  const cancel = useCallback(() => cancelRef.current?.(), []);
   useEffect(() => () => cancelRef.current?.(), []);
 
   const clearProblem = useCallback(() => setProblem(null), []);
-  return { available, listening, problem, toggle, clearProblem };
+  return { available, state, problem, toggle, cancel, clearProblem };
 }
 
 /** Toca o áudio até o fim. Parar (`signal`) encerra na hora. */
@@ -263,10 +314,11 @@ export interface Speaker {
 
 /**
  * O "OUVIR" DAS RESPOSTAS. Uma leitura por vez para a tela inteira: tocar em outra resposta troca a leitura. No modo
- * api, o áudio vem de /api/voice/speak; se a API falhar ou demorar, cai para a voz do navegador.
+ * api, o áudio vem de /api/voice/speak; se a API falhar ou demorar, cai para a voz do navegador. Lê no idioma da
+ * resposta, não no da tela (lib/voice.ts).
  */
 export function useSpeaker(): Speaker {
-  const { lang } = useI18n();
+  const lang = voiceLangs(useI18n().lang).read;
   const [support] = useState(browserVoiceSupport);
   const available = voiceButtons(VOICE_MODE, support).listen;
   const [speakingId, setSpeakingId] = useState<string | null>(null);

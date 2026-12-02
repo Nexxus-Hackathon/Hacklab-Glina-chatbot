@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -30,12 +30,15 @@ export function DeskView({
   gab,
   speaker,
   embed,
+  hush,
 }: {
   conv: Conversation;
   documents: UseQueryResult<DocumentSummary[]>;
   gab: Gabarito;
   speaker: Speaker;
   embed: EmbedPage | null;
+  /** Muda quando o microfone precisa parar sem enviar nada. */
+  hush: number;
 }) {
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
@@ -66,6 +69,13 @@ export function DeskView({
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : followed;
   const answer = turn?.status === "done" ? turn.answer : undefined;
   const pile = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id).slice(-6);
+
+  // a resposta sendo lida saiu da mesa (foi para a pilha): sem o botão dela à vista, a leitura para
+  const { speakingId, stop: stopSpeaking } = speaker;
+  const onDesk = turn?.id;
+  useEffect(() => {
+    if (speakingId && speakingId !== onDesk) stopSpeaking();
+  }, [onDesk, speakingId, stopSpeaking]);
 
   return (
     <div className="desk-page">
@@ -208,7 +218,7 @@ export function DeskView({
               )
             )}
           </section>
-          <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} />
+          <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
       </main>
       <Footer onEmbed={embed?.show} />

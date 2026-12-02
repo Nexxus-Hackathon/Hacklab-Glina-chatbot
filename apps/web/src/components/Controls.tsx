@@ -15,12 +15,19 @@ export function AskForm({
   busy,
   onTyping,
   onListening,
+  onListenStart,
+  hush = 0,
   id,
 }: {
   onSend: (q: string) => boolean;
   busy: boolean;
   onTyping: (on: boolean) => void;
+  /** Microfone aberto ou transcrevendo: a Lina fica ouvindo. */
   onListening?: (on: boolean) => void;
+  /** Logo antes de o microfone abrir: a leitura em voz alta para, para o microfone não ouvir a própria Lina. */
+  onListenStart?: () => void;
+  /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
+  hush?: number;
   id: string;
 }) {
   const { t } = useI18n();
@@ -30,10 +37,20 @@ export function AskForm({
     setDraft(question);
     if (onSend(question)) setDraft("");
   });
+  const { cancel: cancelVoice, state: voiceState } = voice;
 
   useEffect(() => {
-    onListening?.(voice.listening);
-  }, [voice.listening, onListening]);
+    onListening?.(voiceState !== "idle");
+  }, [voiceState, onListening]);
+
+  useEffect(() => {
+    if (hush) cancelVoice();
+  }, [hush, cancelVoice]);
+
+  function toggleMic() {
+    if (voiceState === "idle") onListenStart?.();
+    voice.toggle();
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -68,11 +85,11 @@ export function AskForm({
         {voice.available && (
           <button
             type="button"
-            className={`ask__mic${voice.listening ? " ask__mic--on" : ""}`}
-            aria-label={voice.listening ? t.micStop : t.micStart}
-            aria-pressed={voice.listening}
-            disabled={busy && !voice.listening}
-            onClick={voice.toggle}
+            className={`ask__mic${voiceState === "idle" ? "" : " ask__mic--on"}`}
+            aria-label={voiceState === "transcribing" ? t.micSending : voiceState === "listening" ? t.micStop : t.micStart}
+            aria-busy={voiceState === "transcribing" || undefined}
+            disabled={voiceState === "transcribing" || (busy && voiceState === "idle")}
+            onClick={toggleMic}
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <rect x="9" y="3" width="6" height="11" rx="3" />
@@ -96,7 +113,7 @@ export function ListenButton({ speaker, id, text }: { speaker: Speaker; id: stri
   if (!speaker.available) return null;
   const on = speaker.speakingId === id;
   return (
-    <button type="button" className={`listen${on ? " listen--on" : ""}`} aria-pressed={on} onClick={() => speaker.toggle(id, text)}>
+    <button type="button" className={`listen${on ? " listen--on" : ""}`} onClick={() => speaker.toggle(id, text)}>
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         {on ? <rect x="7" y="7" width="10" height="10" rx="1.5" /> : <path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
       </svg>

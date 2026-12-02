@@ -13,6 +13,7 @@ import {
   speechLang,
   spokenText,
   voiceButtons,
+  voiceLangs,
   voiceMode,
 } from "./voice";
 import type { SayAloudIO } from "./voice";
@@ -143,7 +144,9 @@ describe("voz", () => {
     expect(calls).toEqual(["api"]);
   });
 
-  it("Idioma: a voz segue o idioma da tela (pt-BR ou en-US)", () => {
+  it("Idioma: o microfone segue o idioma da tela; o 'Ouvir' lê no idioma da resposta, hoje sempre português", () => {
+    expect(voiceLangs("pt")).toEqual({ listen: "pt", read: "pt" });
+    expect(voiceLangs("en")).toEqual({ listen: "en", read: "pt" });
     expect(speechLang("pt")).toBe("pt-BR");
     expect(speechLang("en")).toBe("en-US");
     const voices = [

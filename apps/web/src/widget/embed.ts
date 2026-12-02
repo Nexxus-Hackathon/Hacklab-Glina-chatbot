@@ -1,5 +1,5 @@
 import { widgetTexts } from "../i18n/widget";
-import { isCloseMessage, widgetCss, widgetFrameUrl, widgetLang, widgetOptions } from "../lib/widget";
+import { isWidgetMessage, widgetCss, widgetFrameUrl, widgetLang, widgetMessage, widgetOptions } from "../lib/widget";
 
 /**
  * O WIDGET.JS, que roda no site de quem colou `<script src="…/widget.js" defer></script>`. Põe a Lina redonda no
@@ -73,6 +73,8 @@ function mountWidget(script: HTMLScriptElement): void {
     const focusInside = root.activeElement === frame;
     show(false);
     if (focusInside) launcher.focus();
+    // o iframe escondido continua vivo: o chat precisa saber que fechou para calar a leitura e o microfone
+    frame?.contentWindow?.postMessage(widgetMessage("hidden"), frameOrigin);
   }
 
   show(false);
@@ -80,16 +82,22 @@ function mountWidget(script: HTMLScriptElement): void {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && isOpen()) close();
   });
-  // Com o foco dentro do chat, o Esc e o "Fechar" chegam por mensagem: só vale a que vem do nosso iframe.
+  // Com o foco dentro do chat, o Esc e o "Fechar" chegam por mensagem: só vale a que vem do nosso iframe. O "pronto"
+  // diz que o chat carregou com o próprio "Fechar": em tela cheia, só então o botão redondo sai da frente.
   window.addEventListener("message", (event) => {
-    if (frame && event.source === frame.contentWindow && event.origin === frameOrigin && isCloseMessage(event.data)) close();
+    if (!frame || event.source !== frame.contentWindow || event.origin !== frameOrigin) return;
+    if (isWidgetMessage(event.data, "close")) close();
+    else if (isWidgetMessage(event.data, "ready")) launcher.classList.add("launcher--ready");
   });
 
-  document.body.append(host);
+  // No <html>, e não no <body>: um transform ou filter no body mudaria a referência do position: fixed, e há sites
+  // que trocam o body inteiro a cada navegação.
+  document.documentElement.append(host);
 }
 
 const script = document.currentScript;
 if (script instanceof HTMLScriptElement) {
-  if (document.body) mountWidget(script);
-  else document.addEventListener("DOMContentLoaded", () => mountWidget(script), { once: true });
+  // o idioma da página (<html lang>) só é certo depois de o documento ser lido
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => mountWidget(script), { once: true });
+  else mountWidget(script);
 }

@@ -12,8 +12,14 @@ export const WIDGET_PANEL = { width: 400, height: 640 } as const;
 /** Abaixo desta largura de tela o chat do widget abre em tela cheia. */
 export const WIDGET_FULLSCREEN_BELOW = 480;
 
-/** Recado que o chat, dentro do iframe do widget, manda para a página quando a pessoa aperta Esc ou "Fechar". */
-export const WIDGET_CLOSE_MESSAGE = "lina:close";
+/**
+ * Recados entre a página e o chat do widget, por postMessage:
+ * - close: o chat pede à página para fechar (Esc ou "Fechar" dentro do chat);
+ * - ready: o chat carregou e já mostra o próprio "Fechar";
+ * - hidden: a página fechou o chat (botão redondo ou Esc fora dele), que então cala a leitura e o microfone.
+ */
+export const WIDGET_MESSAGES = { close: "lina:close", ready: "lina:ready", hidden: "lina:hidden" } as const;
+export type WidgetMessage = keyof typeof WIDGET_MESSAGES;
 
 export type WidgetPosition = "left" | "right";
 
@@ -63,9 +69,14 @@ export function pageParams(search: string): { widget: boolean; lang: Lang | null
   return { widget: params.get("widget") === "1", lang: langOption(params.get("lang")) };
 }
 
-/** Se uma mensagem recebida pela página é o pedido de fechar vindo do chat. */
-export function isCloseMessage(data: unknown): boolean {
-  return typeof data === "object" && data !== null && (data as { type?: unknown }).type === WIDGET_CLOSE_MESSAGE;
+/** O recado no formato que vai pelo postMessage. */
+export function widgetMessage(kind: WidgetMessage): { type: string } {
+  return { type: WIDGET_MESSAGES[kind] };
+}
+
+/** Se o que chegou por postMessage é o recado `kind`. */
+export function isWidgetMessage(data: unknown, kind: WidgetMessage): boolean {
+  return typeof data === "object" && data !== null && (data as { type?: unknown }).type === WIDGET_MESSAGES[kind];
 }
 
 /**
@@ -106,7 +117,8 @@ export function widgetCss(position: WidgetPosition): string {
 .panel iframe { display: block; width: 100%; height: 100%; border: 0; }
 @media (max-width: ${WIDGET_FULLSCREEN_BELOW - 1}px) {
   .panel { top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; max-width: none; max-height: none; border-radius: 0; }
-  .launcher[aria-expanded="true"] { display: none; }
+  /* o botão redondo some só depois que o chat carregou e mostra o próprio "Fechar"; antes, é por ele que se fecha */
+  .launcher--ready[aria-expanded="true"] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .launcher, .launcher__open, .launcher__close { transition: none; }

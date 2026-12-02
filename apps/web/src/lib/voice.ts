@@ -36,9 +36,19 @@ export function voiceButtons(mode: VoiceMode, support: VoiceSupport): { mic: boo
   return { mic: support.recognition, listen: support.synthesis };
 }
 
-/** Idioma da voz: o da tela. */
+/** O código de idioma da voz para pt e en. */
 export function speechLang(lang: Lang): "pt-BR" | "en-US" {
   return lang === "pt" ? "pt-BR" : "en-US";
+}
+
+/**
+ * Em que idioma o microfone ouve e o "Ouvir" lê. O microfone segue a tela: é a pessoa que fala. O "Ouvir" segue o
+ * texto da resposta, que hoje só existe em português (os documentos são em português): lido com voz inglesa, ficaria
+ * incompreensível.
+ */
+export const ANSWER_LANG: Lang = "pt";
+export function voiceLangs(screen: Lang): { listen: Lang; read: Lang } {
+  return { listen: screen, read: ANSWER_LANG };
 }
 
 /** O que o "Ouvir" lê: o texto da resposta e a observação, se houver, até o limite do serviço de voz. */

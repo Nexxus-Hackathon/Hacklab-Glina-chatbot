@@ -63,8 +63,13 @@ export function GabaritoPanel({ gab }: { gab: Gabarito }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { close } = gab;
 
+  // abre com o foco no título; ao fechar, o foco volta para onde estava (o link ou o botão que abriu)
   useEffect(() => {
+    const before = document.activeElement;
     heading.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement && before.isConnected) before.focus();
+    };
   }, []);
 
   useEffect(() => {

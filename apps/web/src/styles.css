@@ -854,6 +854,7 @@ button { font: inherit; }
 .ask__mic svg { width: 20px; height: 20px; }
 .ask__mic:disabled { opacity: 0.45; cursor: default; }
 .ask__mic--on { background: var(--green); color: #fff; animation: mic-pulse 1.4s ease-in-out infinite; }
+.ask__mic--on:disabled { opacity: 0.7; cursor: progress; }
 .listen {
   min-height: 44px;
   display: inline-flex;
