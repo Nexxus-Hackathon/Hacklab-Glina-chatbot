@@ -29,8 +29,8 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 ## Estrutura
 
 ```
-packages/contract   Formato dos dados (types.ts), validação (validate.ts), documentos fictícios (fixtures/), o motor da API (engine/), o motor de exemplo do navegador (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts)
-apps/api            NestJS. Responde no formato do contrato. Dados em memória ou no PostgreSQL (items.store.ts)
+packages/contract   Formato dos dados (types.ts), validação (validate.ts), documentos fictícios e gabaritos (fixtures/), o motor da API (engine/: busca BM25, detectores e divergências), o motor de exemplo do navegador (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts)
+apps/api            NestJS. Responde no formato do contrato, com limite de perguntas por IP (rate-limit.ts). Dados em memória ou no PostgreSQL (items.store.ts)
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
 docs/               Deploy e capturas de tela do README
@@ -107,7 +107,10 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 ## Como o repositório funciona
 
 - `@app/contract` é lido como fonte pelo front (alias no `vite.config.ts`) e como `dist/` pela API. Depois de mexer no contrato, a API só enxerga a mudança após `npm run build -w @app/contract` (os scripts `dev`, `typecheck`, `test` e `build` da raiz fazem isso antes).
-- Mudou texto de documento: rode `npm test`; o gabarito diz o que quebrou.
+- Mudou texto de documento: rode `npm test`; o gabarito diz o que quebrou. `npm run gabarito -w @app/api` mostra o rastro de cada decisão do motor da API.
+- Assunto em que os documentos se contradizem fica em `DIVERGENCES` (`packages/contract/src/fixtures/documents.ts`): os dois motores respondem "não sei" sem citar nenhum lado. Quando o time decidir qual texto vale, tire o assunto da lista, acerte o texto do outro lado e atualize os gabaritos.
+- `POST /api/ask` aceita 30 perguntas por minuto de cada IP (`ASK_RATE_LIMIT`, nunca menos). Testando com `curl` na própria máquina, todas as perguntas vêm do mesmo IP: a 31ª no minuto recebe 429, e reiniciar a API zera a contagem.
+- A demo pública sai sem voz (`VITE_VOICE_MODE=off` no `docker-compose.yml`, no Dockerfile do front e no `.env.example`). O código e os testes da voz ficam; `browser` liga de novo.
 - Os Dockerfiles do front e da API usam a raiz do repositório como contexto, por causa do pacote de contrato. Pacote novo em `packages/` precisa entrar nos dois.
 - Variáveis `VITE_*` entram no JavaScript na hora do build: mudou uma, é preciso `--build`.
 - O `widget.js` sai de um build à parte, feito pelo plugin `lina-widget` do `apps/web/vite.config.ts`: o `npm run build` grava `dist/widget.js` depois do resto, e o `npm run dev` o serve em `/widget.js`. O nginx o entrega sem cache longo, então publicação nova chega aos sites que colaram o código.

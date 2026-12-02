@@ -43,6 +43,8 @@ Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy
 
 O Caddy tira o certificado sozinho. Sem domínio ainda, a aplicação responde por HTTP no IP da máquina. Com a Cloudflare na frente, veja os comentários do Caddyfile.
 
+O limite de perguntas por IP depende de a API achar o IP de quem pergunta. Com Caddy e nginx na frente, `TRUST_PROXY=2` (o padrão). Com a Cloudflare na frente do Caddy, o Caddy vê o IP da Cloudflare: sem configurar o Caddy para confiar nela (`trusted_proxies`) e somar um em `TRUST_PROXY`, os visitantes dividem o limite dos poucos IPs da Cloudflare.
+
 ## 3. Publicar
 
 Da máquina, na pasta `app`:
