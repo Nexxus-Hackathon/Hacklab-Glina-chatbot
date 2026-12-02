@@ -16,8 +16,8 @@ services:
         VITE_API_MODE: ${VITE_API_MODE:-http}
         # /api passa pelo nginx até o serviço `api`. Para outra API, use a URL completa.
         VITE_API_URL: ${VITE_API_URL:-/api}
-        # browser = voz do navegador · api = rotas /api/voice/* · off = sem voz
-        VITE_VOICE_MODE: ${VITE_VOICE_MODE:-browser}
+        # off = sem voz, o padrão da demo pública · browser = voz do navegador · api = rotas /api/voice/* (ainda sem rota)
+        VITE_VOICE_MODE: ${VITE_VOICE_MODE:-off}
     ports:
       - "${WEB_PORT:-8080}:80"
     depends_on:
