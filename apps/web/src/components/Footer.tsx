@@ -20,12 +20,17 @@ function StatusBadge() {
   );
 }
 
-/** O rodapé: o aviso de que tudo é fictício, de onde vêm os dados e a troca de idioma. */
-export function Footer({ compact = false }: { compact?: boolean }) {
+/** O rodapé: o aviso de que tudo é fictício, o placar do gabarito (na conversa), de onde vêm os dados e o idioma. */
+export function Footer({ compact = false, onGabarito }: { compact?: boolean; onGabarito?: () => void }) {
   const { t, lang, setLang } = useI18n();
   return (
     <footer className={`footer${compact ? " footer--compact" : ""}`}>
       <span className="footer__disclaimer">{t.disclaimer}</span>
+      {onGabarito && (
+        <button type="button" className="link footer__gabarito" onClick={onGabarito}>
+          {t.gabaritoTitle}
+        </button>
+      )}
       <span className="footer__tools">
         <StatusBadge />
         <span className="lang" role="group" aria-label={t.languageGroup}>

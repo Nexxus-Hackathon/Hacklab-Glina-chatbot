@@ -44,6 +44,9 @@ export function pokeHoldMs(mood: PokeMood): number {
 
 const POKE_MOTION: Record<PokeMood, Motion> = { happy: "hop", giggle: "jiggle", dizzy: "wobble", grumpy: "huff", angry: "shake" };
 
+/** O placar do gabarito, enquanto o painel está aberto: rodando, ou terminado com ou sem erro. */
+export type GabaritoStatus = "running" | "perfect" | "misses";
+
 export interface LookInput {
   /** Humor de cliques seguidos, enquanto durar. */
   poke: PokeMood | null;
@@ -51,6 +54,7 @@ export interface LookInput {
   typing: boolean;
   phase: Phase;
   trick: boolean;
+  gabarito?: GabaritoStatus | null;
 }
 
 export interface Look {
@@ -60,12 +64,15 @@ export interface Look {
 }
 
 /**
- * Como a Lina aparece. A ordem é a da prioridade: o clique ganha de tudo, depois a raiva de uma tentativa de
- * enganar, depois o que está na mesa, e só então o mouse e a digitação.
+ * Como a Lina aparece. A ordem é a da prioridade: o clique ganha de tudo, depois o placar do gabarito aberto,
+ * depois a raiva de uma tentativa de enganar, depois o que está na mesa, e só então o mouse e a digitação.
  */
-export function linaLook({ poke, hover, typing, phase, trick }: LookInput): Look {
+export function linaLook({ poke, hover, typing, phase, trick, gabarito }: LookInput): Look {
   const base: Tone = trick ? "blue" : "green";
   if (poke) return { mood: poke, tone: poke === "angry" ? "red" : base, motion: POKE_MOTION[poke] };
+  if (gabarito === "running") return { mood: "thinking", tone: base, motion: "none" };
+  if (gabarito === "perfect") return { mood: "happy", tone: base, motion: "hop" };
+  if (gabarito === "misses") return { mood: "abstain", tone: "amber", motion: "none" };
   if (phase === "refused") return { mood: "angry", tone: "red", motion: "shake" };
   if (phase === "searching") return { mood: "thinking", tone: base, motion: "none" };
   if (phase === "abstained" || phase === "error") return { mood: "abstain", tone: "amber", motion: "none" };

@@ -4,20 +4,23 @@ import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
 import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation } from "../hooks/useConversation";
+import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import { angerLevel, linaLook } from "../lib/lina";
 import { speech } from "../lib/speech";
 import { AskForm, Feedback, Pills, Score, ShieldIcon } from "./Controls";
 import { Footer } from "./Footer";
+import { GabaritoCard, GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
-import { EmptyFolder, Folders, Sheet } from "./Papers";
+import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
 
 /**
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
- * à direita, e as anteriores viram uma pilha de folhas no pé da mesa.
+ * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
+ * gabarito abre por cima da mesa.
  */
-export function DeskView({ conv, documents }: { conv: Conversation; documents: UseQueryResult<DocumentSummary[]> }) {
+export function DeskView({ conv, documents, gab }: { conv: Conversation; documents: UseQueryResult<DocumentSummary[]>; gab: Gabarito }) {
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
   const followed = useGaze(linaRef, true);
@@ -29,8 +32,18 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
   const phase = phaseOf(turn);
   const index = turn ? conv.turns.indexOf(turn) : -1;
   const anger = angerLevel(kindsOf(conv.turns), index);
-  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick });
-  const said = speech(t, { phase, poke: poke.mood, happyCount: poke.happyCount, hover, typing, trick: conv.trick, question: turn?.question, anger });
+  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick, gabarito: gab.status });
+  const said = speech(t, {
+    phase,
+    poke: poke.mood,
+    happyCount: poke.happyCount,
+    hover,
+    typing,
+    trick: conv.trick,
+    question: turn?.question,
+    anger,
+    gabarito: gab.status ? { status: gab.status, done: gab.done, total: gab.total, misses: gab.misses } : null,
+  });
   // procurando, ela olha para a mesa; digitando, para o campo lá embaixo à direita
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : typing && !poke.mood ? { x: 0.75, y: 0.7 } : followed;
   const answer = turn?.status === "done" ? turn.answer : undefined;
@@ -74,6 +87,7 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
             <ShieldIcon />
             {conv.trick ? t.trickOff : t.trickOn}
           </button>
+          <GabaritoCard gab={gab} />
         </section>
 
         <div className="desk-col">
@@ -100,13 +114,14 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
               </div>
             )}
 
-            {answer?.citations[0] && (phase === "answered" || phase === "refused") && (
+            {answer && answer.citations.length > 0 && (phase === "answered" || phase === "refused") && (
               <div className="desk__answer" key={turn?.id}>
-                <Sheet citation={answer.citations[0]} refused={phase === "refused"} />
+                <SheetStack citations={answer.citations} refused={phase === "refused"} />
                 <div className="plain">
                   <span className="plain__label">{t.plain}</span>
                   <p className="plain__text">{answer.text}</p>
                   {answer.note && <p className="plain__note">{answer.note}</p>}
+                  {answer.timeline && <Timeline steps={answer.timeline} />}
                   {turn && (
                     <Feedback
                       onDesk
@@ -122,7 +137,7 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
 
             {answer && phase === "abstained" && (
               <div className="desk__answer" key={turn?.id}>
-                <EmptyFolder reason={answer.text} note={answer.note} />
+                <EmptyFolder reason={answer.text} note={answer.note} handoff={Boolean(answer.note)} />
               </div>
             )}
 
@@ -134,6 +149,7 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
                 <div className="pile__sheets">
                   {pile.map((old, i) => {
                     const kind = old.answer?.kind ?? "abstained";
+                    const sheets = old.answer?.citations.length ?? 0;
                     return (
                       <button
                         key={old.id}
@@ -143,12 +159,21 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
                         aria-label={t.bringBack(old.question)}
                         onClick={() => conv.select(old.id)}
                       >
-                        <span className="pile__tag">{t.pileTag[kind]}</span>
+                        <span className="pile__tag">
+                          {t.pileTag[kind]}
+                          {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
+                        </span>
                         <span className="pile__question">{old.question}</span>
                       </button>
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {gab.open && (
+              <div className="desk__overlay">
+                <GabaritoPanel gab={gab} />
               </div>
             )}
           </section>

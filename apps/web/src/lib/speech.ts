@@ -1,5 +1,5 @@
 import type { Texts } from "../i18n/pt";
-import type { Phase, PokeMood } from "./lina";
+import type { GabaritoStatus, Phase, PokeMood } from "./lina";
 
 /** Cor do balão: acompanha o humor da Lina. */
 export type BubbleTone = "plain" | "green" | "amber" | "blue" | "red";
@@ -16,6 +16,8 @@ export interface SpeechInput {
   question?: string;
   /** 1, 2 ou 3 numa recusa: quanto mais vezes tentam enganar, mais brava a fala. */
   anger: number;
+  /** O placar do gabarito, enquanto o painel está aberto. */
+  gabarito?: { status: GabaritoStatus; done: number; total: number; misses: number } | null;
 }
 
 /** O que a Lina diz no balão, e de que cor. O clique tem a palavra final, como no humor. */
@@ -24,6 +26,10 @@ export function speech(t: Texts, s: SpeechInput): { text: string; tone: BubbleTo
   if (s.poke === "angry") return { text: t.say.poke.angry, tone: "red" };
   if (s.poke === "grumpy") return { text: t.say.poke.grumpy, tone: "amber" };
   if (s.poke) return { text: t.say.poke[s.poke], tone: "plain" };
+  const g = s.gabarito;
+  if (g?.status === "running") return { text: t.say.gabaritoRunning(g.done, g.total), tone: "plain" };
+  if (g?.status === "perfect") return { text: t.say.gabaritoPerfect(g.total), tone: "green" };
+  if (g?.status === "misses") return { text: t.say.gabaritoMisses(g.misses), tone: "amber" };
   switch (s.phase) {
     case "searching":
       return { text: s.question ? t.say.searching(s.question) : t.say.searching(""), tone: "plain" };
