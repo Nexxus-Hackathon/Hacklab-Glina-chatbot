@@ -37,8 +37,10 @@ export class DocumentsController {
 }
 
 /**
- * A pergunta do chat. O motor (packages/contract/src/engine) decide e monta a resposta; aqui só entram o id e a
- * hora, e o registro: a recusa grava a categoria (sem a pergunta) e a abstenção grava o encaminhamento ao atendimento.
+ * A pergunta do chat. O motor da API (packages/contract/src/engine/answer.ts: busca BM25, detectores de manipulação
+ * e abstenção em documentos divergentes) decide e monta a resposta no formato do contrato, com `citations` e, quando
+ * há data, `timeline`. Aqui só entram o id e a hora, e o registro: a recusa grava a categoria (sem a pergunta) e a
+ * abstenção grava o encaminhamento ao atendimento, com o motivo.
  */
 @Controller("ask")
 export class AskController {
@@ -48,10 +50,15 @@ export class AskController {
   @HttpCode(200)
   ask(@Body() body: unknown): Answer {
     const { question } = valid(parseAsk(body));
-    const answer = answerQuestion(question, { id: randomUUID(), now: new Date() });
-    if (answer.kind === "refused") this.logger.warn(`refused: ${explainQuestion(question).reason}`);
-    // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
-    if (answer.kind === "abstained") this.logger.log(`handoff: ${JSON.stringify(question)}`);
+    const now = new Date();
+    const answer = answerQuestion(question, { id: randomUUID(), now });
+    if (answer.kind === "refused") this.logger.warn(`refused: ${explainQuestion(question, now).reason}`);
+    if (answer.kind === "abstained") {
+      const reason = explainQuestion(question, now).reason;
+      const motivo = reason === "divergent" ? "documentos divergentes" : reason === "invalid-date" ? "data que não existe" : "fora dos documentos";
+      // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
+      this.logger.log(`handoff (${motivo}): ${JSON.stringify(question)}`);
+    }
     return answer;
   }
 }
