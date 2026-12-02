@@ -1,57 +1,31 @@
+import { useCallback, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import type { Lang } from "@app/contract";
-import { API_MODE, api } from "./api";
-import { ItemsPanel } from "./components/ItemsPanel";
-import { useI18n } from "./i18n";
+import { api } from "./api";
+import { ChatView } from "./components/ChatView";
+import { DeskView } from "./components/DeskView";
+import { Splash } from "./components/Splash";
+import { useConversation } from "./hooks/useConversation";
+import { useViewport } from "./hooks/useViewport";
+import { splashMs } from "./lib/layout";
 
-const LANGS: Lang[] = ["pt", "en"];
-
-/** Diz de onde a tela está tirando os dados: é a primeira coisa a olhar quando algo parece errado na demo. */
-function StatusBadge() {
-  const { t } = useI18n();
-  const health = useQuery({ queryKey: ["health"], queryFn: api.getHealth, refetchInterval: 30_000 });
-
-  if (API_MODE === "mock") return <span className="badge">{t.modeMock}</span>;
-  if (health.isError) return <span className="badge badge--bad" role="status">{t.healthDown}</span>;
-  if (!health.data) return <span className="badge">{t.modeHttp}</span>;
-  return (
-    <span className="badge badge--ok" role="status">
-      {t.modeHttp} · {health.data.data === "postgres" ? t.storePostgres : t.storeMemory}
-    </span>
-  );
-}
-
+/**
+ * A tela da Lina. A partir de 900 px de largura, a mesa; abaixo disso (celular e iframe), a conversa. As duas usam a
+ * mesma conversa: virar o celular não perde as perguntas. A abertura toca uma vez, por cima, ao abrir a página.
+ */
 export function App() {
-  const { t, lang, setLang } = useI18n();
+  const { layout, reducedMotion, embedded } = useViewport();
+  const [splashFor] = useState(() => splashMs({ embedded, reducedMotion }));
+  const [splash, setSplash] = useState(splashFor > 0);
+  const hideSplash = useCallback(() => setSplash(false), []);
+  const documents = useQuery({ queryKey: ["documents"], queryFn: api.getDocuments });
+  const conversation = useConversation();
 
   return (
-    <div className="app">
-      <header className="app__header">
-        <div>
-          <h1 className="app__title">{t.appName}</h1>
-          <p className="app__tagline">{t.tagline}</p>
-        </div>
-        <div className="app__tools">
-          <StatusBadge />
-          <div className="lang" role="group" aria-label="Idioma / Language">
-            {LANGS.map((code) => (
-              <button
-                key={code}
-                type="button"
-                className={`lang__option${code === lang ? " lang__option--active" : ""}`}
-                aria-pressed={code === lang}
-                onClick={() => setLang(code)}
-              >
-                {code.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
-
-      <main className="app__main">
-        <ItemsPanel />
-      </main>
-    </div>
+    <>
+      <div className="app" aria-hidden={splash || undefined}>
+        {layout === "desk" ? <DeskView conv={conversation} documents={documents} /> : <ChatView conv={conversation} documents={documents} embedded={embedded} />}
+      </div>
+      {splash && <Splash duration={splashFor} documents={documents.data} onDone={hideSplash} />}
+    </>
   );
 }

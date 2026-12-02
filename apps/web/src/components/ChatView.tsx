@@ -1,0 +1,210 @@
+import { useEffect, useRef, useState } from "react";
+import type { UseQueryResult } from "@tanstack/react-query";
+import type { DocumentSummary } from "@app/contract";
+import { useI18n } from "../i18n";
+import { kindsOf, phaseOf } from "../hooks/useConversation";
+import type { Conversation, Turn } from "../hooks/useConversation";
+import { useGaze } from "../hooks/useGaze";
+import { useLinaPoke } from "../hooks/useLinaPoke";
+import { angerLevel, linaLook } from "../lib/lina";
+import type { Look } from "../lib/lina";
+import { AskForm, Feedback, Pills, Score, ShieldIcon } from "./Controls";
+import { Footer } from "./Footer";
+import { Lina } from "./Lina";
+import { EmptyFolder, Sheet } from "./Papers";
+
+/**
+ * A CONVERSA (celular e iframe, abaixo de 900 px). Perguntas e respostas em sequência; cada resposta traz a sua
+ * folha dentro, numa mesa pequena. A Lina do topo mostra o humor da última resposta e também aceita cliques.
+ */
+export function ChatView({ conv, documents, embedded }: { conv: Conversation; documents: UseQueryResult<DocumentSummary[]>; embedded: boolean }) {
+  const { t } = useI18n();
+  const welcomeRef = useRef<HTMLDivElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const followed = useGaze(welcomeRef, true);
+  const poke = useLinaPoke();
+  const [hover, setHover] = useState(false);
+  const [typing, setTyping] = useState(false);
+
+  const kinds = kindsOf(conv.turns);
+  const last = conv.turns[conv.turns.length - 1];
+  const headLook = linaLook({ poke: poke.mood, hover, typing: false, phase: phaseOf(last), trick: conv.trick });
+  const welcomeLook = linaLook({ poke: poke.mood, hover, typing, phase: "idle", trick: conv.trick });
+  const caption = poke.mood
+    ? poke.mood === "happy"
+      ? t.say.poke.happy[(poke.happyCount - 1) % t.say.poke.happy.length]
+      : t.say.poke[poke.mood]
+    : typing
+      ? t.caption.listening
+      : hover
+        ? t.say.hover
+        : conv.trick
+          ? t.caption.idleTrick
+          : t.caption.idle;
+
+  // Pergunta nova: rola até o fim. Resposta que chegou: rola até o começo dela, não até o fim da folha.
+  const signature = conv.turns.map((turn) => `${turn.id}:${turn.status}`).join(",");
+  const previous = useRef("");
+  useEffect(() => {
+    const thread = threadRef.current;
+    const before = previous.current;
+    previous.current = signature;
+    if (!thread || before === signature) return;
+    if (!conv.turns.length) thread.scrollTop = 0;
+    else if (signature.split(",").length > before.split(",").filter(Boolean).length) thread.scrollTop = thread.scrollHeight;
+    else {
+      const settled = conv.turns.find((turn) => before.includes(`${turn.id}:pending`) && turn.status !== "pending");
+      const el = settled && thread.querySelector<HTMLElement>(`[data-turn="${settled.id}"]`);
+      if (el) thread.scrollTop = Math.max(0, el.offsetTop - 8);
+    }
+  }, [signature, conv.turns]);
+
+  return (
+    <div className={`chat-page${embedded ? " chat-page--embedded" : ""}`}>
+      <header className="chat-page__header">
+        <Lina
+          size={40}
+          look={headLook}
+          label={`${t.linaLabels[headLook.mood]}. ${t.linaPoke}`}
+          onPoke={poke.poke}
+          onHover={setHover}
+          presses={poke.presses}
+          shakeKey={poke.mood ? poke.presses : conv.turns.length}
+        />
+        <div className="chat-page__brand">
+          <span className="brand brand--small">{t.appName}</span>
+          {conv.trick ? <Score lina={conv.score} small /> : <span className="chat-page__subtitle">{t.chatSubtitle}</span>}
+        </div>
+        <button type="button" className="icon-button" aria-label={t.newQuestion} onClick={() => conv.restart("normal")}>
+          <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          className={`icon-button icon-button--trick${conv.trick ? " icon-button--on" : ""}`}
+          aria-label={conv.trick ? t.trickOff : t.trickOn}
+          aria-pressed={conv.trick}
+          onClick={() => conv.restart(conv.trick ? "normal" : "trick")}
+        >
+          <ShieldIcon />
+        </button>
+      </header>
+
+      <div className="chat-page__thread" ref={threadRef}>
+        {conv.turns.length === 0 && (
+          <div className="welcome">
+            <div ref={welcomeRef}>
+              <Lina
+                size={embedded ? 72 : 100}
+                halo
+                look={welcomeLook}
+                gaze={typing && !poke.mood ? { x: 0, y: 0.9 } : followed}
+                label={`${t.linaLabels[welcomeLook.mood]}. ${t.linaPoke}`}
+                onPoke={poke.poke}
+                onHover={setHover}
+                presses={poke.presses}
+                shakeKey={poke.presses}
+              />
+            </div>
+            <p className="welcome__caption" role="status" aria-live="polite" key={caption}>
+              {caption}
+            </p>
+            <h1 className="welcome__title">{conv.trick ? t.welcome.trickTitle : t.welcome.title}</h1>
+            <p className="welcome__text">{conv.trick ? t.welcome.trickText : t.welcome.text}</p>
+            <div className="welcome__examples">
+              {(conv.trick ? t.tricks : t.examples).map((ex) => (
+                <button key={ex.label} type="button" className={`example${ex.tricky ? " example--tricky" : ""}`} onClick={() => conv.send(ex.question)}>
+                  {ex.question}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {conv.turns.map((turn, i) => (
+          <ChatTurn key={turn.id} turn={turn} conv={conv} anger={angerLevel(kinds, i)} documents={documents.data} />
+        ))}
+      </div>
+
+      <div className="chat-page__bottom">
+        {conv.turns.length > 0 && <Pills className="pills--scroll" examples={conv.trick ? t.tricks : t.examples} busy={conv.pending} onPick={conv.send} />}
+        <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} />
+        <Footer compact />
+      </div>
+    </div>
+  );
+}
+
+function ChatTurn({ turn, conv, anger, documents }: { turn: Turn; conv: Conversation; anger: number; documents?: DocumentSummary[] }) {
+  const { t } = useI18n();
+  const phase = phaseOf(turn);
+  const answer = turn.answer;
+  const look: Look =
+    phase === "searching" ? { mood: "thinking", tone: conv.trick ? "blue" : "green", motion: "none" } : linaLook({ poke: null, hover: false, typing: false, phase, trick: conv.trick });
+  const badge = answer?.kind === "refused" ? t.badgeRefused[Math.max(1, anger) - 1] : answer ? t.badge[answer.kind] : "";
+
+  return (
+    <div className="turn" data-turn={turn.id}>
+      <p className="turn__question">{turn.question}</p>
+      <div className="turn__lina">
+        <Lina size={28} look={look} label={t.linaLabels[look.mood]} pulsing={phase === "searching"} shakeKey={1} />
+        <div className="turn__body">
+          {phase === "searching" && (
+            <div className="thinking">
+              <span className="thinking__line">
+                <span className="dot" />
+                <span className="dot dot--2" />
+                <span className="dot dot--3" />
+                {t.thinking}
+              </span>
+              {documents && (
+                <span className="thinking__tags">
+                  {documents.map((doc, i) => (
+                    <span key={doc.id} className="thinking__tag" style={{ animationDelay: `${i * 0.1}s` }}>
+                      {doc.title} {doc.version}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
+          )}
+          {phase === "error" && (
+            <div className="turn__error">
+              <p>{t.say.error}</p>
+              <button type="button" className="link" onClick={() => conv.retry(turn.id)}>
+                {t.retry}
+              </button>
+            </div>
+          )}
+          {answer && (
+            <div className="turn__answer">
+              <span className={`turn__badge turn__badge--${answer.kind}`}>{badge}</span>
+              {/* em "não sei", o motivo já aparece na pasta vazia logo abaixo */}
+              {answer.kind !== "abstained" && <p className="turn__text">{answer.text}</p>}
+              {answer.note && <p className="turn__note">{answer.note}</p>}
+            </div>
+          )}
+        </div>
+      </div>
+      {answer?.citation && answer.kind !== "abstained" && (
+        <section className="mini-desk" aria-label={t.desk}>
+          <Sheet citation={answer.citation} refused={answer.kind === "refused"} compact />
+        </section>
+      )}
+      {answer?.kind === "abstained" && (
+        <section className="mini-desk" aria-label={t.desk}>
+          <EmptyFolder reason={answer.text} compact />
+        </section>
+      )}
+      {answer && (
+        <Feedback
+          value={conv.feedback[turn.id]}
+          sent={Boolean(conv.handedOff[turn.id]) || answer.kind === "abstained"}
+          onRate={(v) => conv.rate(turn.id, v)}
+          onHuman={() => conv.handOff(turn.id)}
+        />
+      )}
+    </div>
+  );
+}

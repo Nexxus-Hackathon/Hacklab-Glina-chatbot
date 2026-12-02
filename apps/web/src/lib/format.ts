@@ -9,6 +9,18 @@ export function formatDateTime(iso: string, lang: Lang): string {
   return new Intl.DateTimeFormat(LOCALE[lang], { dateStyle: "short", timeStyle: "short", timeZone: "UTC" }).format(date);
 }
 
+/** Dia e mês de uma data AAAA-MM-DD no idioma da tela: "01/03" em português, "03/01" em inglês. */
+export function formatDayMonth(date: string, lang: Lang): string {
+  const parsed = new Date(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsed.getTime())) return "";
+  return new Intl.DateTimeFormat(LOCALE[lang], { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(parsed);
+}
+
+/** O número de uma versão: "v2" vira "2". */
+export function versionNumber(version: string): string {
+  return version.replace(/^v/i, "");
+}
+
 /** Quantos itens estão em aberto e quantos existem. */
 export function countOpen(items: Item[]): { open: number; total: number } {
   return { open: items.filter((item) => item.status === "open").length, total: items.length };
