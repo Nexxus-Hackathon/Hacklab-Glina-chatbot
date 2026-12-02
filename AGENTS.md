@@ -29,7 +29,7 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 ## Estrutura
 
 ```
-packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts) e dados de exemplo (fixtures/)
+packages/contract   Formato dos dados, validação, documentos fictícios (fixtures/corpus.ts), gabarito e o motor de resposta (engine/), usado pela API e pelo exemplo do navegador
 apps/api            NestJS. Responde no formato do contrato. Dados em memória ou no PostgreSQL (items.store.ts)
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
@@ -106,6 +106,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 ## Como o repositório funciona
 
 - `@app/contract` é lido como fonte pelo front (alias no `vite.config.ts`) e como `dist/` pela API. Depois de mexer no contrato, a API só enxerga a mudança após `npm run build -w @app/contract` (os scripts `dev`, `typecheck`, `test` e `build` da raiz fazem isso antes).
+- Mudou texto de documento: rode `npm test`; o gabarito diz o que quebrou.
 - Os Dockerfiles do front e da API usam a raiz do repositório como contexto, por causa do pacote de contrato. Pacote novo em `packages/` precisa entrar nos dois.
 - Variáveis `VITE_*` entram no JavaScript na hora do build: mudou uma, é preciso `--build`.
 - O Docker de desenvolvimento guarda `node_modules` num volume. Mudou dependência e algo ficou estranho: `docker compose -f docker-compose.dev.yml down -v` e suba de novo.
