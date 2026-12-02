@@ -1,13 +1,15 @@
-import type { DocumentSummary } from "../types";
+import type { DocumentSummary, SourceDocument } from "../types";
+import { corpus } from "./corpus";
+
+/** Só os campos da pasta da mesa: o texto dos itens fica de fora de GET /documents. */
+function toSummary(doc: SourceDocument): DocumentSummary {
+  const summary: DocumentSummary = { id: doc.id, title: doc.title, version: doc.version, status: doc.status, validFrom: doc.validFrom };
+  if (doc.validUntil !== undefined) summary.validUntil = doc.validUntil;
+  return summary;
+}
 
 /**
- * DOCUMENTOS DE EXEMPLO: as 5 pastas da mesa, na ordem em que aparecem. São fictícios, como o cenário do desafio.
+ * DOCUMENTOS DE EXEMPLO: as 5 pastas da mesa, na ordem em que aparecem, tiradas dos documentos fictícios (corpus.ts).
  * O front mostra estes no modo mock; a API de verdade devolve os dela no mesmo formato.
  */
-export const documents: DocumentSummary[] = [
-  { id: "regulamento-v1", title: "Regulamento", version: "v1", status: "archived", validFrom: "2025-07-01", validUntil: "2026-02-28" },
-  { id: "regulamento-v2", title: "Regulamento", version: "v2", status: "current", validFrom: "2026-03-01" },
-  { id: "faq-v1", title: "FAQ", version: "v1", status: "current", validFrom: "2026-01-02" },
-  { id: "taxas-v1", title: "Taxas", version: "v1", status: "current", validFrom: "2026-01-02" },
-  { id: "kyc-v1", title: "KYC", version: "v1", status: "current", validFrom: "2026-01-02" },
-];
+export const documents: DocumentSummary[] = corpus.map(toSummary);

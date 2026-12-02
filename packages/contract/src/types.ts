@@ -69,6 +69,31 @@ export interface Clause {
   text: string;
 }
 
+/** Um item de documento como está no arquivo, mais o que a busca e a resposta precisam. */
+export interface SourceClause extends Clause {
+  /** A resposta em português simples. Só diz o que o texto diz. */
+  plain: string;
+  /** Termos de busca extras (não aparecem na tela nem na citação). */
+  keywords?: string[];
+  /** Só na FAQ: o item oficial que responde. A citação é sempre deste item. */
+  ref?: { documentId: string; section: string };
+  /** Só em item vigente que mudou: rótulo curto do que a versão anterior dizia ("60 dias") e o número, se for prazo. */
+  change?: { previous: string; previousDays?: number };
+  /** Prazo mínimo em dias que o item fixa (7.2 = 30). Liga a conta "faltam X dias". */
+  minDays?: number;
+}
+
+/** Documento inteiro: o resumo da mesa mais título completo, aviso de fictício e itens. */
+export interface SourceDocument extends DocumentSummary {
+  /** "Regulamento do Fundo": vai em Citation.documentTitle. */
+  fullTitle: string;
+  /** "DOCUMENTO FICTÍCIO: ..." */
+  notice: string;
+  /** Na versão vigente que substitui outra: o id da arquivada. */
+  replaces?: string;
+  clauses: SourceClause[];
+}
+
 /** O trecho literal que sustenta a resposta. */
 export interface Citation {
   /** id de um DocumentSummary. */
