@@ -44,8 +44,9 @@ Dentro de `apps/web/src`:
 
 - `api/` é o único lugar que busca dados. `index.ts` escolhe entre `mock.ts` (exemplo no navegador) e `http.ts` (API).
 - `i18n/` tem os textos da interface: `pt.ts` (forma de referência) e `en.ts`. `useI18n()` devolve os textos (`t`), o idioma e como trocá-lo.
-- `components/` tem as telas. `ItemsPanel.tsx` é o exemplo do caminho completo de um dado.
-- `lib/` tem as funções puras (formatação, cálculo), cada uma com teste.
+- `components/` tem as telas: `DeskView.tsx` (a mesa, a partir de 900 px), `ChatView.tsx` (a conversa, no celular e no iframe), `Lina.tsx` (a personagem, em qualquer tamanho), `Papers.tsx` (pastas, folha do documento, pasta vazia) e `Splash.tsx` (a abertura).
+- `hooks/` tem o estado da tela: a conversa (`useConversation.ts`, que manda cada pergunta por `api.ask` com `useMutation`), os cliques na Lina, o olhar dela e o tamanho da tela.
+- `lib/` tem as funções puras (formatação, humor e falas da Lina, layout), cada uma com teste.
 
 ## Dado novo, do contrato à tela
 
