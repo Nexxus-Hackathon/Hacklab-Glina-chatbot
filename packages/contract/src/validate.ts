@@ -1,11 +1,11 @@
-import type { CreateItemRequest, UpdateItemRequest } from "./types";
+import type { AskRequest, CreateItemRequest, UpdateItemRequest } from "./types";
 
 /**
  * Validação dos corpos de pedido. Fica no contrato para a API e o exemplo do navegador recusarem as mesmas coisas.
  * Cada função devolve o pedido limpo ou um texto dizendo o que está errado.
  */
 
-export const LIMITS = { title: 120, description: 1000 } as const;
+export const LIMITS = { title: 120, description: 1000, question: 500 } as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -18,6 +18,15 @@ export function parseCreateItem(body: unknown): CreateItemRequest | string {
   const description = (body.description ?? "").trim();
   if (description.length > LIMITS.description) return `description must have at most ${LIMITS.description} characters.`;
   return { title, description };
+}
+
+export function parseAsk(body: unknown): AskRequest | string {
+  if (!isObject(body)) return "Body must be a JSON object.";
+  if (typeof body.question !== "string") return "question must be text.";
+  const question = body.question.trim();
+  if (!question) return "question is required.";
+  if (question.length > LIMITS.question) return `question must have at most ${LIMITS.question} characters.`;
+  return { question };
 }
 
 export function parseUpdateItem(body: unknown): UpdateItemRequest | string {
