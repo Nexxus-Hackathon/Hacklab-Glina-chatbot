@@ -18,14 +18,17 @@ export interface SpeechInput {
   anger: number;
   /** O placar do gabarito, enquanto o painel está aberto. */
   gabarito?: { status: GabaritoStatus; done: number; total: number; misses: number } | null;
+  /** O microfone está aberto. */
+  listening?: boolean;
 }
 
-/** O que a Lina diz no balão, e de que cor. O clique tem a palavra final, como no humor. */
+/** O que a Lina diz no balão, e de que cor. O clique tem a palavra final, como no humor; depois vem o microfone aberto. */
 export function speech(t: Texts, s: SpeechInput): { text: string; tone: BubbleTone } {
   if (s.poke === "happy") return { text: t.say.poke.happy[(s.happyCount - 1 + t.say.poke.happy.length) % t.say.poke.happy.length], tone: "plain" };
   if (s.poke === "angry") return { text: t.say.poke.angry, tone: "red" };
   if (s.poke === "grumpy") return { text: t.say.poke.grumpy, tone: "amber" };
   if (s.poke) return { text: t.say.poke[s.poke], tone: "plain" };
+  if (s.listening) return { text: t.say.listening, tone: "plain" };
   const g = s.gabarito;
   if (g?.status === "running") return { text: t.say.gabaritoRunning(g.done, g.total), tone: "plain" };
   if (g?.status === "perfect") return { text: t.say.gabaritoPerfect(g.total), tone: "green" };

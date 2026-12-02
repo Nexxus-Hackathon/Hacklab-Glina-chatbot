@@ -65,3 +65,11 @@ describe("o que a Lina diz", () => {
     expect(pt.tricks.map((ex) => exampleIntent(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
   });
 });
+
+describe("voz", () => {
+  it("Falar a pergunta: o balão diz 'Estou ouvindo…'", () => {
+    expect(speech(pt, { ...calm, listening: true })).toEqual({ text: "Estou ouvindo…", tone: "plain" });
+    expect(speech(pt, { ...calm, listening: true, phase: "answered" }).text).toBe("Estou ouvindo…");
+    expect(speech(en, { ...calm, listening: true }).text).toBe("I'm listening…");
+  });
+});

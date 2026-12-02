@@ -829,7 +829,88 @@ button { font: inherit; }
 .gabarito__invented { color: var(--red-ink); }
 .chat-page__overlay .gabarito { padding: 16px; }
 .chat-page__overlay .gabarito .score-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.footer__gabarito { font-size: inherit; }
+.footer__links { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+.footer__link { font-size: inherit; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * A VOZ: o microfone no campo, o aviso quando não deu para ouvir e o "Ouvir" de cada resposta
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.ask-box { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ask-box__problem { padding: 4px 14px; border-radius: 999px; background: var(--amber-soft); color: var(--amber-ink); font-size: 13px; text-align: center; animation: fade-up 0.3s ease-out both; }
+.ask__mic {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.ask__mic svg { width: 20px; height: 20px; }
+.ask__mic:disabled { opacity: 0.45; cursor: default; }
+.ask__mic--on { background: var(--green); color: #fff; animation: mic-pulse 1.4s ease-in-out infinite; }
+.listen {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--green-ink);
+  cursor: pointer;
+}
+.listen svg { width: 17px; height: 17px; flex: none; }
+.listen--on { background: var(--green-soft); }
+.feedback--desk .listen { margin-right: 6px; padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
+.feedback--desk .listen--on { background: var(--green-soft); }
+.desk__listen { flex-basis: 100%; margin-top: -12px; }
+.desk__listen .listen { padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * "COLOCAR NO SEU SITE": o código para colar, as opções e a prévia do widget numa página de exemplo
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.embed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  animation: fade-up 0.3s ease-out both;
+}
+.embed__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.embed__title { font-family: var(--font-display); font-size: 22px; }
+.embed__title:focus { outline: none; }
+.embed__close { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.embed__close svg { width: 20px; height: 20px; }
+.embed__intro { color: var(--ink-soft); font-size: 14px; }
+.embed__code { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--ink); color: #fff; }
+.embed__code code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.embed__copy { min-height: 44px; flex: none; padding: 0 18px; border: 0; border-radius: 999px; background: var(--green); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.embed__copy:focus-visible { outline-color: #fff; }
+.embed__status { margin-top: -6px; color: var(--green-ink); font-size: 13px; }
+.embed__status:empty { margin-top: -12px; }
+.embed__options { display: flex; flex-direction: column; gap: 4px; margin: 0; color: var(--ink-soft); font-size: 14px; }
+.embed__options dd { margin: 0; }
+.embed__options code { padding: 1px 6px; border-radius: 6px; background: var(--archived); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.embed__options-title { color: var(--muted); font-size: 12px; font-weight: 600; }
+.embed__preview-label { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.embed__preview { flex: none; width: 100%; height: 640px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.chat-page__overlay .embed { padding: 16px; }
+.chat-page__overlay .embed__code { flex-direction: column; align-items: stretch; padding: 14px 8px 8px 14px; }
+.chat-page__overlay .embed__preview { height: 520px; }
 
 /* ---------------------------------------------------------------------------------------------------------------
  * ANIMAÇÕES
@@ -864,6 +945,7 @@ button { font: inherit; }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(11, 107, 82, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(11, 107, 82, 0); } }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.7); } 70% { opacity: 1; transform: scale(1.1); } 100% { transform: scale(1); } }
 @keyframes dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes folder-fan { from { opacity: 0; transform: translateY(40px) rotate(var(--r)); } to { opacity: 1; transform: rotate(var(--r)); } }

@@ -20,16 +20,28 @@ function StatusBadge() {
   );
 }
 
-/** O rodapé: o aviso de que tudo é fictício, o placar do gabarito (na conversa), de onde vêm os dados e o idioma. */
-export function Footer({ compact = false, onGabarito }: { compact?: boolean; onGabarito?: () => void }) {
+/**
+ * O rodapé: o aviso de que tudo é fictício, o placar do gabarito (na conversa), o "Colocar no seu site" (fora de um
+ * iframe), de onde vêm os dados e o idioma.
+ */
+export function Footer({ compact = false, onGabarito, onEmbed }: { compact?: boolean; onGabarito?: () => void; onEmbed?: () => void }) {
   const { t, lang, setLang } = useI18n();
   return (
     <footer className={`footer${compact ? " footer--compact" : ""}`}>
       <span className="footer__disclaimer">{t.disclaimer}</span>
-      {onGabarito && (
-        <button type="button" className="link footer__gabarito" onClick={onGabarito}>
-          {t.gabaritoTitle}
-        </button>
+      {(onGabarito || onEmbed) && (
+        <span className="footer__links">
+          {onGabarito && (
+            <button type="button" className="link footer__link" onClick={onGabarito}>
+              {t.gabaritoTitle}
+            </button>
+          )}
+          {onEmbed && (
+            <button type="button" className="link footer__link" onClick={onEmbed}>
+              {t.embedLink}
+            </button>
+          )}
+        </span>
       )}
       <span className="footer__tools">
         <StatusBadge />

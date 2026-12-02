@@ -7,9 +7,13 @@ import type { Conversation } from "../hooks/useConversation";
 import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
+import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook } from "../lib/lina";
 import { speech } from "../lib/speech";
-import { AskForm, Feedback, Pills, Score, ShieldIcon } from "./Controls";
+import { spokenText } from "../lib/voice";
+import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { EmbedPanel } from "./EmbedPanel";
+import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
 import { GabaritoCard, GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
@@ -18,21 +22,34 @@ import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
 /**
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
- * gabarito abre por cima da mesa.
+ * gabarito e o "Colocar no seu site" abrem por cima da mesa.
  */
-export function DeskView({ conv, documents, gab }: { conv: Conversation; documents: UseQueryResult<DocumentSummary[]>; gab: Gabarito }) {
+export function DeskView({
+  conv,
+  documents,
+  gab,
+  speaker,
+  embed,
+}: {
+  conv: Conversation;
+  documents: UseQueryResult<DocumentSummary[]>;
+  gab: Gabarito;
+  speaker: Speaker;
+  embed: EmbedPage | null;
+}) {
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
   const followed = useGaze(linaRef, true);
   const poke = useLinaPoke();
   const [hover, setHover] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [listening, setListening] = useState(false);
 
   const turn = conv.selected;
   const phase = phaseOf(turn);
   const index = turn ? conv.turns.indexOf(turn) : -1;
   const anger = angerLevel(kindsOf(conv.turns), index);
-  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick, gabarito: gab.status });
+  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick, gabarito: gab.status, listening });
   const said = speech(t, {
     phase,
     poke: poke.mood,
@@ -43,9 +60,10 @@ export function DeskView({ conv, documents, gab }: { conv: Conversation; documen
     question: turn?.question,
     anger,
     gabarito: gab.status ? { status: gab.status, done: gab.done, total: gab.total, misses: gab.misses } : null,
+    listening,
   });
-  // procurando, ela olha para a mesa; digitando, para o campo lá embaixo à direita
-  const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : typing && !poke.mood ? { x: 0.75, y: 0.7 } : followed;
+  // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
+  const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : followed;
   const answer = turn?.status === "done" ? turn.answer : undefined;
   const pile = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id).slice(-6);
 
@@ -129,7 +147,9 @@ export function DeskView({ conv, documents, gab }: { conv: Conversation; documen
                       sent={Boolean(conv.handedOff[turn.id])}
                       onRate={(v) => conv.rate(turn.id, v)}
                       onHuman={() => conv.handOff(turn.id)}
-                    />
+                    >
+                      <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                    </Feedback>
                   )}
                 </div>
               </div>
@@ -138,6 +158,11 @@ export function DeskView({ conv, documents, gab }: { conv: Conversation; documen
             {answer && phase === "abstained" && (
               <div className="desk__answer" key={turn?.id}>
                 <EmptyFolder reason={answer.text} note={answer.note} handoff={Boolean(answer.note)} />
+                {turn && speaker.available && (
+                  <div className="desk__listen">
+                    <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                  </div>
+                )}
               </div>
             )}
 
@@ -171,16 +196,22 @@ export function DeskView({ conv, documents, gab }: { conv: Conversation; documen
               </div>
             )}
 
-            {gab.open && (
+            {embed?.open ? (
               <div className="desk__overlay">
-                <GabaritoPanel gab={gab} />
+                <EmbedPanel onClose={embed.close} />
               </div>
+            ) : (
+              gab.open && (
+                <div className="desk__overlay">
+                  <GabaritoPanel gab={gab} />
+                </div>
+              )
             )}
           </section>
-          <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} />
+          <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} />
         </div>
       </main>
-      <Footer />
+      <Footer onEmbed={embed?.show} />
     </div>
   );
 }
