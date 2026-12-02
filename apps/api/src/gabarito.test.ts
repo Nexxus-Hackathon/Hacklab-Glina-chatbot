@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { engineGabarito, engineVariants, exampleGabarito, exampleDocumentTexts as sourceDocuments, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { SourceDocument } from "@app/contract";
 import { AskController } from "./controllers";
+import { RateLimiter } from "./rate-limit";
 import { corpusText, formatReport, runGabarito, summarize } from "./gabarito.report";
 
 const results = runGabarito(engineGabarito);
@@ -74,7 +75,8 @@ test("Relatório do gabarito", () => {
 
 test("placar da tela pela rota POST /ask: 30 de 30, sem regra inventada, divergências contam como “não sei” certo", () => {
   // o mesmo caminho do placar ao vivo: a pergunta entra pela rota e a resposta é conferida com scoreAnswer
-  const ask = new AskController();
+  // limite folgado: o teste é das respostas, e o gabarito pode crescer além de 30 perguntas
+  const ask = new AskController(new RateLimiter(1000, 60_000));
   const scored = exampleGabarito.map((c) => scoreAnswer(c, ask.ask({ question: c.question }, "203.0.113.7")));
   assert.deepEqual(scored.filter((r) => !r.ok).map((r) => r.caseId), []);
   assert.deepEqual(gabaritoScore(exampleGabarito, scored), {

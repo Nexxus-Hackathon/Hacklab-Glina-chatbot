@@ -3,8 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { Answer, GabaritoCase, GabaritoResult } from "@app/contract";
 import { api } from "../api";
-import { GABARITO_LIMIT_RETRIES, GABARITO_PARALLEL, chunk, gabaritoStatus, okCount } from "../lib/gabarito";
-import { rateLimitWait } from "../lib/limit";
+import { GABARITO_LIMIT_BUDGET_MS, GABARITO_PARALLEL, askUntilAllowed, chunk, gabaritoStatus, okCount } from "../lib/gabarito";
 
 /** O que aconteceu com uma pergunta do gabarito. Sem `result`, ela ainda está na fila. */
 export interface GabaritoRow {
@@ -22,7 +21,7 @@ type Outcome = Omit<GabaritoRow, "gcase">;
  * de três em três, e confere cada resposta com `scoreAnswer`. A conferência do trecho literal usa os documentos do
  * contrato, que são os mesmos que a API serve. Fechar ou parar interrompe a rodada.
  * Na API real vale o limite de perguntas por IP: no 429, a pergunta espera o tempo que a API pediu e vai de novo, e o
- * balão da Lina avisa a pausa. Só conta como erro se o limite não passar depois de algumas esperas.
+ * balão da Lina avisa a pausa. Só conta como erro se o limite não passar em GABARITO_LIMIT_BUDGET_MS.
  */
 export function useGabarito() {
   const cases = exampleGabarito;
@@ -35,23 +34,23 @@ export function useGabarito() {
   const round = useRef(0);
 
   const ask = useCallback(async (gcase: GabaritoCase, id: number): Promise<[string, Outcome]> => {
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        const answer = await api.ask({ question: gcase.question });
-        return [gcase.id, { answer, result: scoreAnswer(gcase, answer) }];
-      } catch (error) {
-        const wait = rateLimitWait(error);
-        if (wait === null || attempt >= GABARITO_LIMIT_RETRIES || id !== round.current) {
-          return [gcase.id, { failed: true, result: { caseId: gcase.id, ok: false, invented: false, got: "abstained" } }];
-        }
-        setWaiting((all) => new Set(all).add(gcase.id));
-        await new Promise((resolve) => setTimeout(resolve, wait));
-        setWaiting((all) => {
-          const rest = new Set(all);
-          rest.delete(gcase.id);
-          return rest;
-        });
-      }
+    const onWait = (waiting: boolean) =>
+      setWaiting((all) => {
+        const next = new Set(all);
+        if (waiting) next.add(gcase.id);
+        else next.delete(gcase.id);
+        return next;
+      });
+    try {
+      const answer = await askUntilAllowed(() => api.ask({ question: gcase.question }), {
+        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        isCurrent: () => id === round.current,
+        budgetMs: GABARITO_LIMIT_BUDGET_MS,
+        onWait,
+      });
+      return [gcase.id, { answer, result: scoreAnswer(gcase, answer) }];
+    } catch {
+      return [gcase.id, { failed: true, result: { caseId: gcase.id, ok: false, invented: false, got: "abstained" } }];
     }
   }, []);
 
