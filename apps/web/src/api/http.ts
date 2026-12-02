@@ -1,4 +1,5 @@
-import type { Answer, DocumentSummary, Health } from "@app/contract";
+import { parseSpeak } from "@app/contract";
+import type { Answer, DocumentSummary, Health, Transcript } from "@app/contract";
 import type { AppApi } from "./index";
 
 const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
@@ -13,23 +14,34 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+/** Tempo máximo das rotas de voz: o áudio vai e volta, e o serviço de voz fica do outro lado da nossa API. */
+export const VOICE_TIMEOUT_MS = 15_000;
+
+/** Faz a chamada e devolve a resposta se deu certo. Para no tempo máximo ou quando `signal` pede. */
+async function call(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS, signal?: AbortSignal): Promise<Response> {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  // navegador sem AbortSignal.any: vale só o tempo máximo, e quem chamou confere o próprio signal depois
+  const both = signal && typeof AbortSignal.any === "function" ? AbortSignal.any([timeout, signal]) : timeout;
   let res: Response;
   try {
-    res = await fetch(BASE + path, {
-      method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    res = await fetch(BASE + path, { ...init, signal: both });
   } catch {
-    throw new ApiRequestError(0, `API did not answer ${path} within ${TIMEOUT_MS / 1000} s`);
+    throw new ApiRequestError(0, `API did not answer ${path} within ${timeoutMs / 1000} s`);
   }
   if (!res.ok) {
     // a API manda { statusCode, message }; se vier outra coisa (um 502 do proxy, por exemplo), fica o status
     const message = await res.json().then((e: { message?: unknown }) => e.message, () => undefined);
     throw new ApiRequestError(res.status, typeof message === "string" ? message : `API answered ${res.status} on ${path}`);
   }
+  return res;
+}
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const res = await call(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   return (await res.json()) as T;
 }
 
@@ -38,4 +50,17 @@ export const httpApi: AppApi = {
   getHealth: () => request<Health>("/health"),
   getDocuments: () => request<DocumentSummary[]>("/documents"),
   ask: (req) => request<Answer>("/ask", "POST", req),
+
+  transcribe: async (audio, lang, signal) => {
+    const res = await call(`/voice/transcribe?lang=${lang}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: audio }, VOICE_TIMEOUT_MS, signal);
+    return (await res.json()) as Transcript;
+  },
+
+  speak: async (req, signal) => {
+    // texto vazio ou longo demais nem sai daqui: a API responderia 400
+    const body = parseSpeak(req);
+    if (typeof body === "string") throw new ApiRequestError(400, body);
+    const res = await call("/voice/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, VOICE_TIMEOUT_MS, signal);
+    return res.blob();
+  },
 };

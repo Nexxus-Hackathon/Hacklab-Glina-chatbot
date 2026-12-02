@@ -4,20 +4,46 @@ import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
 import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation, Turn } from "../hooks/useConversation";
+import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
+import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook } from "../lib/lina";
 import type { Look } from "../lib/lina";
-import { AskForm, Feedback, Pills, Score, ShieldIcon } from "./Controls";
+import { spokenText } from "../lib/voice";
+import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { EmbedPanel } from "./EmbedPanel";
+import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
+import { GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
-import { EmptyFolder, Sheet } from "./Papers";
+import { EmptyFolder, Sheet, Timeline } from "./Papers";
 
 /**
- * A CONVERSA (celular e iframe, abaixo de 900 px). Perguntas e respostas em sequência; cada resposta traz a sua
- * folha dentro, numa mesa pequena. A Lina do topo mostra o humor da última resposta e também aceita cliques.
+ * A CONVERSA (celular e iframe, abaixo de 900 px). Perguntas e respostas em sequência; cada resposta traz as suas
+ * folhas dentro, uma embaixo da outra, numa mesa pequena. A Lina do topo mostra o humor da última resposta e também aceita cliques.
+ * Aberta pelo widget, ganha o botão de fechar (`onClose`).
  */
-export function ChatView({ conv, documents, embedded }: { conv: Conversation; documents: UseQueryResult<DocumentSummary[]>; embedded: boolean }) {
+export function ChatView({
+  conv,
+  documents,
+  embedded,
+  gab,
+  speaker,
+  embed,
+  hush,
+  onClose,
+}: {
+  conv: Conversation;
+  documents: UseQueryResult<DocumentSummary[]>;
+  embedded: boolean;
+  gab: Gabarito;
+  speaker: Speaker;
+  embed: EmbedPage | null;
+  /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
+  hush: number;
+  onClose?: () => void;
+}) {
   const { t } = useI18n();
   const welcomeRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
@@ -25,16 +51,19 @@ export function ChatView({ conv, documents, embedded }: { conv: Conversation; do
   const poke = useLinaPoke();
   const [hover, setHover] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [listening, setListening] = useState(false);
 
   const kinds = kindsOf(conv.turns);
   const last = conv.turns[conv.turns.length - 1];
-  const headLook = linaLook({ poke: poke.mood, hover, typing: false, phase: phaseOf(last), trick: conv.trick });
-  const welcomeLook = linaLook({ poke: poke.mood, hover, typing, phase: "idle", trick: conv.trick });
+  const headLook = linaLook({ poke: poke.mood, hover, typing: false, phase: phaseOf(last), trick: conv.trick, gabarito: gab.status, listening });
+  const welcomeLook = linaLook({ poke: poke.mood, hover, typing, phase: "idle", trick: conv.trick, listening });
   const caption = poke.mood
     ? poke.mood === "happy"
       ? t.say.poke.happy[(poke.happyCount - 1) % t.say.poke.happy.length]
       : t.say.poke[poke.mood]
-    : typing
+    : listening
+      ? t.say.listening
+      : typing
       ? t.caption.listening
       : hover
         ? t.say.hover
@@ -89,6 +118,13 @@ export function ChatView({ conv, documents, embedded }: { conv: Conversation; do
         >
           <ShieldIcon />
         </button>
+        {onClose && (
+          <button type="button" className="icon-button" aria-label={t.widgetClose} onClick={onClose}>
+            <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        )}
       </header>
 
       <div className="chat-page__thread" ref={threadRef}>
@@ -99,7 +135,7 @@ export function ChatView({ conv, documents, embedded }: { conv: Conversation; do
                 size={embedded ? 72 : 100}
                 halo
                 look={welcomeLook}
-                gaze={typing && !poke.mood ? { x: 0, y: 0.9 } : followed}
+                gaze={(typing || listening) && !poke.mood ? { x: 0, y: 0.9 } : followed}
                 label={`${t.linaLabels[welcomeLook.mood]}. ${t.linaPoke}`}
                 onPoke={poke.poke}
                 onHover={setHover}
@@ -123,20 +159,32 @@ export function ChatView({ conv, documents, embedded }: { conv: Conversation; do
         )}
 
         {conv.turns.map((turn, i) => (
-          <ChatTurn key={turn.id} turn={turn} conv={conv} anger={angerLevel(kinds, i)} documents={documents.data} />
+          <ChatTurn key={turn.id} turn={turn} conv={conv} anger={angerLevel(kinds, i)} documents={documents.data} speaker={speaker} />
         ))}
       </div>
 
       <div className="chat-page__bottom">
         {conv.turns.length > 0 && <Pills className="pills--scroll" examples={conv.trick ? t.tricks : t.examples} busy={conv.pending} onPick={conv.send} />}
-        <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} />
-        <Footer compact />
+        <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
+        <Footer compact onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} />
       </div>
+
+      {embed?.open ? (
+        <div className="chat-page__overlay">
+          <EmbedPanel onClose={embed.close} />
+        </div>
+      ) : (
+        gab.open && (
+          <div className="chat-page__overlay">
+            <GabaritoPanel gab={gab} />
+          </div>
+        )
+      )}
     </div>
   );
 }
 
-function ChatTurn({ turn, conv, anger, documents }: { turn: Turn; conv: Conversation; anger: number; documents?: DocumentSummary[] }) {
+function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv: Conversation; anger: number; documents?: DocumentSummary[]; speaker: Speaker }) {
   const { t } = useI18n();
   const phase = phaseOf(turn);
   const answer = turn.answer;
@@ -183,27 +231,32 @@ function ChatTurn({ turn, conv, anger, documents }: { turn: Turn; conv: Conversa
               {/* em "não sei", o motivo já aparece na pasta vazia logo abaixo */}
               {answer.kind !== "abstained" && <p className="turn__text">{answer.text}</p>}
               {answer.note && <p className="turn__note">{answer.note}</p>}
+              {answer.timeline && <Timeline steps={answer.timeline} compact />}
             </div>
           )}
         </div>
       </div>
-      {answer?.citation && answer.kind !== "abstained" && (
+      {answer && answer.citations.length > 0 && answer.kind !== "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <Sheet citation={answer.citation} refused={answer.kind === "refused"} compact />
+          {answer.citations.map((citation) => (
+            <Sheet key={`${citation.documentId}#${citation.section}`} citation={citation} refused={answer.kind === "refused"} compact />
+          ))}
         </section>
       )}
       {answer?.kind === "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <EmptyFolder reason={answer.text} compact />
+          <EmptyFolder reason={answer.text} compact handoff={Boolean(answer.note)} />
         </section>
       )}
       {answer && (
         <Feedback
           value={conv.feedback[turn.id]}
-          sent={Boolean(conv.handedOff[turn.id]) || answer.kind === "abstained"}
+          sent={Boolean(conv.handedOff[turn.id]) || (answer.kind === "abstained" && Boolean(answer.note))}
           onRate={(v) => conv.rate(turn.id, v)}
           onHuman={() => conv.handOff(turn.id)}
-        />
+        >
+          <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+        </Feedback>
       )}
     </div>
   );

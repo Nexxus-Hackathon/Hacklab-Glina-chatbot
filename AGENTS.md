@@ -29,7 +29,7 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 ## Estrutura
 
 ```
-packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts) e dados de exemplo (fixtures/)
+packages/contract   Formato dos dados (types.ts), validação dos pedidos (validate.ts), dados de exemplo (fixtures/), o motor de exemplo (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts). Os testes dele ficam em apps/web/src/api/*.test.ts
 apps/api            NestJS. Responde no formato do contrato. Dados em memória ou no PostgreSQL (items.store.ts)
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
@@ -42,11 +42,12 @@ interno/            Material do time. Outro repositório, fora do git deste: pod
 
 Dentro de `apps/web/src`:
 
-- `api/` é o único lugar que busca dados. `index.ts` escolhe entre `mock.ts` (exemplo no navegador) e `http.ts` (API).
-- `i18n/` tem os textos da interface: `pt.ts` (forma de referência) e `en.ts`. `useI18n()` devolve os textos (`t`), o idioma e como trocá-lo.
-- `components/` tem as telas: `DeskView.tsx` (a mesa, a partir de 900 px), `ChatView.tsx` (a conversa, no celular e no iframe), `Lina.tsx` (a personagem, em qualquer tamanho), `Papers.tsx` (pastas, folha do documento, pasta vazia) e `Splash.tsx` (a abertura).
-- `hooks/` tem o estado da tela: a conversa (`useConversation.ts`, que manda cada pergunta por `api.ask` com `useMutation`), os cliques na Lina, o olhar dela e o tamanho da tela.
-- `lib/` tem as funções puras (formatação, humor e falas da Lina, layout), cada uma com teste.
+- `api/` é o único lugar que busca dados. `index.ts` escolhe entre `mock.ts` (exemplo no navegador) e `http.ts` (API), e diz de onde vem a voz (`VOICE_MODE`, de `VITE_VOICE_MODE`).
+- `i18n/` tem os textos da interface: `pt.ts` (forma de referência) e `en.ts`. `useI18n()` devolve os textos (`t`), o idioma e como trocá-lo. `widget.ts` tem só os textos do botão do widget.
+- `components/` tem as telas: `DeskView.tsx` (a mesa, a partir de 900 px), `ChatView.tsx` (a conversa, no celular e no iframe), `Lina.tsx` (a personagem, em qualquer tamanho), `Papers.tsx` (pastas, folhas, linha do tempo, pasta vazia), `Controls.tsx` (campo com microfone, pílulas, "Ouvir", joinha), `GabaritoPanel.tsx` (o placar), `EmbedPanel.tsx` ("Colocar no seu site") e `Splash.tsx` (a abertura).
+- `hooks/` tem o estado da tela: a conversa (`useConversation.ts`, que manda cada pergunta por `api.ask` com `useMutation`), o gabarito, a voz (`useVoice.ts`: microfone e "Ouvir"), os cliques na Lina, o olhar dela e o tamanho da tela.
+- `lib/` tem as funções puras (formatação, humor e falas da Lina, layout, gabarito, voz, widget), cada uma com teste.
+- `widget/embed.ts` é o `widget.js` que outros sites colam. Roda na página de outra pessoa: sem React, sem export e tudo dentro de um Shadow DOM.
 
 ## Dado novo, do contrato à tela
 
@@ -108,6 +109,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - `@app/contract` é lido como fonte pelo front (alias no `vite.config.ts`) e como `dist/` pela API. Depois de mexer no contrato, a API só enxerga a mudança após `npm run build -w @app/contract` (os scripts `dev`, `typecheck`, `test` e `build` da raiz fazem isso antes).
 - Os Dockerfiles do front e da API usam a raiz do repositório como contexto, por causa do pacote de contrato. Pacote novo em `packages/` precisa entrar nos dois.
 - Variáveis `VITE_*` entram no JavaScript na hora do build: mudou uma, é preciso `--build`.
+- O `widget.js` sai de um build à parte, feito pelo plugin `lina-widget` do `apps/web/vite.config.ts`: o `npm run build` grava `dist/widget.js` depois do resto, e o `npm run dev` o serve em `/widget.js`. O nginx o entrega sem cache longo, então publicação nova chega aos sites que colaram o código.
 - O Docker de desenvolvimento guarda `node_modules` num volume. Mudou dependência e algo ficou estranho: `docker compose -f docker-compose.dev.yml down -v` e suba de novo.
 - Sem `DATABASE_URL`, os dados ficam em memória e somem quando a API reinicia (em desenvolvimento, a cada arquivo da API salvo).
 - A tabela do banco é criada pela própria API ao subir (`items.store.ts`). Mudou uma coluna, a tabela antiga não muda sozinha: em desenvolvimento, `down -v` apaga o banco; na máquina da demo, altere a tabela à mão.

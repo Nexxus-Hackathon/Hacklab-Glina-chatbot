@@ -1,7 +1,11 @@
 export * from "./types";
 export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
-export { documents as exampleDocuments } from "./fixtures/documents";
-export { replies as exampleReplies } from "./fixtures/answers";
-export type { ExampleReply, ExampleReplyKey } from "./fixtures/answers";
-export { exampleAnswer, exampleReplyKey, newestFirst } from "./mock";
+export { documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
+export { gabarito as exampleGabarito } from "./fixtures/gabarito";
+export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./engine";
+export type { ExampleIntent } from "./engine";
+export { gabaritoScore, scoreAnswer } from "./gabarito";
+export type { GabaritoScore } from "./gabarito";
+export { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
+export { newestFirst } from "./mock";

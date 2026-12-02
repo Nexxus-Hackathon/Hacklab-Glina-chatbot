@@ -67,3 +67,13 @@ describe("respostas e cores", () => {
     expect(refusedCount(["refused", "answered", undefined, "refused"])).toBe(2);
   });
 });
+
+describe("voz", () => {
+  it("Falar a pergunta: com o microfone aberto, a Lina fica ouvindo, mesmo com uma recusa na mesa", () => {
+    expect(linaLook({ ...calm, listening: true })).toEqual({ mood: "typing", tone: "green", motion: "none" });
+    expect(linaLook({ ...calm, listening: true, phase: "refused" }).mood).toBe("typing");
+    expect(linaLook({ ...calm, listening: true, trick: true }).tone).toBe("blue");
+    // o clique ainda ganha
+    expect(linaLook({ ...calm, listening: true, poke: "giggle" }).mood).toBe("giggle");
+  });
+});
