@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { BadRequestException, NotFoundException } from "@nestjs/common";
-import { exampleItems, sourceDocuments } from "@app/contract";
+import { exampleDocumentTexts as sourceDocuments, exampleItems } from "@app/contract";
 import { AskController, DevController, DocumentsController, HealthController, ItemsController } from "./controllers";
 import { MemoryItemsStore } from "./items.store";
 

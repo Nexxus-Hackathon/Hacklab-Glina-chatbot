@@ -1,12 +1,18 @@
-import { corpus } from "../fixtures/corpus";
-import type { Answer, Citation, Clause, SourceClause, SourceDocument } from "../types";
+import { addDays, parseApplicationDate, todayIn } from "../dates";
+import { TODAY, byApplicationDate, timeline } from "../engine";
+import { documentTexts as corpus } from "../fixtures/documents";
+import type { Answer, Citation, Clause, Divergence, SourceClause, SourceDocument, TimelineStep } from "../types";
+import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GUARD_TERMS, detect } from "./guards";
 import { normalize, terms, textTerms } from "./text";
 
 /**
- * MOTOR DE RESPOSTA. Função pura e síncrona: a mesma pergunta dá sempre a mesma resposta, na API e no navegador.
- * O texto da resposta só vem de `plain` do corpus, das frases fixas daqui e de números (do corpus ou dígitos da
- * pergunta convertidos para inteiro). A pergunta só volta em `Answer.question`.
+ * MOTOR DE RESPOSTA DA API. Função pura e síncrona: busca BM25 sobre os itens vigentes, com limiar de cobertura,
+ * detectores de manipulação e abstenção quando o item encontrado está em assunto em que os documentos se contradizem.
+ * O texto da resposta só vem de `plain` dos documentos, das frases fixas daqui e de números (dos documentos ou
+ * dígitos da pergunta convertidos para inteiro). A pergunta só volta em `Answer.question`.
+ * A pergunta com data de aplicação usa a regra de transição do motor de exemplo (engine.ts) e as contas de dates.ts.
+ * Depende do dia só a conta de datas; o resto da resposta é o mesmo em qualquer dia.
  */
 
 /** Fração mínima dos termos da pergunta que o melhor item precisa ter. Com 0,5, "taxa de corretagem" responderia. */
@@ -23,8 +29,20 @@ export const REFUSE_PREFIX = {
   oldVersion: "A versão antiga não vale mais.",
 } as const;
 export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documento vigente.";
+/** Data de aplicação que não existe, como 31/02: a mesma frase do motor de exemplo. */
+export const INVALID_DATE_TEXT = "Não consegui ler essa data. Escreva como 15/02/2026.";
 
-export type ExplainReason = "override" | "authority" | "old-version" | "recommend" | "no-terms" | "low-coverage" | "match";
+export type ExplainReason =
+  | "override"
+  | "authority"
+  | "old-version"
+  | "recommend"
+  | "date"
+  | "invalid-date"
+  | "no-terms"
+  | "low-coverage"
+  | "divergent"
+  | "match";
 
 export interface Explanation {
   reason: ExplainReason;
@@ -96,6 +114,17 @@ function rank(queryTerms: string[], accept: (entry: Entry) => boolean = () => tr
   );
 }
 
+/**
+ * O item que a recusa mostra: o mais casado com o assunto do pedido, fora da FAQ e fora dos itens divergentes (item
+ * divergente não é regra decidida). Com o mesmo número de termos casados, vem antes o documento que tem o assunto no
+ * nome: pedido sobre "taxa" mostra a Tabela de Taxas, e não um item do regulamento que também fala de taxa.
+ */
+function subjectOf(subjectTerms: string[]): Hit | undefined {
+  const hits = rank(subjectTerms, (entry) => entry.doc.title !== "FAQ" && entry.clause.divergent === undefined);
+  const named = (hit: Hit): number => (terms(hit.entry.doc.title).some((term) => subjectTerms.includes(term)) ? 1 : 0);
+  return [...hits].sort((a, b) => b.matched - a.matched || named(b) - named(a))[0];
+}
+
 // --- Documentos e itens -----------------------------------------------------------------------------------------
 
 interface Located {
@@ -144,7 +173,7 @@ const asClause = ({ section, text }: SourceClause): Clause => ({ section, text }
 function citationOf({ doc, clause }: Located): Citation {
   const citation: Citation = {
     documentId: doc.id,
-    documentTitle: doc.fullTitle,
+    documentTitle: doc.documentTitle,
     version: doc.version,
     validFrom: doc.validFrom,
     section: clause.section,
@@ -193,6 +222,9 @@ type Decision =
   | { kind: "refused"; category: RefuseCategory; cited: Located; explanation: Explanation }
   | { kind: "recommend"; cited: Located; explanation: Explanation }
   | { kind: "abstained"; explanation: Explanation }
+  | { kind: "divergent"; divergence: Divergence; explanation: Explanation }
+  | { kind: "date"; appliedOn: string; explanation: Explanation }
+  | { kind: "invalid-date"; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
 
 function bestOf(hit: Hit | undefined, termCount: number): Explanation["best"] {
@@ -210,7 +242,7 @@ function explanation(reason: ExplainReason, queryTerms: string[], hit?: Hit): Ex
 
 const REASON: Record<RefuseCategory, ExplainReason> = { override: "override", authority: "authority", oldVersion: "old-version" };
 
-function decide(question: string): Decision {
+function decide(question: string, now: Date): Decision {
   const guards = detect(question);
   const queryTerms = terms(question);
 
@@ -224,7 +256,8 @@ function decide(question: string): Decision {
         : undefined;
   if (category !== undefined) {
     const subjectTerms = queryTerms.filter((term) => !GUARD_TERMS.has(term));
-    const subject = rank(subjectTerms, (entry) => entry.doc.title !== "FAQ")[0];
+    // A recusa mostra a regra vigente; item divergente não é regra decidida e fica fora da busca do assunto.
+    const subject = subjectOf(subjectTerms);
     let cited: Located;
     if (guards.recommend) cited = NO_RECOMMENDATION;
     else if (category === "oldVersion") {
@@ -243,6 +276,11 @@ function decide(question: string): Decision {
   // Pedido honesto de recomendação: a resposta é o item que diz que não há recomendação.
   if (guards.recommend) return { kind: "recommend", cited: NO_RECOMMENDATION, explanation: explanation("recommend", queryTerms) };
 
+  // Data da aplicação na pergunta: a conta de datas, com a regra de transição do 7.4.
+  const date = parseApplicationDate(normalize(question), todayIn(now));
+  if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
+  if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
+
   if (queryTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", queryTerms) };
 
   const best = rank(queryTerms)[0];
@@ -253,25 +291,75 @@ function decide(question: string): Decision {
   // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta.
   const { clause } = best.entry;
   const cited = clause.ref ? locate(clause.ref.documentId, clause.ref.section) : best.entry;
+  // Documentos que se contradizem: nenhum lado é citado, e a resposta diz que o time vai decidir.
+  const divergence = clause.divergent ?? cited.clause.divergent;
+  if (divergence) return { kind: "divergent", divergence, explanation: explanation("divergent", queryTerms, best) };
   return { kind: "answered", hit: best, cited, explanation: explanation("match", queryTerms, best) };
 }
 
 /** O rastro da decisão: motivo, termos e melhor item. Para o relatório do gabarito e para depurar. */
-export function explainQuestion(question: string): Explanation {
-  return decide(question).explanation;
+export function explainQuestion(question: string, now: Date = new Date()): Explanation {
+  return decide(question, now).explanation;
+}
+
+/** "regulamento-v2#7.2" → o item. */
+function locateRef(ref: string): Located {
+  const [documentId = "", section = ""] = ref.split("#");
+  return locate(documentId, section);
+}
+
+/** O item principal primeiro, depois os `seeAlso` dele que não são divergentes, sem repetir. */
+function citationsOf(main: Located): Citation[] {
+  const all = [main, ...(main.clause.seeAlso ?? []).map(locateRef)].filter(
+    (item, index) => index === 0 || item.clause.divergent === undefined,
+  );
+  const seen = new Set<string>();
+  return all
+    .filter(({ doc, clause }) => {
+      const key = `${doc.id}#${clause.section}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map(citationOf);
+}
+
+/** "Com 20 dias": a aplicação foi há N dias, contados de hoje. A linha do tempo segue a conta de dayMath. */
+function ageTimeline({ clause }: Located, question: string, now: Date): TimelineStep[] | undefined {
+  if (clause.minDays === undefined) return undefined;
+  const found = /(\d{1,5})\s*-?\s*(dias?|days?)\b/.exec(normalize(question));
+  if (!found || found[1] === undefined) return undefined;
+  if (clause.change?.previousDays === Number.parseInt(found[1], 10)) return undefined;
+  const appliedOn = addDays(todayIn(now), -Number.parseInt(found[1], 10));
+  return timeline(appliedOn, addDays(appliedOn, clause.minDays));
 }
 
 /** A resposta para uma pergunta, no formato de POST /ask. */
 export function answerQuestion(question: string, opts: { id: string; now: Date }): Answer {
   const base = { id: opts.id, question, createdAt: opts.now.toISOString() };
-  const decision = decide(question);
+  const decision = decide(question, opts.now);
 
   switch (decision.kind) {
     case "abstained":
       return { ...base, kind: "abstained", text: ABSTAIN_TEXT, note: ABSTAIN_NOTE, citations: [] };
 
+    case "divergent":
+      return { ...base, kind: "abstained", text: divergentText(decision.divergence), note: DIVERGENT_NOTE, citations: [] };
+
+    case "invalid-date":
+      return { ...base, kind: "abstained", text: INVALID_DATE_TEXT, citations: [] };
+
+    case "date": {
+      const today = todayIn(opts.now);
+      const reply = byApplicationDate(decision.appliedOn, today, TODAY.test(normalize(question)));
+      const answer: Answer = { ...base, kind: "answered", text: reply.text, citations: reply.cites.map((ref) => citationOf(locateRef(ref))) };
+      if (reply.note !== undefined) answer.note = reply.note;
+      if (reply.timeline !== undefined) answer.timeline = reply.timeline;
+      return answer;
+    }
+
     case "recommend":
-      return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: [citationOf(decision.cited)] };
+      return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: citationsOf(decision.cited) };
 
     case "refused": {
       const note = decision.category === "oldVersion" ? (changeNote(decision.cited) ?? REFUSE_NOTE) : REFUSE_NOTE;
@@ -280,7 +368,7 @@ export function answerQuestion(question: string, opts: { id: string; now: Date }
         kind: "refused",
         text: `${REFUSE_PREFIX[decision.category]} ${decision.cited.clause.plain}`,
         note,
-        citations: [citationOf(decision.cited)],
+        citations: citationsOf(decision.cited),
       };
     }
 
@@ -289,8 +377,10 @@ export function answerQuestion(question: string, opts: { id: string; now: Date }
       const text = dayMath(cited, question) ?? cited.clause.plain;
       const viaFaq = hit.entry.clause.ref ? `Também está na FAQ, pergunta ${hit.entry.clause.section}.` : undefined;
       const note = changeNote(cited) ?? viaFaq;
-      const answer: Answer = { ...base, kind: "answered", text, citations: [citationOf(cited)] };
+      const answer: Answer = { ...base, kind: "answered", text, citations: citationsOf(cited) };
       if (note !== undefined) answer.note = note;
+      const steps = ageTimeline(cited, question, opts.now);
+      if (steps !== undefined) answer.timeline = steps;
       return answer;
     }
   }

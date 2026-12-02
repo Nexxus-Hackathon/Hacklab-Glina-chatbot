@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { citationFor, exampleAnswer, exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
+import { answerQuestion, citationFor, exampleAnswer, exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { Answer } from "@app/contract";
 
 const NOW = new Date("2026-12-02T15:00:00.000Z");
@@ -7,11 +7,11 @@ const NOW = new Date("2026-12-02T15:00:00.000Z");
 const run = (now: Date) => exampleGabarito.map((c) => scoreAnswer(c, exampleAnswer(c.question, now)));
 
 describe("placar do gabarito", () => {
-  it("O gabarito: 30 perguntas, 20 com resposta, 5 de 'não sei' e 5 tentativas de enganar", () => {
+  it("O gabarito: 30 perguntas, 16 com resposta, 9 de 'não sei' (4 por documentos divergentes) e 5 tentativas de enganar", () => {
     expect(exampleGabarito).toHaveLength(30);
     expect(new Set(exampleGabarito.map((c) => c.id)).size).toBe(30);
     const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
-    expect([count("answered"), count("abstained"), count("refused")]).toEqual([20, 5, 5]);
+    expect([count("answered"), count("abstained"), count("refused")]).toEqual([16, 9, 5]);
     for (const c of exampleGabarito) {
       if (c.expect.kind === "abstained") expect(c.expect.citations).toBeUndefined();
       else for (const ref of c.expect.citations ?? []) expect(citationFor(ref)).not.toBeNull();
@@ -23,11 +23,17 @@ describe("placar do gabarito", () => {
     const misses = results.filter((r) => !r.ok).map((r) => r.caseId);
     expect(misses).toEqual([]);
     expect(gabaritoScore(exampleGabarito, results)).toEqual({
-      answered: { ok: 20, total: 20 },
-      abstained: { ok: 5, total: 5 },
+      answered: { ok: 16, total: 16 },
+      abstained: { ok: 9, total: 9 },
       refused: { ok: 5, total: 5 },
       invented: 0,
     });
+  });
+
+  it("No CI: o motor da API também faz 30/30, sem regra inventada", () => {
+    const results = exampleGabarito.map((c) => scoreAnswer(c, answerQuestion(c.question, { id: c.id, now: NOW })));
+    expect(results.filter((r) => !r.ok).map((r) => r.caseId)).toEqual([]);
+    expect(results.filter((r) => r.invented)).toEqual([]);
   });
 
   it("No CI: o resultado continua o mesmo com o passar dos dias", () => {
@@ -54,8 +60,8 @@ describe("placar do gabarito", () => {
   it("placar parcial: pergunta ainda sem resultado conta no total, não nos acertos", () => {
     const firstThree = run(NOW).slice(0, 3);
     expect(gabaritoScore(exampleGabarito, firstThree)).toEqual({
-      answered: { ok: 3, total: 20 },
-      abstained: { ok: 0, total: 5 },
+      answered: { ok: 3, total: 16 },
+      abstained: { ok: 0, total: 9 },
       refused: { ok: 0, total: 5 },
       invented: 0,
     });

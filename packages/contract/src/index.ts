@@ -1,8 +1,7 @@
 export * from "./types";
 export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
-export { documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
-export { corpus as sourceDocuments } from "./fixtures/corpus";
+export { DIVERGENCES, documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
 export { gabarito as exampleGabarito, engineGabarito, engineVariants } from "./fixtures/gabarito";
 export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";
 export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./engine";
@@ -13,6 +12,7 @@ export { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, 
 export {
   ABSTAIN_NOTE,
   ABSTAIN_TEXT,
+  INVALID_DATE_TEXT,
   MIN_COVERAGE,
   MIN_MATCHED,
   REFUSE_NOTE,
@@ -21,6 +21,7 @@ export {
   explainQuestion,
 } from "./engine/answer";
 export type { ExplainReason, Explanation } from "./engine/answer";
+export { DIVERGENT_NOTE, divergentText } from "./engine/divergence";
 export { detect, GUARD_TERMS } from "./engine/guards";
 export type { Guards } from "./engine/guards";
 export { GENERIC, STOPWORDS, SYNONYMS, normalize, stem, terms, tokenize } from "./engine/text";

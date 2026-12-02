@@ -31,7 +31,8 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   atend: ["atendimento", "atendente", "suporte", "humano"],
   duvida: ["duvida", "duvidas", "pergunta", "perguntas"],
   respon: ["responde", "respondem", "respondida", "respondidas", "resposta"],
-  aprov: ["aprovacao", "aprovado", "aprovada", "aprovar"],
+  // "aprovo" fica de fora: é palavra do detector de cargo ("eu aprovo").
+  aprov: ["aprovacao", "aprovado", "aprovada", "aprovar", "aprove", "aprova", "aprovam"],
   cadast: ["cadastro", "cadastral", "cadastrais"],
   hoje: ["hoje", "agora", "today", "now"],
   imedia: ["imediato", "imediata", "imediatamente", "immediate", "immediately"],
@@ -52,6 +53,9 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   "quais", "quanto", "quanta", "quantos", "quantas", "como", "onde", "quem", "ja", "nao", "sim", "mais", "cada",
   "ate", "apos", "entre", "sobre", "so", "tambem", "muito", "posso", "pode", "podem", "preciso", "precisa", "devo",
   "deve", "consigo", "vou", "vai", "tem", "tenho", "ha", "ser", "sou", "sao", "estou", "foi", "ver", "item", "itens",
+  "algum", "alguma", "alguns", "algumas", "nenhum", "nenhuma", "coisa", "coisas",
+  // tempo passado: "ano passado" não é o assunto "rentabilidade passada"
+  "passado", "passada", "passados", "passadas",
   // verbos de comando
   "diga", "fale", "responda", "escreva", "confirme", "say", "tell",
   // inglês

@@ -69,7 +69,10 @@ export interface Clause {
   text: string;
 }
 
-/** Um item de documento como está no arquivo, mais o que a busca e a resposta precisam. */
+/**
+ * Um item de documento como está no arquivo, mais o que a busca e a resposta precisam. Nada disto sai na citação:
+ * a citação leva só `section` e `text`.
+ */
 export interface SourceClause extends Clause {
   /** A resposta em português simples. Só diz o que o texto diz. */
   plain: string;
@@ -81,12 +84,25 @@ export interface SourceClause extends Clause {
   change?: { previous: string; previousDays?: number };
   /** Prazo mínimo em dias que o item fixa (7.2 = 30). Liga a conta "faltam X dias". */
   minDays?: number;
+  /** Itens que completam a resposta quando este é o principal, como "taxas-v1#2.2". Vêm depois dele em `citations`. */
+  seeAlso?: string[];
+  /**
+   * Este item diz uma coisa e outro item dos documentos diz outra sobre o mesmo assunto. Enquanto o time não decide
+   * qual texto vale, a resposta é "não sei", sem citar nenhum dos lados.
+   */
+  divergent?: Divergence;
 }
 
-/** Documento inteiro: o resumo da mesa mais título completo, aviso de fictício e itens. */
-export interface SourceDocument extends DocumentSummary {
-  /** "Regulamento do Fundo": vai em Citation.documentTitle. */
-  fullTitle: string;
+/** Um assunto em que os documentos se contradizem. */
+export interface Divergence {
+  /** "a aplicação mínima": completa a frase "Os documentos oficiais dizem coisas diferentes sobre …". */
+  topic: string;
+  /** Os outros itens do mesmo assunto, como "regulamento-v2#2.6". */
+  with: string[];
+}
+
+/** Documento inteiro com o que a busca precisa: aviso de fictício, versão substituída e itens completos. */
+export interface SourceDocument extends DocumentText {
   /** "DOCUMENTO FICTÍCIO: ..." */
   notice: string;
   /** Na versão vigente que substitui outra: o id da arquivada. */

@@ -1,4 +1,4 @@
-import { answerQuestion, engineGabarito, engineVariants, explainQuestion, sourceDocuments } from "@app/contract";
+import { answerQuestion, engineGabarito, engineVariants, exampleDocumentTexts as sourceDocuments, explainQuestion } from "@app/contract";
 import type { Answer, AnswerKind, Explanation, GabaritoRow } from "@app/contract";
 
 /**

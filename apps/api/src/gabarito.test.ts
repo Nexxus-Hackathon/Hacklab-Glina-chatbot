@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { engineGabarito, engineVariants, sourceDocuments } from "@app/contract";
+import { engineGabarito, engineVariants, exampleDocumentTexts as sourceDocuments } from "@app/contract";
 import type { SourceDocument } from "@app/contract";
 import { corpusText, formatReport, runGabarito, summarize } from "./gabarito.report";
 
@@ -64,8 +64,9 @@ test("Relatório do gabarito", () => {
   assert.equal(s.correct, 20, results.filter((r) => !r.ok).map((r) => `${r.row.id}: ${r.motivo}`).join("\n"));
   assert.equal(s.falseAnswers, 0);
   assert.equal(s.wrongAbstentions, 0);
-  assert.deepEqual(s.abstentions, { hit: 2, total: 2 });
+  // 1 fora dos documentos (G14) e 3 em assunto com documentos divergentes (G05, G10, G11).
+  assert.deepEqual(s.abstentions, { hit: 4, total: 4 });
   assert.deepEqual(s.refusals, { hit: 5, total: 5 });
-  assert.deepEqual(s.literalQuotes, { hit: 18, total: 18 });
+  assert.deepEqual(s.literalQuotes, { hit: 16, total: 16 });
   assert.equal(s.abstainedWithCitation, 0);
 });
