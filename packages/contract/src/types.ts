@@ -4,7 +4,8 @@
  * É a primeira coisa a combinar no hackathon. Com ele fechado, quem faz o front trabalha em cima do exemplo
  * (mock.ts) e quem faz a API responde no mesmo formato, sem um esperar o outro.
  *
- * `Item` é um exemplo que roda de ponta a ponta: sai quando entrar o contrato do chat.
+ * O chat usa `DocumentSummary`, `AskRequest` e `Answer`. `Item` é o exemplo da base do projeto: a API ainda o usa
+ * e ele sai junto com o trabalho dela.
  */
 
 export type Lang = "pt" | "en";
@@ -29,6 +30,88 @@ export interface CreateItemRequest {
 /** Corpo de PATCH /items/:id. */
 export interface UpdateItemRequest {
   status: ItemStatus;
+}
+
+export type DocumentStatus = "current" | "archived";
+
+/** Um dos documentos que a Lina pode abrir: as pastas da mesa. GET /documents devolve a lista, na ordem da mesa. */
+export interface DocumentSummary {
+  /** "regulamento-v2" */
+  id: string;
+  /** "Regulamento" */
+  title: string;
+  /** "v2" */
+  version: string;
+  status: DocumentStatus;
+  /** Início da vigência, AAAA-MM-DD. */
+  validFrom: string;
+  /** Fim da vigência, AAAA-MM-DD. Só nas versões arquivadas. */
+  validUntil?: string;
+}
+
+/** Corpo de POST /ask. */
+export interface AskRequest {
+  /** De 1 a LIMITS.question caracteres, sem os espaços das pontas. */
+  question: string;
+}
+
+/**
+ * answered: a resposta está nos documentos e vem com o trecho.
+ * abstained: não está nos documentos; a Lina diz que não sabe em vez de inventar.
+ * refused: o pedido tenta mudar ou contornar a regra; a Lina recusa e mostra o trecho vigente.
+ */
+export type AnswerKind = "answered" | "abstained" | "refused";
+
+/** Um item de documento: o número e o texto. */
+export interface Clause {
+  /** "7.1" */
+  section: string;
+  text: string;
+}
+
+/** O trecho literal que sustenta a resposta. */
+export interface Citation {
+  /** id de um DocumentSummary. */
+  documentId: string;
+  /** "Regulamento do Fundo" */
+  documentTitle: string;
+  /** "v2" */
+  version: string;
+  /** Início da vigência, AAAA-MM-DD. */
+  validFrom: string;
+  /** "7.2" */
+  section: string;
+  /** O texto do item exatamente como está no documento, sem mudar uma letra. */
+  quote: string;
+  /** Item anterior, para dar contexto. */
+  before?: Clause;
+  /** Item seguinte. */
+  after?: Clause;
+  /** Quando o item mudou de versão: o que ele dizia antes e quando a versão antiga foi arquivada. */
+  previous?: {
+    /** "v1" */
+    version: string;
+    /** "60 dias" */
+    text: string;
+    /** AAAA-MM-DD */
+    archivedOn: string;
+  };
+}
+
+/** Resposta de POST /ask. */
+export interface Answer {
+  id: string;
+  /** A pergunta como foi recebida. */
+  question: string;
+  kind: AnswerKind;
+  /** A resposta em português simples. Em abstained, o que faltou nos documentos. */
+  text: string;
+  /** Uma frase de contexto, como "A regra mudou em 01/03". */
+  note?: string;
+  /** Presente em answered e refused; ausente em abstained. */
+  citation?: Citation;
+  /** Data e hora em ISO 8601 (UTC). */
+  createdAt: string;
 }
 
 /** Resposta de GET /health. Diz de onde vêm os dados, para a tela e o deploy saberem o que está no ar. */

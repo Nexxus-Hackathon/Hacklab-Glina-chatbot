@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleItems } from "@app/contract";
-import { countOpen, formatDateTime } from "./format";
+import { countOpen, formatDateTime, formatDayMonth, versionNumber } from "./format";
 import { initialLang } from "./lang";
 
 describe("formatDateTime", () => {
@@ -11,6 +11,24 @@ describe("formatDateTime", () => {
 
   it("data inválida vira texto vazio em vez de Invalid Date", () => {
     expect(formatDateTime("ontem", "pt")).toBe("");
+  });
+});
+
+describe("formatDayMonth e versionNumber", () => {
+  it("Regra que mudou: a data aparece como dia e mês no idioma da tela", () => {
+    expect(formatDayMonth("2026-02-28", "pt")).toBe("28/02");
+    expect(formatDayMonth("2026-03-01", "pt")).toBe("01/03");
+    expect(formatDayMonth("2026-03-01", "en")).toBe("03/01");
+  });
+
+  it("data torta vira texto vazio", () => {
+    expect(formatDayMonth("01/03/2026", "pt")).toBe("");
+    expect(formatDayMonth("2026-13-45", "pt")).toBe("");
+  });
+
+  it("a versão aparece só com o número", () => {
+    expect(versionNumber("v2")).toBe("2");
+    expect(versionNumber("V10")).toBe("10");
   });
 });
 
