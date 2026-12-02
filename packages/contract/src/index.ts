@@ -3,6 +3,8 @@ export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
 export { documents as exampleDocuments } from "./fixtures/documents";
 export { corpus as sourceDocuments } from "./fixtures/corpus";
+export { gabarito, variantes } from "./fixtures/gabarito";
+export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";
 export {
   ABSTAIN_NOTE,
   ABSTAIN_TEXT,
