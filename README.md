@@ -8,16 +8,18 @@ Quem usa uma plataforma financeira esbarra em regulamento, tabela de taxas e pol
 
 O chat abre no navegador, sem login nem cadastro. Quem responde é a Lina:
 
-- **Na web, a mesa.** Cada resposta é um documento aberto na mesa, com o trecho grifado, o carimbo de versão vigente e, quando a regra mudou, a versão antiga arquivada. As perguntas anteriores ficam empilhadas no pé da mesa.
-- **No celular e dentro de um iframe, a conversa.** A folha do documento vem dentro de cada resposta.
+- **Na web, a mesa.** Cada resposta é um documento aberto na mesa, com o trecho grifado, o carimbo de versão vigente e, quando a regra mudou, a versão antiga arquivada. Quando a resposta depende de mais de um trecho, as folhas ficam empilhadas, e um clique traz a de trás para a frente. As perguntas anteriores ficam numa pilha no pé da mesa.
+- **No celular e dentro de um iframe, a conversa.** As folhas vêm dentro de cada resposta, uma embaixo da outra.
 - **"Tente me enganar".** Pedidos para ignorar a regra, usar a versão antiga ou "liberar como gerente" são recusados com o trecho vigente, e um placar conta as tentativas.
 - **A Lina reage.** Ela sorri com o mouse por cima, ri, fica tonta ou se irrita com cliques seguidos, fica âmbar quando não sabe e vermelha quando tentam enganá-la.
-- **Prazo pela data certa.** "Apliquei em 15/02/2026, quando posso pedir o resgate?" usa a versão do regulamento que vale para aquela aplicação e calcula a data, citando os itens que dizem isso.
-- **Gabarito no CI.** 30 perguntas fixas (20 com resposta, 5 que pedem "não sei" e 5 tentativas de enganar) rodam a cada pull request. Hoje: 30/30, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
+- **Prazo pela data certa.** "Apliquei em 15/02/2026, quando posso pedir o resgate?" usa a versão do regulamento que vale para aquela aplicação, calcula a data, cita os itens que dizem isso e mostra a linha do tempo: aplicação, quando pode pedir e até quando o dinheiro cai.
+- **Placar do gabarito.** 30 perguntas fixas (20 com resposta, 5 que pedem "não sei" e 5 tentativas de enganar) rodam a cada pull request e também na tela: "Rodar gabarito" manda as 30 para a Lina, pelo mesmo caminho do chat, e o placar sobe ao vivo. Hoje: 30/30, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
 
 | Web | Celular |
 |---|---|
-| ![A mesa da Lina na web, com o Regulamento aberto e o item 7.2 grifado](docs/capturas/mesa.png) | ![A conversa no celular, recusando um pedido para ignorar as regras](docs/capturas/conversa.png) |
+| ![A mesa da Lina na web: a resposta pela data da aplicação, com três folhas empilhadas, o item 7.4 grifado e a linha do tempo](docs/capturas/mesa.png) | ![A conversa no celular, recusando um pedido para ignorar as regras](docs/capturas/conversa.png) |
+
+![O placar do gabarito depois de rodar ao vivo: 20/20, 5/5, 5/5 e nenhuma regra inventada](docs/capturas/placar.png)
 
 ## Como rodar
 
@@ -66,6 +68,7 @@ Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/t
 
 - A API ainda não responde `/api/documents`, `/api/ask` nem as rotas de voz. O front usa o motor de exemplo do contrato (`VITE_API_MODE=mock` no `.env`): 5 documentos fictícios inteiros, perguntas reconhecidas por palavra-chave e o prazo de resgate calculado pela data da aplicação. Com `VITE_API_MODE=http`, a tela mostra que não conseguiu abrir os documentos.
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
+- O placar confere o trecho literal contra os documentos do contrato. A API precisa servir os mesmos documentos para o placar valer contra ela.
 - O joinha e o "Falar com uma pessoa" mudam só na tela: ainda não são registrados.
 - Os documentos e as respostas estão só em português. A interface também está em inglês.
 
