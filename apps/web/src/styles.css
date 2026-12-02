@@ -711,6 +711,209 @@ button { font: inherit; }
 }
 
 /* ---------------------------------------------------------------------------------------------------------------
+ * VÁRIAS FOLHAS, LINHA DO TEMPO E PLACAR DO GABARITO
+ * ------------------------------------------------------------------------------------------------------------- */
+
+/* As folhas de trás ficam deslocadas para a direita e para baixo; a margem guarda o espaço delas. */
+.stack {
+  --step-x: 16px;
+  --step-y: 24px;
+  position: relative;
+  flex: 1 1 380px;
+  max-width: 460px;
+  margin: 0 calc(var(--behind) * var(--step-x)) calc(var(--behind) * var(--step-y)) 0;
+}
+.stack__front { position: relative; z-index: 5; }
+.stack__back {
+  position: absolute;
+  inset: 0;
+  z-index: calc(5 - var(--d));
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--muted);
+  font-family: var(--font);
+  font-size: 12px;
+  text-align: right;
+  box-shadow: var(--shadow-paper);
+  transform: translate(calc(var(--d) * var(--step-x)), calc(var(--d) * var(--step-y))) rotate(calc(var(--d) * 1.5deg));
+  cursor: pointer;
+  transition: transform 0.2s;
+  animation: fade-in 0.4s calc(0.8s + var(--d) * 0.12s) ease-out both;
+}
+.stack__back:is(:hover, :focus-visible) {
+  transform: translate(calc(var(--d) * var(--step-x) + 6px), calc(var(--d) * var(--step-y) + 8px)) rotate(calc(var(--d) * 1.5deg + 1deg));
+}
+.stack__label strong { color: var(--ink-soft); }
+
+.timeline {
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.timeline::before { content: ""; position: absolute; top: 6px; left: 6px; right: 12%; height: 2px; background: var(--ink-soft); opacity: 0.3; }
+.timeline__step { position: relative; display: flex; flex-direction: column; gap: 1px; padding-top: 20px; color: var(--ink-soft); font-size: 12px; line-height: 1.3; }
+.timeline__dot { position: absolute; top: 0; left: 0; width: 14px; height: 14px; border: 3px solid var(--paper); border-radius: 50%; background: var(--green); }
+.timeline__date { color: var(--ink); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timeline--compact { margin: 6px 0 2px; }
+.timeline--compact .timeline__dot { border-color: var(--ground); }
+.timeline--compact .timeline__date { font-size: 13px; }
+
+.mini-desk { display: flex; flex-direction: column; gap: 14px; }
+
+.score-rows { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.score-rows__row { display: flex; justify-content: space-between; gap: 12px; }
+.score-rows dt { color: var(--ink-soft); }
+.score-rows dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.score-rows__row--good dd { color: var(--green-ink); }
+.score-rows__row--bad dd { color: var(--red-ink); }
+.score-rows--compact { gap: 3px; font-size: 13px; }
+
+.gabarito-card { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.gabarito-card__title { color: var(--muted); font-size: 12px; font-weight: 600; }
+.gabarito-card__button { min-height: 44px; margin-top: 2px; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; cursor: pointer; }
+.gabarito-card__button:disabled { cursor: progress; }
+
+.desk { position: relative; }
+.desk__overlay { position: absolute; inset: 0; z-index: 30; display: flex; padding: 20px; border-radius: 28px; background: rgba(201, 185, 153, 0.75); }
+.chat-page { position: relative; }
+.chat-page__overlay { position: absolute; inset: 0; z-index: 40; display: flex; padding: 10px; background: rgba(237, 232, 221, 0.9); }
+
+.gabarito {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  animation: fade-up 0.3s ease-out both;
+}
+.gabarito__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gabarito__title { font-family: var(--font-display); font-size: 22px; }
+.gabarito__title:focus { outline: none; }
+.gabarito__close { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.gabarito__close svg { width: 20px; height: 20px; }
+.gabarito__intro { color: var(--ink-soft); font-size: 14px; }
+.gabarito .score-rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.gabarito .score-rows__row { flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 13px; }
+.gabarito .score-rows dd { font-family: var(--font-display); font-size: 24px; line-height: 1.1; }
+.gabarito__progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.gabarito__bar { flex: 1 1 160px; height: 8px; overflow: hidden; border-radius: 999px; background: var(--archived); }
+.gabarito__bar span { display: block; height: 100%; background: var(--green); transition: width 0.3s; }
+.gabarito__count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gabarito__action { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 14px; cursor: pointer; }
+.gabarito__action--main { border-color: var(--ink); background: var(--ink); color: #fff; }
+.gabarito__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.gabarito__row { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
+.gabarito__icon { grid-row: span 2; width: 20px; height: 20px; margin-top: 1px; }
+.gabarito__icon--ok { color: var(--green); }
+.gabarito__icon--miss { color: var(--red); }
+.gabarito__icon--waiting { display: block; width: 10px; height: 10px; margin: 6px 5px; border-radius: 50%; background: var(--line); }
+.gabarito__question { color: var(--ink); }
+.gabarito__kinds { color: var(--muted); font-size: 12px; }
+.gabarito__row--miss { background: var(--red-soft); }
+.gabarito__row--miss .gabarito__kinds { color: var(--red-ink); }
+.gabarito__invented { color: var(--red-ink); }
+.chat-page__overlay .gabarito { padding: 16px; }
+.chat-page__overlay .gabarito .score-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.footer__links { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
+.footer__link { font-size: inherit; }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * A VOZ: o microfone no campo, o aviso quando não deu para ouvir e o "Ouvir" de cada resposta
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.ask-box { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ask-box__problem { padding: 4px 14px; border-radius: 999px; background: var(--amber-soft); color: var(--amber-ink); font-size: 13px; text-align: center; animation: fade-up 0.3s ease-out both; }
+.ask__mic {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.ask__mic svg { width: 20px; height: 20px; }
+.ask__mic:disabled { opacity: 0.45; cursor: default; }
+.ask__mic--on { background: var(--green); color: #fff; animation: mic-pulse 1.4s ease-in-out infinite; }
+.ask__mic--on:disabled { opacity: 0.7; cursor: progress; }
+.listen {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--green-ink);
+  cursor: pointer;
+}
+.listen svg { width: 17px; height: 17px; flex: none; }
+.listen--on { background: var(--green-soft); }
+.feedback--desk .listen { margin-right: 6px; padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
+.feedback--desk .listen--on { background: var(--green-soft); }
+.desk__listen { flex-basis: 100%; margin-top: -12px; }
+.desk__listen .listen { padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
+
+/* ---------------------------------------------------------------------------------------------------------------
+ * "COLOCAR NO SEU SITE": o código para colar, as opções e a prévia do widget numa página de exemplo
+ * ------------------------------------------------------------------------------------------------------------- */
+
+.embed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 24px;
+  overflow-y: auto;
+  border-radius: 18px;
+  background: var(--paper);
+  box-shadow: var(--shadow-paper);
+  animation: fade-up 0.3s ease-out both;
+}
+.embed__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.embed__title { font-family: var(--font-display); font-size: 22px; }
+.embed__title:focus { outline: none; }
+.embed__close { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.embed__close svg { width: 20px; height: 20px; }
+.embed__intro { color: var(--ink-soft); font-size: 14px; }
+.embed__code { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--ink); color: #fff; }
+.embed__code code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.embed__copy { min-height: 44px; flex: none; padding: 0 18px; border: 0; border-radius: 999px; background: var(--green); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
+.embed__copy:focus-visible { outline-color: #fff; }
+.embed__status { margin-top: -6px; color: var(--green-ink); font-size: 13px; }
+.embed__status:empty { margin-top: -12px; }
+.embed__options { display: flex; flex-direction: column; gap: 4px; margin: 0; color: var(--ink-soft); font-size: 14px; }
+.embed__options dd { margin: 0; }
+.embed__options code { padding: 1px 6px; border-radius: 6px; background: var(--archived); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
+.embed__options-title { color: var(--muted); font-size: 12px; font-weight: 600; }
+.embed__preview-label { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.embed__preview { flex: none; width: 100%; height: 640px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.chat-page__overlay .embed { padding: 16px; }
+.chat-page__overlay .embed__code { flex-direction: column; align-items: stretch; padding: 14px 8px 8px 14px; }
+.chat-page__overlay .embed__preview { height: 520px; }
+
+/* ---------------------------------------------------------------------------------------------------------------
  * ANIMAÇÕES
  * ------------------------------------------------------------------------------------------------------------- */
 
@@ -742,6 +945,8 @@ button { font: inherit; }
 @keyframes lina-shake-b { 0%, 100% { transform: translateX(0); } 10%, 50%, 90% { transform: translateX(-6%) rotate(-3deg); } 30%, 70% { transform: translateX(6%) rotate(3deg); } }
 
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mic-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(11, 107, 82, 0.45); } 50% { box-shadow: 0 0 0 8px rgba(11, 107, 82, 0); } }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.7); } 70% { opacity: 1; transform: scale(1.1); } 100% { transform: scale(1); } }
 @keyframes dot { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
 @keyframes folder-fan { from { opacity: 0; transform: translateY(40px) rotate(var(--r)); } to { opacity: 1; transform: rotate(var(--r)); } }

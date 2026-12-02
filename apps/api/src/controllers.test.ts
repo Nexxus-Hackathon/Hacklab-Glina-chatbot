@@ -74,9 +74,9 @@ test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", () 
   const answer = new AskController().ask({ question: "Posso pedir o resgate com 20 dias?" });
   assert.equal(answer.kind, "answered");
   assert.equal(answer.text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
-  assert.equal(answer.citation?.documentId, "regulamento-v2");
-  assert.equal(answer.citation?.section, "7.2");
+  assert.equal(answer.citations[0]?.documentId, "regulamento-v2");
+  assert.equal(answer.citations[0]?.section, "7.2");
   const clause = sourceDocuments.find((d) => d.id === "regulamento-v2")?.clauses.find((c) => c.section === "7.2");
-  assert.equal(answer.citation?.quote, clause?.text);
-  assert.deepEqual(answer.citation?.previous, { version: "v1", text: "60 dias", archivedOn: "2026-02-28" });
+  assert.equal(answer.citations[0]?.quote, clause?.text);
+  assert.deepEqual(answer.citations[0]?.previous, { version: "v1", text: "60 dias", archivedOn: "2026-02-28" });
 });

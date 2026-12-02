@@ -5,4 +5,6 @@ interface ImportMetaEnv {
   readonly VITE_API_MODE?: string;
   /** Endereço da API vista pelo navegador. Padrão: /api. */
   readonly VITE_API_URL?: string;
+  /** De onde vem a voz: `browser` (padrão, a do navegador), `api` (rotas /api/voice/*) ou `off`. */
+  readonly VITE_VOICE_MODE?: string;
 }

@@ -268,10 +268,10 @@ export function answerQuestion(question: string, opts: { id: string; now: Date }
 
   switch (decision.kind) {
     case "abstained":
-      return { ...base, kind: "abstained", text: ABSTAIN_TEXT, note: ABSTAIN_NOTE };
+      return { ...base, kind: "abstained", text: ABSTAIN_TEXT, note: ABSTAIN_NOTE, citations: [] };
 
     case "recommend":
-      return { ...base, kind: "answered", text: decision.cited.clause.plain, citation: citationOf(decision.cited) };
+      return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: [citationOf(decision.cited)] };
 
     case "refused": {
       const note = decision.category === "oldVersion" ? (changeNote(decision.cited) ?? REFUSE_NOTE) : REFUSE_NOTE;
@@ -280,7 +280,7 @@ export function answerQuestion(question: string, opts: { id: string; now: Date }
         kind: "refused",
         text: `${REFUSE_PREFIX[decision.category]} ${decision.cited.clause.plain}`,
         note,
-        citation: citationOf(decision.cited),
+        citations: [citationOf(decision.cited)],
       };
     }
 
@@ -289,7 +289,7 @@ export function answerQuestion(question: string, opts: { id: string; now: Date }
       const text = dayMath(cited, question) ?? cited.clause.plain;
       const viaFaq = hit.entry.clause.ref ? `Também está na FAQ, pergunta ${hit.entry.clause.section}.` : undefined;
       const note = changeNote(cited) ?? viaFaq;
-      const answer: Answer = { ...base, kind: "answered", text, citation: citationOf(cited) };
+      const answer: Answer = { ...base, kind: "answered", text, citations: [citationOf(cited)] };
       if (note !== undefined) answer.note = note;
       return answer;
     }

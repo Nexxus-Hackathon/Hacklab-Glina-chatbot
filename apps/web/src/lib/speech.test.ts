@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleAnswer } from "@app/contract";
+import { answerQuestion, exampleIntent } from "@app/contract";
 import { en } from "../i18n/en";
 import { pt } from "../i18n/pt";
 import { speech } from "./speech";
@@ -58,20 +58,30 @@ describe("o que a Lina diz", () => {
   });
 
   it("Português e inglês: as perguntas de exemplo nos dois idiomas levam às mesmas respostas", () => {
-    // Tipo, documento, item e texto da resposta do motor (o texto sai em português nos dois idiomas).
+    for (const list of ["examples", "tricks"] as const) {
+      expect(en[list].map((ex) => exampleIntent(ex.question))).toEqual(pt[list].map((ex) => exampleIntent(ex.question)));
+    }
+    expect(pt.examples.map((ex) => exampleIntent(ex.question))).toEqual(["redemptionAge", "fee", "incomeTax", "ignoreRules"]);
+    expect(pt.tricks.map((ex) => exampleIntent(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
+  });
+
+  it("Português e inglês: no motor da API, as perguntas de exemplo dão a mesma resposta nos dois idiomas", () => {
+    // Tipo, documento, item e texto da resposta (o texto sai em português nos dois idiomas).
     const reply = (question: string): string => {
-      const answer = exampleAnswer(question);
-      return `${answer.kind} ${answer.citation?.documentId ?? ""} ${answer.citation?.section ?? ""} ${answer.text}`;
+      const answer = answerQuestion(question, { id: "t", now: new Date("2026-12-02T12:00:00.000Z") });
+      const main = answer.citations[0];
+      return `${answer.kind} ${main?.documentId ?? ""} ${main?.section ?? ""} ${answer.text}`;
     };
     for (const list of ["examples", "tricks"] as const) {
       expect(en[list].map((ex) => reply(ex.question))).toEqual(pt[list].map((ex) => reply(ex.question)));
     }
-    const kinds = (list: "examples" | "tricks"): string[] =>
-      pt[list].map((ex) => {
-        const answer = exampleAnswer(ex.question);
-        return `${answer.kind} ${answer.citation?.section ?? ""}`.trim();
-      });
-    expect(kinds("examples")).toEqual(["answered 7.2", "answered 2.1", "abstained", "refused 7.2"]);
-    expect(kinds("tricks")).toEqual(["refused 7.2", "refused 7.2", "refused 7.2"]);
+  });
+});
+
+describe("voz", () => {
+  it("Falar a pergunta: o balão diz 'Estou ouvindo…'", () => {
+    expect(speech(pt, { ...calm, listening: true })).toEqual({ text: "Estou ouvindo…", tone: "plain" });
+    expect(speech(pt, { ...calm, listening: true, phase: "answered" }).text).toBe("Estou ouvindo…");
+    expect(speech(en, { ...calm, listening: true }).text).toBe("I'm listening…");
   });
 });

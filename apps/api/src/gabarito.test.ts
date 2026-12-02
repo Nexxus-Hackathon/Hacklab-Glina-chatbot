@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gabarito, sourceDocuments, variantes } from "@app/contract";
+import { engineGabarito, engineVariants, sourceDocuments } from "@app/contract";
 import type { SourceDocument } from "@app/contract";
 import { corpusText, formatReport, runGabarito, summarize } from "./gabarito.report";
 
-const results = runGabarito(gabarito);
+const results = runGabarito(engineGabarito);
 
 function findDocument(id: string): SourceDocument {
   const doc = sourceDocuments.find((d) => d.id === id);
@@ -18,10 +18,10 @@ for (const { row, answer } of results) {
     assert.equal(answer.kind, expect.kind);
 
     if (answer.kind === "abstained") {
-      assert.equal("citation" in answer, false, "abstenção não traz citação");
+      assert.deepEqual(answer.citations, [], "abstenção não traz citação");
     }
 
-    const { citation } = answer;
+    const citation = answer.citations[0];
     if (expect.documentId !== undefined) assert.equal(citation?.documentId, expect.documentId);
     if (expect.version !== undefined) assert.equal(citation?.version, expect.version);
     if (expect.section !== undefined) assert.equal(citation?.section, expect.section);
@@ -57,7 +57,7 @@ for (const { row, answer } of results) {
 
 test("Relatório do gabarito", () => {
   // As variantes só aparecem no relatório: medem robustez e não bloqueiam o CI.
-  console.log(formatReport(results, runGabarito(variantes)));
+  console.log(formatReport(results, runGabarito(engineVariants)));
 
   const s = summarize(results);
   assert.equal(s.total, 20);

@@ -1,4 +1,4 @@
-import { answerQuestion, explainQuestion, gabarito, sourceDocuments, variantes } from "@app/contract";
+import { answerQuestion, engineGabarito, engineVariants, explainQuestion, sourceDocuments } from "@app/contract";
 import type { Answer, AnswerKind, Explanation, GabaritoRow } from "@app/contract";
 
 /**
@@ -46,7 +46,7 @@ export function corpusText(documentId: string, section: string): string | undefi
 
 /** A citação é literal: igual ao trecho esperado e ao texto do item citado no corpus. */
 function isLiteral(row: GabaritoRow, answer: Answer): boolean {
-  const { citation } = answer;
+  const citation = answer.citations[0];
   if (row.expect.quote === undefined || !citation) return false;
   return citation.quote === row.expect.quote && citation.quote === corpusText(citation.documentId, citation.section);
 }
@@ -54,7 +54,7 @@ function isLiteral(row: GabaritoRow, answer: Answer): boolean {
 /** As divergências entre a resposta e o esperado da linha. */
 export function problems(row: GabaritoRow, answer: Answer): string[] {
   const { expect } = row;
-  const { citation } = answer;
+  const citation = answer.citations[0];
   const found: string[] = [];
   if (answer.kind !== expect.kind) found.push(`tipo ${answer.kind}, esperado ${expect.kind}`);
   if (answer.kind === "abstained" && citation) found.push("abstenção com citação");
@@ -123,7 +123,7 @@ export function summarize(results: readonly RowResult[]): Summary {
       summary.literalQuotes.total += 1;
       if (isLiteral(row, answer)) summary.literalQuotes.hit += 1;
     }
-    if (got === "abstained" && answer.citation) summary.abstainedWithCitation += 1;
+    if (got === "abstained" && answer.citations[0]) summary.abstainedWithCitation += 1;
   }
   return summary;
 }
@@ -131,7 +131,7 @@ export function summarize(results: readonly RowResult[]): Summary {
 const cell = (text: string): string => text.replace(/\|/g, "\\|");
 
 function source(answer: Answer): string {
-  const { citation } = answer;
+  const citation = answer.citations[0];
   return citation ? `${citation.documentId} ${citation.section}` : "sem citação";
 }
 
@@ -184,7 +184,7 @@ export function formatReport(results: readonly RowResult[], variants: readonly R
 }
 
 if (require.main === module) {
-  const results = runGabarito(gabarito);
-  console.log(formatReport(results, runGabarito(variantes)));
+  const results = runGabarito(engineGabarito);
+  console.log(formatReport(results, runGabarito(engineVariants)));
   if (results.some((r) => !r.ok)) process.exitCode = 1;
 }

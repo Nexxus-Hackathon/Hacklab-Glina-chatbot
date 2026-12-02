@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import type { Lang } from "@app/contract";
 import { initialLang } from "../lib/lang";
+import { pageParams } from "../lib/widget";
 import { en } from "./en";
 import { pt } from "./pt";
 import type { Texts } from "./pt";
@@ -27,7 +28,8 @@ function stored(): string | null {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => initialLang(stored(), navigator.language));
+  // ?lang=en na URL (o data-lang do widget) ganha da escolha guardada e do navegador, só na primeira tela
+  const [lang, setLangState] = useState<Lang>(() => pageParams(window.location.search).lang ?? initialLang(stored(), navigator.language));
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);

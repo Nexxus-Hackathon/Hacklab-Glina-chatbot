@@ -1,13 +1,56 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useState } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { LIMITS } from "@app/contract";
+import { useVoiceInput } from "../hooks/useVoice";
+import type { Speaker } from "../hooks/useVoice";
 import { useI18n } from "../i18n";
 import type { Example } from "../i18n/pt";
 
-/** O campo "Pergunte à Lina". Manda a pergunta e limpa o campo só se a Lina aceitou (não estava procurando). */
-export function AskForm({ onSend, busy, onTyping, id }: { onSend: (q: string) => boolean; busy: boolean; onTyping: (on: boolean) => void; id: string }) {
+/**
+ * O campo "Pergunte à Lina", com o microfone. Manda a pergunta e limpa o campo só se a Lina aceitou (não estava
+ * procurando). A pergunta falada vai para o campo e é enviada do mesmo jeito.
+ */
+export function AskForm({
+  onSend,
+  busy,
+  onTyping,
+  onListening,
+  onListenStart,
+  hush = 0,
+  id,
+}: {
+  onSend: (q: string) => boolean;
+  busy: boolean;
+  onTyping: (on: boolean) => void;
+  /** Microfone aberto ou transcrevendo: a Lina fica ouvindo. */
+  onListening?: (on: boolean) => void;
+  /** Logo antes de o microfone abrir: a leitura em voz alta para, para o microfone não ouvir a própria Lina. */
+  onListenStart?: () => void;
+  /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
+  hush?: number;
+  id: string;
+}) {
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
+  const voice = useVoiceInput((heard) => {
+    const question = heard.slice(0, LIMITS.question);
+    setDraft(question);
+    if (onSend(question)) setDraft("");
+  });
+  const { cancel: cancelVoice, state: voiceState } = voice;
+
+  useEffect(() => {
+    onListening?.(voiceState !== "idle");
+  }, [voiceState, onListening]);
+
+  useEffect(() => {
+    if (hush) cancelVoice();
+  }, [hush, cancelVoice]);
+
+  function toggleMic() {
+    if (voiceState === "idle") onListenStart?.();
+    voice.toggle();
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -15,27 +58,67 @@ export function AskForm({ onSend, busy, onTyping, id }: { onSend: (q: string) =>
   }
 
   return (
-    <form className="ask" onSubmit={submit}>
-      <label className="visually-hidden" htmlFor={id}>
-        {t.askLabel}
-      </label>
-      <input
-        id={id}
-        className="ask__input"
-        placeholder={t.askPlaceholder}
-        autoComplete="off"
-        maxLength={LIMITS.question}
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onFocus={() => onTyping(true)}
-        onBlur={() => onTyping(false)}
-      />
-      <button className="ask__send" type="submit" aria-label={t.send} disabled={busy || !draft.trim()}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 19V5M5 12l7-7 7 7" />
-        </svg>
-      </button>
-    </form>
+    <div className="ask-box">
+      {voice.problem && (
+        <p className="ask-box__problem" role="alert">
+          {voice.problem === "denied" ? t.voiceDenied : t.voiceFailed}
+        </p>
+      )}
+      <form className="ask" onSubmit={submit}>
+        <label className="visually-hidden" htmlFor={id}>
+          {t.askLabel}
+        </label>
+        <input
+          id={id}
+          className="ask__input"
+          placeholder={t.askPlaceholder}
+          autoComplete="off"
+          maxLength={LIMITS.question}
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            voice.clearProblem();
+          }}
+          onFocus={() => onTyping(true)}
+          onBlur={() => onTyping(false)}
+        />
+        {voice.available && (
+          <button
+            type="button"
+            className={`ask__mic${voiceState === "idle" ? "" : " ask__mic--on"}`}
+            aria-label={voiceState === "transcribing" ? t.micSending : voiceState === "listening" ? t.micStop : t.micStart}
+            aria-busy={voiceState === "transcribing" || undefined}
+            disabled={voiceState === "transcribing" || (busy && voiceState === "idle")}
+            onClick={toggleMic}
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+            </svg>
+          </button>
+        )}
+        <button className="ask__send" type="submit" aria-label={t.send} disabled={busy || !draft.trim()}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        </button>
+      </form>
+    </div>
+  );
+}
+
+/** O "Ouvir" de uma resposta: lê o texto em voz alta; tocar de novo para. Some quando não há voz. */
+export function ListenButton({ speaker, id, text }: { speaker: Speaker; id: string; text: string }) {
+  const { t } = useI18n();
+  if (!speaker.available) return null;
+  const on = speaker.speakingId === id;
+  return (
+    <button type="button" className={`listen${on ? " listen--on" : ""}`} onClick={() => speaker.toggle(id, text)}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {on ? <rect x="7" y="7" width="10" height="10" rx="1.5" /> : <path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
+      </svg>
+      {on ? t.listenStop : t.listen}
+    </button>
   );
 }
 
@@ -77,10 +160,26 @@ export function ShieldIcon() {
 }
 
 /** Joinha, "não ajudou" e "Falar com uma pessoa". Nesta versão só mudam na tela: ainda não há registro na API. */
-export function Feedback({ value, sent, onRate, onHuman, onDesk = false }: { value?: "up" | "down"; sent: boolean; onRate: (v: "up" | "down") => void; onHuman: () => void; onDesk?: boolean }) {
+export function Feedback({
+  value,
+  sent,
+  onRate,
+  onHuman,
+  onDesk = false,
+  children,
+}: {
+  value?: "up" | "down";
+  sent: boolean;
+  onRate: (v: "up" | "down") => void;
+  onHuman: () => void;
+  onDesk?: boolean;
+  /** O que vem antes do joinha (o "Ouvir"). */
+  children?: ReactNode;
+}) {
   const { t } = useI18n();
   return (
     <div className={`feedback${onDesk ? " feedback--desk" : ""}`}>
+      {children}
       <button type="button" className={`feedback__icon${value === "up" ? " feedback__icon--up" : ""}`} aria-label={t.useful} aria-pressed={value === "up"} onClick={() => onRate("up")}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7" />

@@ -1,7 +1,8 @@
+import { useState } from "react";
 import type { CSSProperties } from "react";
-import type { Citation, DocumentSummary } from "@app/contract";
+import type { Citation, DocumentSummary, TimelineStep } from "@app/contract";
 import { useI18n } from "../i18n";
-import { formatDayMonth, versionNumber } from "../lib/format";
+import { formatDate, formatDayMonth, versionNumber } from "../lib/format";
 
 /**
  * O PAPEL DA MESA: as pastas dos documentos, a folha aberta com o trecho grifado e a pasta vazia de quando a Lina
@@ -65,8 +66,11 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
   );
 }
 
-/** Quando a resposta não está nos documentos: a pasta vazia e o cartão de que uma pessoa vai responder. */
-export function EmptyFolder({ reason, note, compact = false }: { reason: string; note?: string; compact?: boolean }) {
+/**
+ * Quando a resposta não está nos documentos: a pasta vazia e, se a pergunta foi passada para uma pessoa, o cartão
+ * do atendimento. Sem `handoff` (uma data que não existe, por exemplo), só a pasta com o motivo.
+ */
+export function EmptyFolder({ reason, note, compact = false, handoff = true }: { reason: string; note?: string; compact?: boolean; handoff?: boolean }) {
   const { t } = useI18n();
   return (
     <div className={`empty${compact ? " empty--compact" : ""}`}>
@@ -79,11 +83,64 @@ export function EmptyFolder({ reason, note, compact = false }: { reason: string;
           <span>{reason}</span>
         </span>
       </div>
-      <div className="empty__card">
-        <span className="empty__tag">{t.handoffTag}</span>
-        <p className="empty__title">{t.handoffTitle}</p>
-        {note && !compact && <p className="empty__note">{note}</p>}
+      {handoff && (
+        <div className="empty__card">
+          <span className="empty__tag">{t.handoffTag}</span>
+          <p className="empty__title">{t.handoffTitle}</p>
+          {note && !compact && <p className="empty__note">{note}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
+
+/**
+ * As folhas de uma resposta, empilhadas na mesa: a da frente aberta, com grifo e carimbo; as outras logo atrás,
+ * deslocadas, cada uma com o nome do documento e o item na borda. Clicar numa folha de trás a traz para a frente.
+ */
+export function SheetStack({ citations, refused }: { citations: Citation[]; refused: boolean }) {
+  const { t } = useI18n();
+  const [front, setFront] = useState(0);
+  const current = citations[front] ?? citations[0];
+  // até 3 folhas aparecem atrás; a mais próxima da frente fica por cima
+  const behind = citations.map((c, i) => ({ c, i })).filter(({ i }) => i !== front).slice(0, 3);
+  return (
+    <div className="stack" style={{ "--behind": behind.length } as CSSProperties}>
+      {behind.map(({ c, i }, depth) => (
+        <button
+          key={refOf(c)}
+          type="button"
+          className="stack__back"
+          style={{ "--d": depth + 1 } as CSSProperties}
+          aria-label={t.bringToFront(c.documentTitle, c.section)}
+          onClick={() => setFront(i)}
+        >
+          <span className="stack__label">
+            <strong>{c.documentTitle}</strong> v{versionNumber(c.version)} · {c.section}
+          </span>
+        </button>
+      ))}
+      <div className="stack__front" key={refOf(current)}>
+        <Sheet citation={current} refused={refused} />
       </div>
     </div>
+  );
+}
+
+/** A linha do tempo de uma resposta com data: aplicação, quando pode pedir o resgate, até quando o dinheiro cai. */
+export function Timeline({ steps, compact = false }: { steps: TimelineStep[]; compact?: boolean }) {
+  const { t, lang } = useI18n();
+  return (
+    <ol className={`timeline${compact ? " timeline--compact" : ""}`} aria-label={t.timelineLabel}>
+      {steps.map((step) => (
+        <li key={step.label} className="timeline__step">
+          <span className="timeline__dot" aria-hidden="true" />
+          <span className="timeline__date">{formatDate(step.date, lang)}</span>
+          <span className="timeline__label">{step.label}</span>
+        </li>
+      ))}
+    </ol>
   );
 }

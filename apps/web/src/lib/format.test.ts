@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleItems } from "@app/contract";
-import { countOpen, formatDateTime, formatDayMonth, versionNumber } from "./format";
+import { countOpen, formatDate, formatDateTime, formatDayMonth, versionNumber } from "./format";
 import { initialLang } from "./lang";
 
 describe("formatDateTime", () => {
@@ -24,6 +24,12 @@ describe("formatDayMonth e versionNumber", () => {
   it("data torta vira texto vazio", () => {
     expect(formatDayMonth("01/03/2026", "pt")).toBe("");
     expect(formatDayMonth("2026-13-45", "pt")).toBe("");
+  });
+
+  it("Linha do tempo: a data completa aparece no idioma da tela", () => {
+    expect(formatDate("2026-04-16", "pt")).toBe("16/04/2026");
+    expect(formatDate("2026-04-16", "en")).toBe("04/16/2026");
+    expect(formatDate("16/04/2026", "pt")).toBe("");
   });
 
   it("a versão aparece só com o número", () => {

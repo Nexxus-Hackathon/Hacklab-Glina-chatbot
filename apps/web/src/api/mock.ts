@@ -21,4 +21,8 @@ export const mockApi: AppApi = {
     if (typeof parsed === "string") throw new Error(parsed);
     return later(exampleAnswer(parsed.question), MOCK_THINKING_MS);
   },
+
+  // O exemplo não tem serviço de voz, como a API sem serviço ligado (501): a tela avisa e a leitura usa a voz do navegador.
+  transcribe: () => Promise.reject(new Error("No voice service in example mode")),
+  speak: () => Promise.reject(new Error("No voice service in example mode")),
 };
