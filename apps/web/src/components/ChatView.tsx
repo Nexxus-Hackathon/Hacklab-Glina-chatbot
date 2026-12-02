@@ -187,9 +187,9 @@ function ChatTurn({ turn, conv, anger, documents }: { turn: Turn; conv: Conversa
           )}
         </div>
       </div>
-      {answer?.citation && answer.kind !== "abstained" && (
+      {answer?.citations[0] && answer.kind !== "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <Sheet citation={answer.citation} refused={answer.kind === "refused"} compact />
+          <Sheet citation={answer.citations[0]} refused={answer.kind === "refused"} compact />
         </section>
       )}
       {answer?.kind === "abstained" && (

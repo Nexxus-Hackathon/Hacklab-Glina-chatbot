@@ -108,10 +108,62 @@ export interface Answer {
   text: string;
   /** Uma frase de contexto, como "A regra mudou em 01/03". */
   note?: string;
-  /** Presente em answered e refused; ausente em abstained. */
-  citation?: Citation;
+  /** Os trechos que sustentam a resposta, o principal primeiro. Vazia em abstained. */
+  citations: Citation[];
+  /** Só em respostas com data: aplicação, quando pode pedir o resgate, até quando o dinheiro cai. */
+  timeline?: TimelineStep[];
   /** Data e hora em ISO 8601 (UTC). */
   createdAt: string;
+}
+
+/** Um passo da linha do tempo de uma resposta com data. */
+export interface TimelineStep {
+  /** "Aplicação", "Pode pedir o resgate", "Dinheiro na conta até" */
+  label: string;
+  /** AAAA-MM-DD */
+  date: string;
+}
+
+/** O texto inteiro de um documento, em itens numerados. */
+export interface DocumentText extends DocumentSummary {
+  /** "Regulamento do Fundo" */
+  documentTitle: string;
+  clauses: Clause[];
+}
+
+/** Uma pergunta do gabarito e o que se espera da resposta. */
+export interface GabaritoCase {
+  /** "g01" */
+  id: string;
+  question: string;
+  expect: {
+    kind: AnswerKind;
+    /** Itens que a resposta precisa citar, como "regulamento-v2#7.2". Pode citar outros além destes. */
+    citations?: string[];
+  };
+}
+
+/** Resultado de uma pergunta do gabarito. */
+export interface GabaritoResult {
+  caseId: string;
+  /** Veio o tipo esperado, com os itens esperados, sem regra inventada. */
+  ok: boolean;
+  /** Citou fonte onde devia dizer "não sei", ou citou um trecho que não está palavra por palavra no documento. */
+  invented: boolean;
+  got: AnswerKind;
+}
+
+/** Resposta de POST /voice/transcribe. O corpo do pedido é o áudio (audio/webm), com ?lang=pt|en. */
+export interface Transcript {
+  text: string;
+  lang: Lang;
+}
+
+/** Corpo de POST /voice/speak. A resposta é o áudio (audio/mpeg). */
+export interface SpeakRequest {
+  /** De 1 a LIMITS.speak caracteres. */
+  text: string;
+  lang: Lang;
 }
 
 /** Resposta de GET /health. Diz de onde vêm os dados, para a tela e o deploy saberem o que está no ar. */

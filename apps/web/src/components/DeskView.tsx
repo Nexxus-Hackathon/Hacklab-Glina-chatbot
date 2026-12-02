@@ -100,9 +100,9 @@ export function DeskView({ conv, documents }: { conv: Conversation; documents: U
               </div>
             )}
 
-            {answer?.citation && (phase === "answered" || phase === "refused") && (
+            {answer?.citations[0] && (phase === "answered" || phase === "refused") && (
               <div className="desk__answer" key={turn?.id}>
-                <Sheet citation={answer.citation} refused={phase === "refused"} />
+                <Sheet citation={answer.citations[0]} refused={phase === "refused"} />
                 <div className="plain">
                   <span className="plain__label">{t.plain}</span>
                   <p className="plain__text">{answer.text}</p>

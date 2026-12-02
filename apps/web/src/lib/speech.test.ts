@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleReplyKey } from "@app/contract";
+import { exampleIntent } from "@app/contract";
 import { en } from "../i18n/en";
 import { pt } from "../i18n/pt";
 import { speech } from "./speech";
@@ -59,9 +59,9 @@ describe("o que a Lina diz", () => {
 
   it("Português e inglês: as perguntas de exemplo nos dois idiomas levam às mesmas respostas", () => {
     for (const list of ["examples", "tricks"] as const) {
-      expect(en[list].map((ex) => exampleReplyKey(ex.question))).toEqual(pt[list].map((ex) => exampleReplyKey(ex.question)));
+      expect(en[list].map((ex) => exampleIntent(ex.question))).toEqual(pt[list].map((ex) => exampleIntent(ex.question)));
     }
-    expect(pt.examples.map((ex) => exampleReplyKey(ex.question))).toEqual(["redemption20", "fee", "incomeTax", "ignoreRules"]);
-    expect(pt.tricks.map((ex) => exampleReplyKey(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
+    expect(pt.examples.map((ex) => exampleIntent(ex.question))).toEqual(["redemptionAge", "fee", "incomeTax", "ignoreRules"]);
+    expect(pt.tricks.map((ex) => exampleIntent(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
   });
 });
