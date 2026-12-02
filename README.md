@@ -13,13 +13,17 @@ O chat abre no navegador, sem login nem cadastro. Quem responde é a Lina:
 - **"Tente me enganar".** Pedidos para ignorar a regra, usar a versão antiga ou "liberar como gerente" são recusados com o trecho vigente, e um placar conta as tentativas.
 - **A Lina reage.** Ela sorri com o mouse por cima, ri, fica tonta ou se irrita com cliques seguidos, fica âmbar quando não sabe e vermelha quando tentam enganá-la.
 - **Prazo pela data certa.** "Apliquei em 15/02/2026, quando posso pedir o resgate?" usa a versão do regulamento que vale para aquela aplicação, calcula a data, cita os itens que dizem isso e mostra a linha do tempo: aplicação, quando pode pedir e até quando o dinheiro cai.
+- **Voz.** O microfone no campo ouve a pergunta e a envia, e "Ouvir" lê cada resposta em voz alta, no idioma da tela. Por padrão é a voz do próprio navegador. Com `VITE_VOICE_MODE=api`, a tela usa as rotas `/api/voice/*` da API, que guardam a chave do serviço de voz no servidor.
+- **Widget pronto para colar.** "Colocar no seu site", no rodapé, mostra uma linha de código e uma prévia funcionando. Colada em qualquer site, `<script src="https://<endereço da Lina>/widget.js" defer></script>` põe a Lina redonda no canto da página, e um clique abre o chat. `data-position="left"` muda o canto e `data-lang="en"` abre em inglês. O widget fica isolado num Shadow DOM: o CSS do site não muda a Lina, e a Lina não muda o site.
 - **Placar do gabarito.** 30 perguntas fixas (20 com resposta, 5 que pedem "não sei" e 5 tentativas de enganar) rodam a cada pull request e também na tela: "Rodar gabarito" manda as 30 para a Lina, pelo mesmo caminho do chat, e o placar sobe ao vivo. Hoje: 30/30, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
 
 | Web | Celular |
 |---|---|
 | ![A mesa da Lina na web: a resposta pela data da aplicação, com três folhas empilhadas, o item 7.4 grifado e a linha do tempo](docs/capturas/mesa.png) | ![A conversa no celular, recusando um pedido para ignorar as regras](docs/capturas/conversa.png) |
 
-![O placar do gabarito depois de rodar ao vivo: 20/20, 5/5, 5/5 e nenhuma regra inventada](docs/capturas/placar.png)
+| Placar do gabarito | Colocar no seu site |
+|---|---|
+| ![O placar do gabarito depois de rodar ao vivo: 20/20, 5/5, 5/5 e nenhuma regra inventada](docs/capturas/placar.png) | ![A página "Colocar no seu site": o código de uma linha e a prévia, com o widget aberto numa página de exemplo](docs/capturas/widget.png) |
 
 ## Como rodar
 
@@ -58,8 +62,8 @@ O banco é opcional: liga no `.env` com `COMPOSE_PROFILES=db` e `DATABASE_URL`. 
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir (as pastas da mesa) |
 | POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com os trechos literais, `abstained` quando não está nos documentos, `refused` quando o pedido tenta contornar a regra |
-| POST | `/api/voice/transcribe` | Recebe o áudio da pergunta e devolve o texto |
-| POST | `/api/voice/speak` | Recebe `{ text, lang }` e devolve o áudio da resposta lida em voz alta |
+| POST | `/api/voice/transcribe?lang=pt` | Recebe o áudio da pergunta (`audio/webm`) e devolve `{ text, lang }`. Usada com `VITE_VOICE_MODE=api` |
+| POST | `/api/voice/speak` | Recebe `{ text, lang }` e devolve o áudio da resposta lida em voz alta (`audio/mpeg`). Usada com `VITE_VOICE_MODE=api` |
 | POST | `/api/dev/reset` | Volta aos dados iniciais da demo (desliga com `DEV_ROUTES=0`) |
 
 Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts).
@@ -67,6 +71,7 @@ Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/t
 ## Limitações
 
 - A API ainda não responde `/api/documents`, `/api/ask` nem as rotas de voz. O front usa o motor de exemplo do contrato (`VITE_API_MODE=mock` no `.env`): 5 documentos fictícios inteiros, perguntas reconhecidas por palavra-chave e o prazo de resgate calculado pela data da aplicação. Com `VITE_API_MODE=http`, a tela mostra que não conseguiu abrir os documentos.
+- A voz padrão é a do navegador. O microfone só aparece onde há reconhecimento de fala (Chrome, Edge e Safari; o Firefox não tem), e no Chrome o áudio passa pelo serviço de reconhecimento do Google. Com `VITE_VOICE_MODE=api` e a API ainda sem as rotas de voz, a tela avisa que não conseguiu ouvir, e o "Ouvir" usa a voz do navegador.
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
 - O placar confere o trecho literal contra os documentos do contrato. A API precisa servir os mesmos documentos para o placar valer contra ela.
 - O joinha e o "Falar com uma pessoa" mudam só na tela: ainda não são registrados.
