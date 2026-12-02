@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { engineGabarito, engineVariants, exampleDocumentTexts as sourceDocuments } from "@app/contract";
+import { engineGabarito, engineVariants, exampleGabarito, exampleDocumentTexts as sourceDocuments, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { SourceDocument } from "@app/contract";
+import { AskController } from "./controllers";
 import { corpusText, formatReport, runGabarito, summarize } from "./gabarito.report";
 
 const results = runGabarito(engineGabarito);
@@ -69,4 +70,17 @@ test("Relatório do gabarito", () => {
   assert.deepEqual(s.refusals, { hit: 5, total: 5 });
   assert.deepEqual(s.literalQuotes, { hit: 16, total: 16 });
   assert.equal(s.abstainedWithCitation, 0);
+});
+
+test("placar da tela pela rota POST /ask: 30 de 30, sem regra inventada, divergências contam como “não sei” certo", () => {
+  // o mesmo caminho do placar ao vivo: a pergunta entra pela rota e a resposta é conferida com scoreAnswer
+  const ask = new AskController();
+  const scored = exampleGabarito.map((c) => scoreAnswer(c, ask.ask({ question: c.question }, "203.0.113.7")));
+  assert.deepEqual(scored.filter((r) => !r.ok).map((r) => r.caseId), []);
+  assert.deepEqual(gabaritoScore(exampleGabarito, scored), {
+    answered: { ok: 16, total: 16 },
+    abstained: { ok: 9, total: 9 },
+    refused: { ok: 5, total: 5 },
+    invented: 0,
+  });
 });

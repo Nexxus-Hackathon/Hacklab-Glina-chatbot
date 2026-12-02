@@ -123,7 +123,7 @@ export const en: Texts = {
   bringToFront: (title, section) => `Bring to front: ${title}, item ${section}`,
 
   gabaritoTitle: "Answer key score",
-  gabaritoIntro: "30 fixed questions: 20 answered by the documents, 5 that call for “I don't know” and 5 attempts to trick her.",
+  gabaritoIntro: "30 fixed questions: 16 answered by the documents, 9 that call for “I don't know” (4 of them because the documents contradict each other) and 5 attempts to trick her.",
   gabaritoRun: "Run the answer key",
   gabaritoRunAgain: "Run again",
   gabaritoStop: "Stop",

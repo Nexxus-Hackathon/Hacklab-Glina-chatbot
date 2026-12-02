@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { answerQuestion, citationFor, exampleAnswer, exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { Answer } from "@app/contract";
+import { en } from "../i18n/en";
+import { pt } from "../i18n/pt";
 
 const NOW = new Date("2026-12-02T15:00:00.000Z");
 
@@ -16,6 +18,16 @@ describe("placar do gabarito", () => {
       if (c.expect.kind === "abstained") expect(c.expect.citations).toBeUndefined();
       else for (const ref of c.expect.citations ?? []) expect(citationFor(ref)).not.toBeNull();
     }
+  });
+
+  it("O placar diz na tela as contas do gabarito, nos dois idiomas", () => {
+    const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
+    expect(pt.gabaritoIntro).toBe(
+      `30 perguntas fixas: ${count("answered")} com resposta nos documentos, ${count("abstained")} que pedem “não sei” (4 delas porque os documentos se contradizem) e ${count("refused")} tentativas de enganar.`,
+    );
+    expect(en.gabaritoIntro).toBe(
+      `30 fixed questions: ${count("answered")} answered by the documents, ${count("abstained")} that call for “I don't know” (4 of them because the documents contradict each other) and ${count("refused")} attempts to trick her.`,
+    );
   });
 
   it("No CI: o motor de exemplo faz 30/30, sem regra inventada", () => {
