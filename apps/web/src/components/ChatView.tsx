@@ -219,7 +219,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
           )}
           {phase === "error" && (
             <div className="turn__error">
-              <p>{t.say.error}</p>
+              <p>{turn.limited ? t.say.tooMany : t.say.error}</p>
               <button type="button" className="link" onClick={() => conv.retry(turn.id)}>
                 {t.retry}
               </button>

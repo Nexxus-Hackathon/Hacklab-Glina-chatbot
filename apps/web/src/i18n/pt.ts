@@ -69,8 +69,10 @@ export const pt = {
       "Agora fiquei brava. Regra é regra.",
     ],
     error: "Não consegui abrir os documentos agora.",
+    tooMany: "Muitas perguntas em pouco tempo. Espere um minutinho e pergunte de novo.",
     listening: "Estou ouvindo…",
     gabaritoRunning: (done: number, total: number) => `Rodando o gabarito: ${done} de ${total}…`,
+    gabaritoPaused: (done: number, total: number) => `Pausa: muitas perguntas em um minuto. Já volto (${done} de ${total}).`,
     gabaritoPerfect: (total: number) => `${total} de ${total}. Nenhuma regra inventada.`,
     gabaritoMisses: (misses: number) => `Errei ${misses}. Estão em vermelho na lista.`,
     poke: {

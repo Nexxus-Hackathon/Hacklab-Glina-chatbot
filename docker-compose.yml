@@ -32,6 +32,10 @@ services:
       # Vazio = dados em memória. Com a peça `db`: postgresql://app:app@db:5432/app
       DATABASE_URL: ${DATABASE_URL:-}
       DEV_ROUTES: ${DEV_ROUTES:-1}
+      # Perguntas por minuto de cada IP em POST /api/ask (mínimo 30). Passou disso, a API responde 429.
+      ASK_RATE_LIMIT: ${ASK_RATE_LIMIT:-30}
+      # Proxies na frente da API, para ela achar o IP de quem pergunta: o nginx do front e o Caddy da máquina da demo.
+      TRUST_PROXY: ${TRUST_PROXY:-2}
     ports:
       # Só na própria máquina: de fora, a API é alcançada pelo front (/api).
       - "127.0.0.1:${API_PORT:-3000}:3000"

@@ -218,4 +218,6 @@ export interface Health {
 export interface ApiError {
   statusCode: number;
   message: string;
+  /** Só no 429 (perguntas demais do mesmo IP): em quantos segundos dá para perguntar de novo. */
+  retryAfter?: number;
 }

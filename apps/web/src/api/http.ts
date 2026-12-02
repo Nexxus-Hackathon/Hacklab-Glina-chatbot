@@ -7,9 +7,16 @@ const BASE = (import.meta.env.VITE_API_URL ?? "/api").replace(/\/$/, "");
 /** Tempo máximo de uma chamada. Passou disso, a tela mostra o erro em vez de ficar procurando para sempre. */
 export const TIMEOUT_MS = 10_000;
 
-/** Erro de uma chamada à API, com o status e a mensagem que ela mandou (0 quando nem chegou resposta). */
+/**
+ * Erro de uma chamada à API, com o status e a mensagem que ela mandou (0 quando nem chegou resposta). No 429
+ * (perguntas demais do mesmo IP), `retryAfter` diz em quantos segundos dá para perguntar de novo.
+ */
 export class ApiRequestError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly retryAfter?: number,
+  ) {
     super(message);
   }
 }
@@ -29,9 +36,10 @@ async function call(path: string, init: RequestInit, timeoutMs = TIMEOUT_MS, sig
     throw new ApiRequestError(0, `API did not answer ${path} within ${timeoutMs / 1000} s`);
   }
   if (!res.ok) {
-    // a API manda { statusCode, message }; se vier outra coisa (um 502 do proxy, por exemplo), fica o status
-    const message = await res.json().then((e: { message?: unknown }) => e.message, () => undefined);
-    throw new ApiRequestError(res.status, typeof message === "string" ? message : `API answered ${res.status} on ${path}`);
+    // a API manda { statusCode, message, retryAfter? }; se vier outra coisa (um 502 do proxy, por exemplo), fica o status
+    const body = await res.json().then((e: { message?: unknown; retryAfter?: unknown }) => e, () => undefined);
+    const message = typeof body?.message === "string" ? body.message : `API answered ${res.status} on ${path}`;
+    throw new ApiRequestError(res.status, message, typeof body?.retryAfter === "number" ? body.retryAfter : undefined);
   }
   return res;
 }

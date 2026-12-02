@@ -61,8 +61,10 @@ export const en: Texts = {
       "Now I'm angry. Rules are rules.",
     ],
     error: "I couldn't open the documents right now.",
+    tooMany: "Too many questions in a short time. Wait a minute and ask again.",
     listening: "I'm listening…",
     gabaritoRunning: (done, total) => `Running the answer key: ${done} of ${total}…`,
+    gabaritoPaused: (done, total) => `Pause: too many questions in one minute. Back soon (${done} of ${total}).`,
     gabaritoPerfect: (total) => `${total} of ${total}. No made-up rules.`,
     gabaritoMisses: (misses) => `I missed ${misses}. They are in red on the list.`,
     poke: {

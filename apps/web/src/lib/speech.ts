@@ -17,7 +17,9 @@ export interface SpeechInput {
   /** 1, 2 ou 3 numa recusa: quanto mais vezes tentam enganar, mais brava a fala. */
   anger: number;
   /** O placar do gabarito, enquanto o painel está aberto. */
-  gabarito?: { status: GabaritoStatus; done: number; total: number; misses: number } | null;
+  gabarito?: { status: GabaritoStatus; done: number; total: number; misses: number; paused?: boolean } | null;
+  /** O erro da pergunta foi o limite da API (429): perguntas demais em pouco tempo. */
+  limited?: boolean;
   /** O microfone está aberto. */
   listening?: boolean;
 }
@@ -30,6 +32,7 @@ export function speech(t: Texts, s: SpeechInput): { text: string; tone: BubbleTo
   if (s.poke) return { text: t.say.poke[s.poke], tone: "plain" };
   if (s.listening) return { text: t.say.listening, tone: "plain" };
   const g = s.gabarito;
+  if (g?.status === "running" && g.paused) return { text: t.say.gabaritoPaused(g.done, g.total), tone: "amber" };
   if (g?.status === "running") return { text: t.say.gabaritoRunning(g.done, g.total), tone: "plain" };
   if (g?.status === "perfect") return { text: t.say.gabaritoPerfect(g.total), tone: "green" };
   if (g?.status === "misses") return { text: t.say.gabaritoMisses(g.misses), tone: "amber" };
@@ -43,7 +46,7 @@ export function speech(t: Texts, s: SpeechInput): { text: string; tone: BubbleTo
     case "refused":
       return { text: t.say.refused[Math.max(1, Math.min(3, s.anger)) - 1], tone: "red" };
     case "error":
-      return { text: t.say.error, tone: "amber" };
+      return { text: s.limited ? t.say.tooMany : t.say.error, tone: "amber" };
     default:
       if (s.typing) return { text: t.say.typing, tone: "plain" };
       if (s.hover) return { text: t.say.hover, tone: "plain" };
