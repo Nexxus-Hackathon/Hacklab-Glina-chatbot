@@ -68,7 +68,7 @@ main() {
   fi
 
   echo
-  echo "Máquina pronta. Próximo passo, como deploy (su - deploy): chave de leitura do GitHub, clone e deploy.sh."
+  echo "Máquina pronta. Próximo passo, como deploy (sudo -iu deploy): chave de leitura do GitHub, clone e deploy.sh."
   echo "Ver docs/DEPLOY.md, \"Valores da demo\"."
 }
 
