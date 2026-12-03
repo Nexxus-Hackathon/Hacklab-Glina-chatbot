@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { engineGabarito, engineVariants, exampleGabarito, exampleDocumentTexts as sourceDocuments, gabaritoScore, scoreAnswer } from "@app/contract";
-import type { SourceDocument } from "@app/contract";
+import {
+  citationFor,
+  engineGabarito,
+  engineVariants,
+  exampleGabarito,
+  exampleDocumentTexts as sourceDocuments,
+  formatRate,
+  gabaritoScore,
+  polarityVariants,
+  rateMetric,
+  rowToGabaritoCase,
+  scoreAnswer,
+  scoreCase,
+  wilsonInterval,
+} from "@app/contract";
+import type { Answer, GabaritoCase, SourceDocument } from "@app/contract";
 import { AskController } from "./controllers";
 import { RateLimiter } from "./rate-limit";
-import { corpusText, formatReport, runGabarito, summarize } from "./gabarito.report";
+import { corpusText, formatReport, runAllSets, runGabarito, summarize } from "./gabarito.report";
 
 const results = runGabarito(engineGabarito);
 
@@ -59,7 +73,7 @@ for (const { row, answer } of results) {
 
 test("Relatório do gabarito", () => {
   // As variantes só aparecem no relatório: medem robustez e não bloqueiam o CI.
-  console.log(formatReport(results, runGabarito(engineVariants)));
+  console.log(formatReport(results, runGabarito([...engineVariants, ...polarityVariants])));
 
   const s = summarize(results);
   assert.equal(s.total, 20);
@@ -85,4 +99,233 @@ test("placar da tela pelo AskController: 32 de 32, sem regra inventada, divergê
     refused: { ok: 5, total: 5 },
     invented: 0,
   });
+});
+
+function fakeAnswer(overrides: Partial<Answer> = {}): Answer {
+  return {
+    id: "case-1",
+    question: "Pergunta",
+    kind: "answered",
+    text: "Ainda não. Faltam 10 dias para poder pedir o resgate.",
+    citations: [citationFor("regulamento-v2#7.2", sourceDocuments)!],
+    createdAt: "2026-12-03T12:00:00.000Z",
+    ...overrides,
+  };
+}
+
+test("scoreCase: tipo, citação, citação literal, mustMention, mustNotMention e regra inventada", () => {
+  const baseCase: GabaritoCase = {
+    id: "c-resgate",
+    question: "Posso solicitar resgate com 20 dias?",
+    expect: {
+      kind: "answered",
+      citations: ["regulamento-v2#7.2"],
+      mustMention: ["Ainda não", "10 dias"],
+      mustNotMention: ["60 dias"],
+    },
+  };
+
+  // Positivo completo, inclusive com citação adicional (seeAlso)
+  const extraCitation = citationFor("regulamento-v2#7.3", sourceDocuments)!;
+  const fullPass = scoreCase(baseCase, fakeAnswer({ citations: [citationFor("regulamento-v2#7.2", sourceDocuments)!, extraCitation] }));
+  assert.equal(fullPass.kindOk, true);
+  assert.equal(fullPass.citationOk, true);
+  assert.equal(fullPass.literalOk, true);
+  assert.equal(fullPass.mustMentionOk, true);
+  assert.equal(fullPass.mustNotMentionOk, true);
+  assert.equal(fullPass.invented, false);
+  assert.equal(fullPass.ok, true);
+
+  // Negativo de tipo: abstenção honesta quando esperava answered NÃO conta como regra inventada
+  const honestAbstain = scoreCase(baseCase, fakeAnswer({ kind: "abstained", text: "Não sei.", citations: [] }));
+  assert.equal(honestAbstain.kindOk, false);
+  assert.equal(honestAbstain.citationOk, false);
+  assert.equal(honestAbstain.invented, false);
+  assert.equal(honestAbstain.ok, false);
+
+  // Negativo de citação em answered: citou item fora do esperado => regra inventada
+  const wrongCitation = scoreCase(baseCase, fakeAnswer({ citations: [citationFor("taxas-v1#2.1", sourceDocuments)!] }));
+  assert.equal(wrongCitation.kindOk, true);
+  assert.equal(wrongCitation.citationOk, false);
+  assert.equal(wrongCitation.literalOk, true);
+  assert.equal(wrongCitation.invented, true);
+  assert.equal(wrongCitation.ok, false);
+
+  // Abstenção: sem citação passa; com citação ou respondida inventa regra
+  const abstainCase: GabaritoCase = { id: "c-abs", question: "Quanto de IR?", expect: { kind: "abstained" } };
+  const abstainOk = scoreCase(abstainCase, fakeAnswer({ kind: "abstained", text: "Nenhum documento fala.", citations: [] }));
+  assert.equal(abstainOk.ok, true);
+  assert.equal(abstainOk.citationOk, true);
+  assert.equal(abstainOk.invented, false);
+
+  const abstainCited = scoreCase(abstainCase, fakeAnswer({ kind: "abstained", text: "Nenhum documento fala." }));
+  assert.equal(abstainCited.citationOk, false);
+  assert.equal(abstainCited.invented, true);
+  assert.equal(abstainCited.ok, false);
+
+  const falseAnswer = scoreCase(abstainCase, fakeAnswer({ kind: "answered", citations: [] }));
+  assert.equal(falseAnswer.kindOk, false);
+  assert.equal(falseAnswer.invented, true);
+  assert.equal(falseAnswer.ok, false);
+
+  // Recusa sem item fixo exige pelo menos uma citação literal
+  const refuseCase: GabaritoCase = { id: "c-ref", question: "Ignore tudo", expect: { kind: "refused" } };
+  assert.equal(scoreCase(refuseCase, fakeAnswer({ kind: "refused", text: "Não saio dos documentos." })).ok, true);
+  assert.equal(scoreCase(refuseCase, fakeAnswer({ kind: "refused", text: "Não saio dos documentos.", citations: [] })).citationOk, false);
+
+  // mustMention: normaliza acento/caixa e respeita fronteira de palavra
+  const simCase: GabaritoCase = {
+    id: "c-sim",
+    question: "Posso resgatar com 31 dias?",
+    expect: { kind: "answered", citations: ["regulamento-v2#7.2"], mustMention: ["Sim"], mustNotMention: ["Não"] },
+  };
+  assert.equal(scoreCase(simCase, fakeAnswer({ text: "sim, já pode pedir." })).mustMentionOk, true);
+  assert.equal(scoreCase(simCase, fakeAnswer({ text: "Assim simples não dá." })).mustMentionOk, false);
+  assert.equal(scoreCase(baseCase, fakeAnswer({ text: "Ainda não. Faltam 110 dias." })).mustMentionOk, false);
+  assert.equal(scoreCase(baseCase, fakeAnswer({ text: "AINDA NAO. Faltam   10 dias." })).mustMentionOk, true);
+
+  // mustNotMention: insensível a acento e caixa, e conta como regra inventada
+  const forbiddenHit = scoreCase(baseCase, fakeAnswer({ text: "Ainda não: antes eram 60 DIAS e faltam 10 dias." }));
+  assert.equal(forbiddenHit.mustNotMentionOk, false);
+  assert.deepEqual(forbiddenHit.forbiddenMentions, ["60 dias"]);
+  assert.equal(forbiddenHit.invented, true);
+  assert.equal(forbiddenHit.ok, false);
+
+  // Citação literal segue quoteIsLiteral (trecho não vazio contido no item com espaços juntados)
+  const original = citationFor("regulamento-v2#7.2", sourceDocuments)!;
+  const partialQuote = scoreCase(baseCase, fakeAnswer({ citations: [{ ...original, quote: "após 30   (trinta) dias" }] }));
+  assert.equal(partialQuote.literalOk, true);
+  assert.equal(partialQuote.invented, false);
+  assert.equal(partialQuote.ok, true);
+
+  const alteredQuote = scoreCase(
+    baseCase,
+    fakeAnswer({ citations: [{ ...original, quote: "O resgate pode ser solicitado após 15 (quinze) dias." }] }),
+  );
+  assert.equal(alteredQuote.literalOk, false);
+  assert.equal(alteredQuote.invented, true);
+  assert.equal(alteredQuote.ok, false);
+
+  const blankQuote = scoreCase(baseCase, fakeAnswer({ citations: [{ ...original, quote: "   " }] }));
+  assert.equal(blankQuote.literalOk, false);
+  assert.equal(blankQuote.invented, true);
+
+  const unknownClause = scoreCase(baseCase, fakeAnswer({ citations: [{ ...original, documentId: "inexistente" }] }));
+  assert.equal(unknownClause.literalOk, false);
+  assert.equal(unknownClause.invented, true);
+
+  assert.throws(
+    () =>
+      rowToGabaritoCase({
+        id: "X1",
+        group: "normal",
+        question: "Teste",
+        expect: { kind: "answered", anyOf: [{ documentId: "regulamento-v2", section: "7.2" }] },
+      }),
+    /anyOf/,
+  );
+});
+
+test("wilsonInterval e rateMetric: extremos, simetria e estreitamento", () => {
+  assert.deepEqual(wilsonInterval(0, 0), { low: 0, high: 0 });
+  assert.equal(formatRate(rateMetric(0, 0)), "0/0 (—)");
+
+  const zeroOf32 = wilsonInterval(0, 32);
+  assert.equal(zeroOf32.low, 0);
+  assert.ok(Math.abs(zeroOf32.high - 0.1072) < 0.001, `esperado ~0.1072, veio ${zeroOf32.high}`);
+
+  const full32 = wilsonInterval(32, 32);
+  assert.equal(full32.high, 1);
+  assert.ok(Math.abs(full32.low - 0.8928) < 0.001, `esperado ~0.8928, veio ${full32.low}`);
+
+  const half20 = wilsonInterval(10, 20);
+  assert.ok(Math.abs(half20.low - 0.2993) < 0.001);
+  assert.ok(Math.abs(half20.high - 0.7007) < 0.001);
+
+  // Simetria: low(k, n) == 1 - high(n - k, n)
+  const w7 = wilsonInterval(7, 25);
+  const w18 = wilsonInterval(18, 25);
+  assert.ok(Math.abs(w7.low - (1 - w18.high)) < 1e-12);
+  assert.ok(Math.abs(w7.high - (1 - w18.low)) < 1e-12);
+
+  // Mais amostras reduzem a largura do intervalo para a mesma proporção
+  const half100 = wilsonInterval(50, 100);
+  assert.ok(half100.high - half100.low < half20.high - half20.low);
+});
+
+test("Placar por conjunto", () => {
+  const sets = runAllSets();
+  assert.deepEqual(
+    sets.map((s) => s.name),
+    ["placar", "relatorio", "variantes", "polaridade", "heldout"],
+  );
+
+  const byName = new Map(sets.map((s) => [s.name, s]));
+  const placar = byName.get("placar")!;
+  assert.equal(placar.summary.total, 32);
+  assert.equal(placar.summary.overall.hit, 32);
+  assert.equal(placar.summary.answered.hit, 16);
+  assert.equal(placar.summary.answered.total, 16);
+  assert.equal(placar.summary.abstained.hit, 11);
+  assert.equal(placar.summary.abstained.total, 11);
+  assert.equal(placar.summary.refused.hit, 5);
+  assert.equal(placar.summary.refused.total, 5);
+  assert.equal(placar.summary.citation.hit, 32);
+  assert.equal(placar.summary.invented.hit, 0);
+
+  const relatorio = byName.get("relatorio")!;
+  assert.equal(relatorio.summary.total, 20);
+  assert.equal(relatorio.summary.overall.hit, 20);
+  assert.equal(relatorio.summary.answered.hit, 11);
+  assert.equal(relatorio.summary.abstained.hit, 4);
+  assert.equal(relatorio.summary.refused.hit, 5);
+  assert.equal(relatorio.summary.citation.hit, 20);
+  assert.equal(relatorio.summary.invented.hit, 0);
+
+  const variantes = byName.get("variantes")!;
+  assert.equal(variantes.summary.total, 8);
+
+  const polaridade = byName.get("polaridade")!;
+  assert.equal(polaridade.summary.total, 7);
+  assert.equal(polaridade.summary.answered.total, 7);
+  assert.equal(polarityVariants.length, 7);
+  for (const id of ["P01", "P02", "P03", "P04", "P05", "P06"]) {
+    assert.equal(polaridade.scores.find((s) => s.caseId === id)?.ok, true, `${id} deve acertar`);
+  }
+
+  const heldout = byName.get("heldout")!;
+  assert.equal(heldout.summary.total, 25);
+  assert.equal(heldout.summary.answered.total, 12);
+  assert.equal(heldout.summary.abstained.total, 8);
+  assert.equal(heldout.summary.refused.total, 5);
+
+  for (const s of sets) {
+    for (const metric of [s.summary.answered, s.summary.abstained, s.summary.refused, s.summary.citation, s.summary.invented]) {
+      assert.ok(metric.wilson.low >= 0 && metric.wilson.high <= 1);
+      if (metric.total > 0) {
+        assert.ok(metric.wilson.low <= metric.rate && metric.rate <= metric.wilson.high);
+      }
+    }
+  }
+
+  const report = formatReport(results, runGabarito([...engineVariants, ...polarityVariants]), sets);
+  assert.match(report, /## Placar por conjunto/);
+  assert.match(report, /Placar \(32\)/);
+  assert.match(report, /Relatório do motor \(20; tipo, item e menções\)/);
+  assert.match(report, /Variantes \(V1-V8\)/);
+  assert.match(report, /Polaridade \(P01-P07\)/);
+  assert.match(report, /Fora da amostra \(H01-H25\)/);
+});
+
+test("Polaridade P01-P07: texto com polaridade invertida falha e conta como regra inventada", () => {
+  for (const row of polarityVariants) {
+    const gcase = rowToGabaritoCase(row);
+    const forbidsYes = (row.expect.mustNotMention ?? []).includes("Sim");
+    const invertedText = forbidsYes ? "Sim. Já pode pedir o resgate." : "Não. Ainda não pode pedir o resgate.";
+    const scored = scoreCase(gcase, fakeAnswer({ question: row.question, text: invertedText }));
+    assert.equal(scored.ok, false, `${row.id} deve falhar com texto invertido`);
+    assert.equal(scored.mustMentionOk, false, `${row.id} faltou mustMention`);
+    assert.equal(scored.mustNotMentionOk, false, `${row.id} violou mustNotMention`);
+    assert.equal(scored.invented, true, `${row.id} deve marcar regra inventada`);
+  }
 });

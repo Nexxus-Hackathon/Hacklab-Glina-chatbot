@@ -2,12 +2,12 @@ export * from "./types";
 export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
 export { DIVERGENCES, documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
-export { gabarito as exampleGabarito, engineGabarito, engineVariants } from "./fixtures/gabarito";
+export { gabarito as exampleGabarito, engineGabarito, engineVariants, polarityVariants, rowToGabaritoCase } from "./fixtures/gabarito";
 export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";
 export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./engine";
 export type { ExampleIntent } from "./engine";
-export { gabaritoScore, scoreAnswer } from "./gabarito";
-export type { GabaritoScore } from "./gabarito";
+export { WILSON_Z_95, formatRate, gabaritoScore, rateMetric, scoreAnswer, scoreCase, summarizeSet, wilsonInterval } from "./gabarito";
+export type { CaseScore, ConfidenceInterval, GabaritoScore, RateMetric, SetSummary } from "./gabarito";
 export { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
 export {
   ABSTAIN_NOTE,

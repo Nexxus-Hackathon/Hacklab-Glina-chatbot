@@ -1,5 +1,17 @@
-import { answerQuestion, engineGabarito, engineVariants, exampleDocumentTexts as sourceDocuments, explainQuestion } from "@app/contract";
-import type { Answer, AnswerKind, Explanation, GabaritoRow } from "@app/contract";
+import {
+  answerQuestion,
+  engineGabarito,
+  engineVariants,
+  exampleDocumentTexts as sourceDocuments,
+  exampleGabarito,
+  explainQuestion,
+  formatRate,
+  polarityVariants,
+  rowToGabaritoCase,
+  scoreCase,
+  summarizeSet,
+} from "@app/contract";
+import type { Answer, AnswerKind, CaseScore, Explanation, GabaritoCase, GabaritoRow, SetSummary } from "@app/contract";
 
 /**
  * Relatório do gabarito: passa cada pergunta pelo motor e compara com a resposta esperada.
@@ -34,10 +46,21 @@ export interface Summary {
   abstainedWithCitation: number;
 }
 
+export interface SetReport {
+  name: string;
+  label: string;
+  summary: SetSummary;
+  scores: CaseScore[];
+}
+
 export const KINDS: readonly AnswerKind[] = ["answered", "abstained", "refused"];
 
 /** Data fixa: o motor não depende dela, e assim o relatório sai igual em qualquer dia. */
 const NOW = new Date("2026-12-02T12:00:00.000Z");
+
+function referenceNow(referenceDate: string | undefined, fallback: Date): Date {
+  return referenceDate !== undefined ? new Date(`${referenceDate}T12:00:00.000Z`) : fallback;
+}
 
 /** O texto do item no corpus, ou undefined se o item não existe. */
 export function corpusText(documentId: string, section: string): string | undefined {
@@ -81,15 +104,51 @@ export function problems(row: GabaritoRow, answer: Answer): string[] {
   if (expect.textStartsWith !== undefined && !answer.text.startsWith(expect.textStartsWith)) {
     found.push(`texto não começa com "${expect.textStartsWith}"`);
   }
+  if (expect.mustMention !== undefined || expect.mustNotMention !== undefined) {
+    const scored = scoreCase(rowToGabaritoCase(row), answer);
+    for (const term of scored.missingMentions) found.push(`faltou mencionar "${term}"`);
+    for (const term of scored.forbiddenMentions) found.push(`mencionou trecho proibido "${term}"`);
+  }
   return found;
 }
 
 export function runGabarito(rows: readonly GabaritoRow[]): RowResult[] {
   return rows.map((row) => {
-    const answer = answerQuestion(row.question, { id: row.id, now: NOW });
+    const now = referenceNow(row.referenceDate, NOW);
+    const answer = answerQuestion(row.question, { id: row.id, now });
     const found = problems(row, answer);
-    return { row, answer, trace: explainQuestion(row.question), ok: found.length === 0, motivo: found.join("; ") };
+    return { row, answer, trace: explainQuestion(row.question, now), ok: found.length === 0, motivo: found.join("; ") };
   });
+}
+
+/** Avalia um conjunto de `GabaritoCase` com `scoreCase` e devolve taxas + intervalo de Wilson a 95%. */
+export function runCaseSet(name: string, label: string, cases: readonly GabaritoCase[], now: Date = NOW): SetReport {
+  const scores = cases.map((gcase) => {
+    const answer = answerQuestion(gcase.question, { id: gcase.id, now: referenceNow(gcase.referenceDate, now) });
+    return scoreCase(gcase, answer);
+  });
+  return { name, label, summary: summarizeSet(scores), scores };
+}
+
+/** Roda todos os conjuntos de avaliação (placar, relatório do motor, variantes, polaridade e fora da amostra). */
+export function runAllSets(now: Date = NOW): SetReport[] {
+  return [
+    runCaseSet("placar", "Placar (32)", exampleGabarito, now),
+    runCaseSet("relatorio", "Relatório do motor (20; tipo, item e menções)", engineGabarito.map(rowToGabaritoCase), now),
+    runCaseSet(
+      "variantes",
+      "Variantes (V1-V8)",
+      engineVariants.filter((r) => r.id.startsWith("V")).map(rowToGabaritoCase),
+      now,
+    ),
+    runCaseSet("polaridade", "Polaridade (P01-P07)", polarityVariants.map(rowToGabaritoCase), now),
+    runCaseSet(
+      "heldout",
+      "Fora da amostra (H01-H25)",
+      engineVariants.filter((r) => r.id.startsWith("H")).map(rowToGabaritoCase),
+      now,
+    ),
+  ];
 }
 
 export function summarize(results: readonly RowResult[]): Summary {
@@ -150,10 +209,41 @@ function table(results: readonly RowResult[]): string[] {
 
 const ratio = ({ hit, total }: { hit: number; total: number }): string => `${hit}/${total}`;
 
-/** O relatório em markdown: tabela por linha, resumo, matriz e, se houver, as variantes. */
-export function formatReport(results: readonly RowResult[], variants: readonly RowResult[] = []): string {
+/** Tabela Markdown com as taxas e intervalos de Wilson a 95% de cada conjunto. */
+export function formatSetsTable(sets: readonly SetReport[]): string[] {
+  const lines = [
+    "| conjunto | respondíveis | abstenção | recusa | citação | regra inventada |",
+    "|---|---|---|---|---|---|",
+  ];
+  for (const set of sets) {
+    const { answered, abstained, refused, citation, invented } = set.summary;
+    lines.push(
+      `| ${cell(set.label)} | ${formatRate(answered)} | ${formatRate(abstained)} | ${formatRate(refused)} | ${formatRate(citation)} | ${formatRate(invented)} |`,
+    );
+  }
+  return lines;
+}
+
+function variantSection(title: string, rows: readonly RowResult[]): string[] {
+  if (rows.length === 0) return [];
+  const hits = rows.filter((v) => v.ok).length;
+  return ["", `### ${title}`, "", ...table(rows), "", `Acertos: ${hits}/${rows.length}`];
+}
+
+/** O relatório em markdown: placar por conjunto, tabela detalhada do motor, matriz e variantes. */
+export function formatReport(
+  results: readonly RowResult[],
+  variants: readonly RowResult[] = [],
+  sets: readonly SetReport[] = runAllSets(),
+): string {
   const s = summarize(results);
   const lines = [
+    "## Placar por conjunto (IC 95% de Wilson)",
+    "",
+    "Cada linha confere tipo, item, citação literal (`quoteIsLiteral`) e menções (`scoreCase`); `version`, `quote`, `previous`, `text` e `textStartsWith` do relatório do motor continuam conferidos no teste por linha.",
+    "",
+    ...formatSetsTable(sets),
+    "",
     "## Gabarito",
     "",
     ...table(results),
@@ -177,17 +267,30 @@ export function formatReport(results: readonly RowResult[], variants: readonly R
     ...KINDS.map((e) => `| ${e} | ${KINDS.map((g) => s.matrix[e][g]).join(" | ")} |`),
   ];
   if (variants.length > 0) {
-    const hits = variants.filter((v) => v.ok).length;
-    lines.push("", "### Variantes (não bloqueiam o CI)", "", ...table(variants), "", `Acertos: ${hits}/${variants.length}`);
-    // As linhas H são as perguntas fora da amostra (held-out): o subtotal delas sai à parte.
+    const originals = variants.filter((v) => v.row.id.startsWith("V"));
+    const polarities = variants.filter((v) => v.row.id.startsWith("P"));
     const heldOut = variants.filter((v) => v.row.id.startsWith("H"));
-    if (heldOut.length > 0) lines.push(`Held-out: ${heldOut.filter((v) => v.ok).length}/${heldOut.length}`);
+    const others = variants.filter(
+      (v) => !v.row.id.startsWith("V") && !v.row.id.startsWith("P") && !v.row.id.startsWith("H"),
+    );
+    lines.push(
+      ...variantSection("Variantes (V1-V8, não bloqueiam o CI)", originals),
+      ...variantSection("Polaridade (P01-P07, não bloqueiam o CI)", polarities),
+      ...variantSection("Fora da amostra (H01-H25, não bloqueiam o CI)", heldOut),
+      ...variantSection("Outras variantes (não bloqueiam o CI)", others),
+    );
   }
   return lines.join("\n");
 }
 
 if (require.main === module) {
+  const sets = runAllSets();
   const results = runGabarito(engineGabarito);
-  console.log(formatReport(results, runGabarito(engineVariants)));
-  if (results.some((r) => !r.ok)) process.exitCode = 1;
+  const variants = runGabarito([...engineVariants, ...polarityVariants]);
+  console.log(formatReport(results, variants, sets));
+  const placar = sets.find((s) => s.name === "placar");
+  const relatorio = sets.find((s) => s.name === "relatorio");
+  const placarFailed = !placar || placar.summary.overall.hit !== placar.summary.overall.total || placar.summary.invented.hit > 0;
+  const relatorioFailed = !relatorio || relatorio.summary.overall.hit !== relatorio.summary.overall.total || relatorio.summary.invented.hit > 0;
+  if (results.some((r) => !r.ok) || placarFailed || relatorioFailed) process.exitCode = 1;
 }

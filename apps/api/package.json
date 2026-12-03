@@ -8,6 +8,7 @@
     "test": "tsc -p tsconfig.json && node --test dist/*.test.js",
     "start": "node dist/main.js",
     "gabarito": "tsc -p tsconfig.json && node dist/gabarito.report.js",
+    "avaliacao": "tsc -p tsconfig.json && node dist/avaliacao.js",
     "dev": "tsc -p tsconfig.json && concurrently -r \"tsc -p tsconfig.json --watch --preserveWatchOutput\" \"node --watch dist/main.js\""
   },
   "dependencies": {
