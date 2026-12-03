@@ -112,15 +112,15 @@ Nesses assuntos a Lina não escolhe um lado: responde que os documentos oficiais
 
 Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts). Pedido inválido recebe `400` com o motivo, no formato de erro do contrato, `{ statusCode, message }`.
 
-**Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. Com o limite padrão, o placar (32 perguntas) para perto do fim, com o aviso de pausa no balão da Lina, até as primeiras perguntas saírem da janela de um minuto. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30. `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
+**Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. Com o limite padrão, o placar (32 perguntas) para perto do fim, com o aviso de pausa no balão da Lina, até as primeiras perguntas saírem da janela de um minuto. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30; o `.env.example` já vem com 32, para o placar de 32 perguntas não parar no meio (o padrão do código continua 30). `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
 
 ## Base de testes
 
 São dois gabaritos, em [`packages/contract/src/fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts):
 
-- **O placar** (32 perguntas): 16 com resposta, 11 que pedem "não sei" (5 fora dos documentos e 6 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 32 pelos dois motores e pelo `AskController` da API, com a mesma conferência da tela. O controller é chamado como método, em memória, com um limite de teste folgado (1000 por minuto): esse teste não passa por HTTP nem pelo limite real de 30 por minuto. A rota HTTP e o limite real são conferidos com a API no ar (`docker compose -f docker-compose.dev.yml up`), mandando perguntas a `POST /api/ask` até a 31ª do minuto receber 429. Divergência conta como "não sei" certo.
+- **O placar** (32 perguntas): 16 com resposta, 11 que pedem "não sei" (5 fora dos documentos e 6 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 32 pelos dois motores e pelo `AskController` da API, com a mesma conferência da tela. O controller é chamado como método, em memória, com um limite de teste folgado (1000 por minuto): esse teste não passa por HTTP nem pelo limite real. A rota HTTP e o limite real são conferidos com a API no ar. No CI, o smoke do [`docker.yml`](.github/workflows/docker.yml) sobe o `docker compose`, pergunta pelo front, confere `answered`, `abstained` e `refused` e depois o 429 com `retryAfter`. À mão, com `docker compose -f docker-compose.dev.yml up` (limite padrão de 30), mandando perguntas a `POST /api/ask` até a 31ª do minuto receber 429; no `docker compose up` com o `.env.example` (32), é a 33ª. Divergência conta como "não sei" certo.
 - **Front × API** ([`apps/web/src/api/http.api.test.ts`](apps/web/src/api/http.api.test.ts)): sobe a API construída numa porta livre da própria máquina, em memória, e passa o cliente da tela (`http.ts`) por todas as rotas do contrato, inclusive os erros `400`, `429` e `501`. Leva menos de um segundo.
-- **O relatório do motor** (20 perguntas, mais 8 variantes): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). As variantes são paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada.
+- **O relatório do motor** (20 perguntas, mais 8 variantes e 25 perguntas fora da amostra): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). As variantes são paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada. As 25 fora da amostra (H01 a H25) foram escritas por quem não escreveu o motor, lendo só os documentos, sem olhar o código: medem a robustez real a outras formas de perguntar e não são critério do CI.
 
 Para ver o relatório:
 
@@ -149,7 +149,8 @@ Resultado atual, como o comando imprime:
 | abstained | 0 | 4 | 0 |
 | refused | 0 | 0 | 5 |
 
-Variantes: 8/8 acertos.
+- Variantes originais: 8/8.
+- Held-out fora da amostra: 10/25. Com resposta: 2/12; "não sei": 8/8; recusas: 0/5. Os 15 erros saíram todos como "não sei": nenhuma resposta inventada.
 
 ## Trabalho futuro: voz
 
@@ -163,7 +164,7 @@ A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a respos
 - Em cinco assuntos os documentos se contradizem, e a Lina responde que não sabe até o time decidir qual texto vale.
 - O joinha e os encaminhamentos ao atendimento ficam na memória da API, os últimos 1000 de cada, e numa linha de log com o protocolo e o motivo ("fora dos documentos", "documentos divergentes" ou "pedido na tela"). Somem quando a API reinicia, e ninguém é avisado de verdade: não há painel do atendimento.
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
-- O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as 30 perguntas por minuto. A contagem zera quando a API reinicia.
+- O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as perguntas do minuto (30 no padrão do código, 32 com o `.env.example`, 120 na máquina da demo). A contagem zera quando a API reinicia.
 - Os documentos são fictícios.
 
 ## Licenças de terceiros

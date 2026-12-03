@@ -179,6 +179,9 @@ export function formatReport(results: readonly RowResult[], variants: readonly R
   if (variants.length > 0) {
     const hits = variants.filter((v) => v.ok).length;
     lines.push("", "### Variantes (não bloqueiam o CI)", "", ...table(variants), "", `Acertos: ${hits}/${variants.length}`);
+    // As linhas H são as perguntas fora da amostra (held-out): o subtotal delas sai à parte.
+    const heldOut = variants.filter((v) => v.row.id.startsWith("H"));
+    if (heldOut.length > 0) lines.push(`Held-out: ${heldOut.filter((v) => v.ok).length}/${heldOut.length}`);
   }
   return lines.join("\n");
 }
