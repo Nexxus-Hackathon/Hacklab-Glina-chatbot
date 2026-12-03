@@ -102,7 +102,7 @@ export interface SourceClause extends Clause {
 export interface Divergence {
   /** "a aplicação mínima": completa a frase "Os documentos oficiais dizem coisas diferentes sobre …". */
   topic: string;
-  /** Os outros itens do mesmo assunto, como "regulamento-v2#2.6". */
+  /** Os outros itens do mesmo assunto, como "regulamento-v2#10.3". */
   with: string[];
 }
 
@@ -119,7 +119,7 @@ export interface SourceDocument extends DocumentText {
 export interface Citation {
   /** id de um DocumentSummary. */
   documentId: string;
-  /** "Regulamento do Fundo" */
+  /** "Regulamento da Estrutura Horizonte — FICTÍCIO" */
   documentTitle: string;
   /** "v2" */
   version: string;
@@ -152,11 +152,11 @@ export interface Answer {
   kind: AnswerKind;
   /** A resposta em português simples. Em abstained, o que faltou nos documentos. */
   text: string;
-  /** Uma frase de contexto, como "A regra mudou em 01/03". */
+  /** Uma frase de contexto, como "A regra mudou em 01/10/2026". */
   note?: string;
   /** Os trechos que sustentam a resposta, o principal primeiro. Vazia em abstained. */
   citations: Citation[];
-  /** Só em respostas com data: aplicação, quando pode pedir o resgate, até quando o dinheiro cai. */
+  /** Só em respostas com data: a aquisição e quando pode pedir o resgate. */
   timeline?: TimelineStep[];
   /** Só em abstained com encaminhamento: o registro que a API fez no atendimento. */
   handoff?: Handoff;
@@ -164,6 +164,11 @@ export interface Answer {
   meta?: AnswerMeta;
   /** Só em abstained porque os documentos se contradizem: o assunto e o trecho de cada lado. */
   conflict?: AnswerConflict;
+  /**
+   * Só em abstained por lacuna: o item que declara a falta da regra, ou a regra de encaminhamento. É sempre de um
+   * documento vigente na data da resposta. Não conta como citação da resposta.
+   */
+  basis?: Citation;
   /** Só em respostas com conta (prazo, cotas, valores): a conta feita pelo código e o resultado. */
   calculation?: Calculation;
   /** Data e hora em ISO 8601 (UTC). */
@@ -210,7 +215,7 @@ export interface Calculation {
 
 /** Um passo da linha do tempo de uma resposta com data. */
 export interface TimelineStep {
-  /** "Aplicação", "Pode pedir o resgate", "Dinheiro na conta até" */
+  /** "Aquisição", "Pode pedir o resgate" */
   label: string;
   /** AAAA-MM-DD */
   date: string;
@@ -218,7 +223,7 @@ export interface TimelineStep {
 
 /** O texto inteiro de um documento, em itens numerados. */
 export interface DocumentText extends DocumentSummary {
-  /** "Regulamento do Fundo" */
+  /** "Regulamento da Estrutura Horizonte — FICTÍCIO" */
   documentTitle: string;
   clauses: Clause[];
 }
@@ -238,6 +243,8 @@ export interface GabaritoCase {
     mustMention?: string[];
     /** Trechos que o texto da resposta não pode conter, como "60 dias" depois que a regra mudou. */
     mustNotMention?: string[];
+    /** Só em abstained por lacuna: o item que a resposta precisa trazer em `basis`, como "faq-v1#4.3". */
+    basis?: string;
   };
 }
 
