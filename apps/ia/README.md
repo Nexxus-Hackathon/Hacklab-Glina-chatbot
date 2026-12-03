@@ -1,28 +1,129 @@
 # lina-ia (`apps/ia`)
 
-Serviço Python (FastAPI + LangGraph) responsável pelo entendimento estruturado das perguntas de compliance. Nesta etapa contém apenas o esqueleto testável com injeção de modelo de chat (sem provedores reais configurados e sem busca híbrida).
+Serviço Python (FastAPI + LangGraph) que entende a pergunta para a API. Ele escolhe os itens dos documentos, diz se a base cobre o assunto e tira os números da pergunta, cada um com o trecho literal de onde saiu. Ele nunca escreve resposta: a API confere tudo o que volta, faz as contas e monta o texto a partir dos documentos. Também reescreve em português claro o alerta de incidente que a API monta.
+
+Só a API fala com este serviço, pela rede interna do Docker. As chaves dos provedores ficam só aqui.
+
+## Como funciona
+
+`POST /v1/understand` passa por um grafo LangGraph:
+
+1. **Buscar.** Busca híbrida entre os `allowedIds` do pedido (os itens vigentes na data, que a API calcula):
+   - BM25 com `bm25s`, sobre o texto e as palavras-chave de cada item, em minúsculas e sem acento;
+   - embeddings com `fastembed` e `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, sobre o texto do item;
+   - as duas listas se juntam por RRF (k = 60), e os 8 melhores viram candidatos, com as três pontuações em `retrieval`.
+
+   Os vetores dos itens são calculados ao subir. Sem o modelo (`IA_EMBEDDINGS=off`, ou falha ao carregar), a busca segue só com BM25 e o log diz por quê. Sem nenhum candidato, o serviço responde `failed` sem chamar o modelo, e a API responde pelo motor de regras.
+2. **Entender.** O modelo recebe a pergunta e os candidatos, com documento, versão, seção e texto de cada um, entre marcas com um código sorteado por chamada, marcados como dados. O prompt explica o JSON com exemplos curtos. `days` é o número de dias desde a aplicação; prazo perguntado como condição ("antes de 30 dias") não vira `days`.
+3. **Conferir.** O JSON precisa seguir o contrato:
+   - no máximo 5 itens, sem repetir, todos entre os candidatos;
+   - cada número com o trecho da pergunta de onde saiu (até 200 caracteres), com o mesmo valor do operando;
+   - o trecho é comparado como a API compara: sem acento, maiúscula nem espaço repetido.
+
+   Reprovado, uma nova tentativa com o motivo, dentro do prazo do pedido.
+
+`POST /v1/incident` usa a mesma cadeia de provedores e o prazo do pedido. A reescrita volta nas três seções (`what`, `where`, `now`) e é recusada, com uma nova tentativa, se trouxer número, rede, URL ou comando que não estejam no pedido. A API confere de novo e, se recusar, usa o modelo fixo.
+
+## Provedores
+
+`IA_PROVIDERS` diz a ordem, como `groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b,anthropic:claude-haiku-5-5`. Provedor sem modelo usa o padrão. Vazio, valem Groq e depois Cloudflare, cada um só se as chaves dele existirem. A Anthropic só entra quando aparece em `IA_PROVIDERS`.
+
+| Provedor | Cliente | Chaves | JSON |
+|---|---|---|---|
+| `groq` | `langchain-groq` | `GROQ_API_KEY` | `json_schema` estrito nos `openai/gpt-oss-*`; `json_object` nos outros |
+| `cloudflare` | `langchain-openai`, no endpoint compatível com OpenAI da conta | `CF_ACCOUNT_ID`, `CF_API_TOKEN` | pedido no prompt e validado no código |
+| `anthropic` | `langchain-anthropic` (SDK oficial) | `ANTHROPIC_API_KEY` | saída estruturada (`output_config.format`), esforço `low` |
+
+Cada provedor:
+- tem um orçamento no processo, com pedidos por minuto e por dia e tokens por minuto;
+- aceita no máximo 2 chamadas ao mesmo tempo;
+- recebe só o prazo que sobra do pedido.
+
+Os clientes não repetem chamadas sozinhos (`max_retries=0`). 429, erro 5xx, prazo estourado, orçamento vazio ou provedor ocupado passam para o próximo da cadeia, e cada tentativa vai para `meta.tried`. Se todos falharem, a resposta é `failed`, e a API responde pelo motor de regras.
+
+Orçamentos padrão:
+
+| Provedor | Pedidos por minuto | Pedidos por dia | Tokens por minuto |
+|---|---:|---:|---:|
+| groq | 30 | 1000 | 8000 |
+| cloudflare | 60 | 200 | sem limite |
+| anthropic | 50 | sem limite | 50000 |
+
+Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite.
+
+As chaves só vêm do ambiente. O log leva o provedor, o status e a classe do erro, nunca a mensagem do erro nem a pergunta. A telemetria do LangSmith fica desligada.
 
 ## Como rodar
 
-Pré-requisitos: `uv` e Python 3.12.
+Pré-requisitos: `uv` e Python 3.12. Na primeira subida fora do Docker, o modelo de embeddings (~0,22 GB) é baixado para o cache do `fastembed`.
 
 ```bash
 cd apps/ia
 uv sync
-uv run uvicorn lina_ia.app:app --host 127.0.0.1 --port 8000 --reload
+uv run uvicorn --factory lina_ia.app:create_app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Com Docker Compose (perfil `ia`):
 
 ```bash
-# Produção
+# Produção: o modelo de embeddings já vem dentro da imagem
 COMPOSE_PROFILES=ia docker compose up -d --build
 
-# Desenvolvimento com recarga automática (porta 127.0.0.1:8000)
+# Desenvolvimento com recarga automática (porta 127.0.0.1:8000); o modelo fica no volume do .venv
 COMPOSE_PROFILES=ia docker compose -f docker-compose.dev.yml up
 ```
 
-## Como testar e validar
+Variáveis:
+
+| Variável | Para quê |
+|---|---|
+| `IA_PROVIDERS` | ordem dos provedores (ver acima) |
+| `GROQ_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `ANTHROPIC_API_KEY` | chaves |
+| `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor |
+| `IA_EMBEDDINGS` | `off` deixa a busca só com BM25 |
+| `IA_EMBEDDING_MODEL` | outro modelo do `fastembed` |
+| `IA_EMBEDDING_THREADS` | threads do ONNX (1 na imagem) |
+| `FASTEMBED_CACHE_PATH` | onde fica o modelo baixado |
+| `IA_CORPUS_PATH` | o `corpus.json` (padrão: `apps/ia/data/corpus.json`) |
+
+## Corpus e conjunto de avaliação
+
+`data/corpus.json` e `data/eval-dev.json` saem da API, a partir dos documentos e do gabarito de `packages/contract`:
+
+```bash
+npm run corpus:export -w @app/api   # na raiz do repositório
+```
+
+O corpus traz todas as versões dos documentos, com vigência, e cada item com texto literal e palavras-chave. Ele não traz o resumo simples que a API mostra. `baseVersion` é o mesmo valor de `Answer.meta.baseVersion`: pedido com outra versão segue respondido, com aviso no log. O `npm test` da raiz falha se os arquivos versionados estiverem diferentes do que o export gera.
+
+`eval-dev.json` traz as perguntas dos conjuntos de desenvolvimento (placar, relatório, variantes, polaridade e H01 a H25) e, para cada uma, o tipo esperado, a ação, os itens e o veredito quando o gabarito diz sim ou não.
+
+## Medir
+
+Busca: recall@1, @3 e @8 e MRR de BM25, denso e híbrido, cada pergunta buscando entre os itens vigentes na data dela. Conta como acerto qualquer item esperado, ou pergunta da FAQ que aponta para ele.
+
+```bash
+uv run python scripts/measure_retrieval.py
+```
+
+| 61 perguntas únicas com item a achar | recall@1 | recall@3 | recall@8 | MRR |
+|---|---:|---:|---:|---:|
+| BM25 | 72,1% (44) | 85,2% (52) | 91,8% (56) | 0,802 |
+| Denso | 67,2% (41) | 85,2% (52) | 93,4% (57) | 0,774 |
+| Híbrido | 78,7% (48) | 90,2% (55) | 98,4% (60) | 0,859 |
+
+Nas 16 perguntas de H01 a H25 com item a achar (escritas sem olhar o código), o recall@8 vai de 81,2% (BM25) para 100% (híbrido).
+
+Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
+
+```bash
+uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b"
+uv run python scripts/bakeoff.py --sets heldout --prices precos.json --out /tmp/comparativo
+```
+
+Preços por arquivo (`--prices`) ou por `IA_PRICES`, em US$ por milhão de tokens: `{"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}`. Modelo sem preço sai com custo "—".
+
+## Testes e qualidade
 
 ```bash
 cd apps/ia
@@ -32,6 +133,8 @@ uv run pytest
 uv run python scripts/check_licenses.py
 ```
 
+Os testes não usam rede: a busca usa um embedder falso, e os provedores, modelos de chat falsos. A checagem de licenças reprova copyleft e licença desconhecida, fora as exceções MPL-2.0 declaradas (`certifi`, `orjson`, `tqdm`). Quando o pacote só declara a licença no arquivo `License-File`, a checagem lê o arquivo.
+
 Pelo compose de desenvolvimento:
 
 ```bash
@@ -40,55 +143,9 @@ docker compose -f docker-compose.dev.yml run --rm ia uv run pytest
 
 ## Contrato interno
 
-### `GET /healthz`
+O formato é o de `packages/contract/src/ia.ts` (`/v1/understand`) e `ia-incident.ts` (`/v1/incident`). Os modelos Pydantic são estritos: campo desconhecido no pedido dá HTTP 422. Os exemplos de `packages/contract/src/fixtures/ia/` passam nos dois lados.
 
-Retorna HTTP 200:
-
-```json
-{ "ok": true }
-```
-
-### `POST /v1/understand`
-
-Pedido (validação estrita — campos desconhecidos retornam HTTP 422):
-
-```json
-{
-  "requestId": "req-001",
-  "question": "Posso sacar com 14 dias?",
-  "referenceDate": "2026-12-03",
-  "baseVersion": "abc123",
-  "allowedIds": ["regulamento-v2#7.2"],
-  "deadlineMs": 2500,
-  "attempt": 1
-}
-```
-
-Resposta bem-sucedida (HTTP 200):
-
-```json
-{
-  "status": "ok",
-  "action": "answer",
-  "items": ["regulamento-v2#7.2"],
-  "verdict": "not_yet",
-  "operands": { "days": 14 },
-  "evidence": { "days": { "value": 14, "span": "14 dias" } },
-  "retrieval": [{ "id": "regulamento-v2#7.2", "bm25": 0.0, "dense": 0.0, "rrf": 0.0 }],
-  "meta": {
-    "provider": "fake",
-    "model": "fake",
-    "latencyMs": 1,
-    "attempts": 1,
-    "tried": [{ "name": "fake", "status": "ok" }]
-  }
-}
-```
-
-Resposta de falha controlada (HTTP 200, `reason` em `timeout | quota | invalid_json | all_providers_failed`):
-
-```json
-{ "status": "failed", "reason": "all_providers_failed" }
-```
-
-Sem provedor configurado, `POST /v1/understand` retorna `{ "status": "failed", "reason": "all_providers_failed" }`. A telemetria do LangSmith é desligada explicitamente na inicialização (`LANGSMITH_TRACING=false`).
+- `GET /healthz`: `{ "ok": true }`.
+- `POST /v1/understand`: pedido com `requestId`, `question`, `referenceDate`, `baseVersion`, `allowedIds`, `deadlineMs`, `attempt` e, na nova tentativa, `feedback`. A resposta traz `action`, `items`, `verdict`, `operands`, `evidence`, `retrieval` e `meta` (provedor, modelo, latência, tentativas e `tried`).
+- `POST /v1/incident`: pedido com o resumo de segurança e o alerta do modelo fixo; a resposta traz as três seções reescritas e `meta`.
+- Falha controlada, sempre com HTTP 200: `{ "status": "failed", "reason": "timeout" | "quota" | "invalid_json" | "all_providers_failed" }`.
