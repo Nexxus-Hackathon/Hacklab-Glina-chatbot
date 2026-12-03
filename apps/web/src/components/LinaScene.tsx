@@ -33,7 +33,7 @@ function confetti(count: number) {
  * contradizem nas mãos, a pergunta recusada com o carimbo, o confete do gabarito. O roteiro vem de lib/scene.ts;
  * aqui só se desenha e se diz para onde ela olha (`onGaze`). A cada quadro a camada pergunta à Lina onde estão o
  * dedo e as palmas, então tudo acompanha o gesto dela. Quem pede menos movimento não vê esta camada: a mesa já
- * mostra o grifo e os carimbos parados.
+ * mostra o grifo e os carimbos parados. Com a Lina em cima da mesa em vez de ao lado (janela estreita), também não.
  */
 export function LinaScene({
   scene,
@@ -89,7 +89,13 @@ export function LinaScene({
       id = requestAnimationFrame(loop);
       const origin = root.current?.getBoundingClientRect();
       const handle = lina.current;
-      if (!origin || !handle) return;
+      if (!root.current || !origin || !handle) return;
+      // em janela estreita a Lina fica em cima da mesa, não ao lado: o que liga ela ao papel não é desenhado
+      const desk = page.querySelector(".desk-col")?.getBoundingClientRect();
+      const box = handle.box();
+      const beside = kind === "confetti" || (!!desk && !!box && box.right <= desk.left + 1);
+      root.current.style.display = beside ? "" : "none";
+      if (!beside) return;
       const local = (p: Point | null) => (p ? { x: p.x - origin.left, y: p.y - origin.top } : null);
       const place = (el: HTMLElement | null, p: Point | null) => {
         if (!el) return;
@@ -114,7 +120,6 @@ export function LinaScene({
       }
       if (kind === "refuse") {
         // sem mão espalmada na pose (braços cruzados), o papel fica ao lado dela
-        const box = handle.box();
         place(note.current, local(handle.point("palm") ?? (box ? { x: box.left + box.width * 0.62, y: box.top + box.height * 0.55 } : null)));
       }
     });
