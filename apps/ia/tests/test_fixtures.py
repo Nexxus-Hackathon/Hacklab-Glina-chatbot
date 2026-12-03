@@ -6,6 +6,9 @@ from pathlib import Path
 from pydantic import TypeAdapter
 
 from lina_ia.schemas import (
+    IncidentOkResponse,
+    IncidentRequest,
+    IncidentResponse,
     UnderstandFailedResponse,
     UnderstandOkResponse,
     UnderstandRequest,
@@ -22,6 +25,12 @@ _EXPECTED_FILES = {
     "understand-response-failed.json",
 }
 _RESPONSE_ADAPTER: TypeAdapter[UnderstandResponse] = TypeAdapter(UnderstandResponse)
+_INCIDENT_ADAPTER: TypeAdapter[IncidentResponse] = TypeAdapter(IncidentResponse)
+_INCIDENT_FILES = {
+    "incident-request.json",
+    "incident-response-ok.json",
+    "incident-response-failed.json",
+}
 
 
 def test_contract_ia_fixtures() -> None:
@@ -69,3 +78,36 @@ def test_contract_ia_fixtures() -> None:
             _RESPONSE_ADAPTER.validate_python(data)
         else:
             raise AssertionError(f"Formato de fixture não reconhecido em {fixture_path.name}")
+
+
+def test_contract_incident_fixtures() -> None:
+    """Os exemplos de /v1/incident passam nos modelos estritos (incident-*.json)."""
+    fixture_files = sorted(_FIXTURES_DIR.glob("incident-*.json"))
+    found_names = {path.name for path in fixture_files}
+    assert _INCIDENT_FILES.issubset(found_names), (
+        f"Fixtures esperadas ausentes: {sorted(_INCIDENT_FILES - found_names)}"
+    )
+
+    request = IncidentRequest.model_validate(
+        json.loads((_FIXTURES_DIR / "incident-request.json").read_text("utf-8"))
+    )
+    assert request.summary.top[0].ip.endswith("/24")
+    assert request.model_dump(by_alias=True)["summary"]["from"] == request.summary.from_
+
+    ok = _INCIDENT_ADAPTER.validate_python(
+        json.loads((_FIXTURES_DIR / "incident-response-ok.json").read_text("utf-8"))
+    )
+    assert isinstance(ok, IncidentOkResponse)
+    assert ok.what and ok.where and ok.now
+
+    failed = _INCIDENT_ADAPTER.validate_python(
+        json.loads((_FIXTURES_DIR / "incident-response-failed.json").read_text("utf-8"))
+    )
+    assert isinstance(failed, UnderstandFailedResponse)
+
+    for fixture_path in fixture_files:
+        data = json.loads(fixture_path.read_text(encoding="utf-8"))
+        if "requestId" in data:
+            IncidentRequest.model_validate(data)
+        else:
+            _INCIDENT_ADAPTER.validate_python(data)
