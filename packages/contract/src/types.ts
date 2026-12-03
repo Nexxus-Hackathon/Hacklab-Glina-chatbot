@@ -216,7 +216,6 @@ export interface Health {
   data: "memory" | "postgres";
 }
 
-/** Formato de erro de todas as rotas (é o que o NestJS devolve nas exceções HTTP). */
 /** O joinha numa resposta. */
 export type FeedbackValue = "up" | "down";
 
@@ -242,6 +241,7 @@ export interface Handoff {
   createdAt: string;
 }
 
+/** Formato de erro de todas as rotas (é o que o NestJS devolve nas exceções HTTP). */
 export interface ApiError {
   statusCode: number;
   message: string;

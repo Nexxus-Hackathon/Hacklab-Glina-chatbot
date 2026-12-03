@@ -1,6 +1,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,7 +13,8 @@ import type { AppApi } from "./index";
 /**
  * FRONT × API. O cliente da tela (http.ts) contra a API de verdade (apps/api/dist), subida aqui numa porta livre da
  * própria máquina, em memória: confere que cada rota do contrato chega à tela no formato que ela espera, erros
- * incluídos. O `npm test` da raiz constrói a API antes; rodando só este arquivo, ele mesmo constrói se faltar.
+ * incluídos. O `npm test` da raiz constrói a API antes. Rodando só este arquivo, ele constrói a API se o dist não
+ * existir; se existir, testa o que já está construído (mudou a API: `npm run build -w @app/api`).
  */
 
 const ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -58,8 +60,9 @@ async function failure(run: () => Promise<unknown>): Promise<ApiRequestError> {
 
 beforeAll(async () => {
   if (!existsSync(MAIN)) {
-    execFileSync("npm", ["run", "build", "-w", "@app/contract"], { cwd: ROOT, stdio: "ignore" });
-    execFileSync("npm", ["run", "build", "-w", "@app/api"], { cwd: ROOT, stdio: "ignore" });
+    // o tsc pelo próprio Node funciona em qualquer sistema (no Windows, "npm" é npm.cmd) e mostra os erros
+    const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+    for (const pkg of ["packages/contract", "apps/api"]) execFileSync(process.execPath, [tsc, "-p", `${pkg}/tsconfig.json`], { cwd: ROOT, stdio: "inherit" });
   }
   const port = await freePort();
   const base = `http://127.0.0.1:${port}/api`;

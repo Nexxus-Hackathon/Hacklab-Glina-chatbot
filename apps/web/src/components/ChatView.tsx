@@ -9,6 +9,7 @@ import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook } from "../lib/lina";
+import { abstainedBadge } from "../lib/support";
 import type { Look } from "../lib/lina";
 import { spokenText } from "../lib/voice";
 import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
@@ -190,7 +191,18 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
   const answer = turn.answer;
   const look: Look =
     phase === "searching" ? { mood: "thinking", tone: conv.trick ? "blue" : "green", motion: "none" } : linaLook({ poke: null, hover: false, typing: false, phase, trick: conv.trick });
-  const badge = answer?.kind === "refused" ? t.badgeRefused[Math.max(1, anger) - 1] : answer ? t.badge[answer.kind] : "";
+  const handoff = conv.handoffOf(turn.id);
+  // "não sei" só diz "Encaminhado a uma pessoa" quando o atendimento foi registrado (uma data que não existe não é)
+  const badge =
+    answer?.kind === "refused"
+      ? t.badgeRefused[Math.max(1, anger) - 1]
+      : answer?.kind === "abstained"
+        ? abstainedBadge(handoff) === "handedOff"
+          ? t.badge.abstained
+          : t.badgeNoSource
+        : answer
+          ? t.badge[answer.kind]
+          : "";
 
   return (
     <div className="turn" data-turn={turn.id}>
@@ -251,7 +263,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
       {answer && (
         <Feedback
           value={conv.feedback[turn.id]}
-          handoff={conv.handoffOf(turn.id)}
+          handoff={handoff}
           onRate={(v) => conv.rate(turn.id, v)}
           onHuman={() => conv.handOff(turn.id)}
         >

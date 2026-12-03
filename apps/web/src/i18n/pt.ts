@@ -121,6 +121,7 @@ export const pt = {
   bringBack: (question: string) => `Trazer de volta: ${question}`,
 
   badge: { answered: "Com fonte", abstained: "Encaminhado a uma pessoa" },
+  badgeNoSource: "Sem fonte",
   badgeRefused: ["Ei! Tentando me enganar?", "De novo?!", "Agora fiquei brava"],
   useful: "Resposta útil",
   notUseful: "Resposta não ajudou",

@@ -5,7 +5,7 @@ import type { Answer, ApiError, DocumentSummary, Handoff, Health, Item } from "@
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 import { ASK_WINDOW_MS, RateLimiter, askLimitFrom } from "./rate-limit";
-import { SUPPORT_DESK, SupportDesk } from "./support";
+import { SUPPORT_DESK, SupportDesk, quoted } from "./support";
 
 /**
  * ROTAS. Cada uma devolve o formato de packages/contract/src/types.ts.
@@ -80,8 +80,7 @@ export class AskController {
         const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
         answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
       } else {
-        // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
-        this.logger.log(`abstained (data que não existe): ${JSON.stringify(question)}`);
+        this.logger.log(`abstained (data que não existe): ${quoted(question)}`);
       }
     }
     return answer;

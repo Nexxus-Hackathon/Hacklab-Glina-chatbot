@@ -315,7 +315,7 @@ button { font: inherit; }
 .feedback--desk .feedback__icon { color: var(--ink-soft); }
 .feedback--desk .feedback__human { margin-left: 6px; padding: 0 16px; border-radius: 999px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
 /* avisado ou chamando: o botão vira um recado, sem cara de botão; falhou: âmbar, para tentar de novo */
-.feedback__human:disabled { cursor: default; }
+.feedback__human[aria-disabled="true"] { cursor: default; }
 .feedback__human--sent { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .feedback__human--calling { color: var(--muted); cursor: progress; }
 .feedback__human--retry { color: var(--amber-ink); }

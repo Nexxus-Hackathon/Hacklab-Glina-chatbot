@@ -9,6 +9,21 @@ export const SUPPORT_DESK = Symbol("SUPPORT_DESK");
 /** Quantos registros de cada tipo ficam na memória. Passou disso, sai o mais antigo: um abuso não enche a memória. */
 export const SUPPORT_MAX_RECORDS = 1000;
 
+/**
+ * Texto que veio do pedido, pronto para o log: entre aspas, numa linha só, sem caractere de controle. O JSON.stringify
+ * escapa quebra de linha e ESC; os de controle C1 e os separadores de linha U+2028 e U+2029 ele deixa passar, então
+ * saem escapados aqui. Assim ninguém escreve uma linha falsa no log nem mexe no terminal de quem o lê.
+ */
+export function quoted(text: string): string {
+  return JSON.stringify(text).replace(/[\u007f-\u009f\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** Um encaminhamento guardado: o que a API devolve, e a pergunta, para o atendimento saber do que se trata. */
+interface HandoffRecord {
+  handoff: Handoff;
+  question: string;
+}
+
 /** Mapa que guarda só os últimos `max` registros, na ordem em que chegaram. */
 class Recent<V> {
   private readonly map = new Map<string, V>();
@@ -37,7 +52,7 @@ class Recent<V> {
 export class SupportDesk {
   private readonly logger = new Logger("Support");
   private readonly votes: Recent<FeedbackValue>;
-  private readonly handoffs: Recent<Handoff>;
+  private readonly handoffs: Recent<HandoffRecord>;
 
   constructor(
     max = SUPPORT_MAX_RECORDS,
@@ -51,7 +66,7 @@ export class SupportDesk {
   /** O joinha: o último voto de cada resposta vale. */
   feedback({ answerId, value }: FeedbackRequest): void {
     this.votes.set(answerId, value);
-    this.logger.log(`feedback ${value}: ${answerId}`);
+    this.logger.log(`feedback ${value}: ${quoted(answerId)}`);
   }
 
   vote(answerId: string): FeedbackValue | undefined {
@@ -64,12 +79,17 @@ export class SupportDesk {
    */
   handoff({ answerId, question }: HandoffRequest, reason: string): { handoff: Handoff; created: boolean } {
     const known = this.handoffs.get(answerId);
-    if (known) return { handoff: known, created: false };
+    if (known) return { handoff: known.handoff, created: false };
     const handoff: Handoff = { protocol: protocolFrom(this.random(PROTOCOL_LENGTH)), createdAt: this.now().toISOString() };
-    this.handoffs.set(answerId, handoff);
-    // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
-    this.logger.log(`handoff ${handoff.protocol} (${reason}): ${JSON.stringify(question)}`);
+    this.handoffs.set(answerId, { handoff, question });
+    // uma linha por registro, com o protocolo, o motivo, a resposta e a pergunta
+    this.logger.log(`handoff ${handoff.protocol} (${reason}) ${quoted(answerId)}: ${quoted(question)}`);
     return { handoff, created: true };
+  }
+
+  /** O encaminhamento de uma resposta, com a pergunta. */
+  record(answerId: string): HandoffRecord | undefined {
+    return this.handoffs.get(answerId);
   }
 
   counts(): { votes: number; handoffs: number } {

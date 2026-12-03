@@ -28,7 +28,7 @@ export function humanButton(state: HandoffState): { label: "human" | "calling" |
   }
 }
 
-/** Os votos com o de uma resposta trocado; `undefined` apaga o voto (a API não registrou o primeiro). */
+/** Os votos com o de uma resposta trocado; `undefined` apaga o voto. */
 export function withVote(votes: Record<string, FeedbackValue>, id: string, value: FeedbackValue | undefined): Record<string, FeedbackValue> {
   const next = { ...votes };
   if (value === undefined) delete next[id];
@@ -37,9 +37,37 @@ export function withVote(votes: Record<string, FeedbackValue>, id: string, value
 }
 
 /**
- * O voto depois que a API respondeu com erro: volta ao anterior, a menos que a pessoa já tenha votado de novo
- * (aí vale o voto mais novo, que tem o próprio pedido).
+ * O joinha de uma resposta: o que a tela mostra, o último voto que a API confirmou, o que está indo para ela e o que
+ * espera a vez. Vai um pedido por vez: assim a API nunca recebe dois votos fora de ordem, e uma falha volta sempre
+ * ao último voto confirmado, nunca a um que ela não registrou.
  */
-export function revertVote(votes: Record<string, FeedbackValue>, id: string, failed: FeedbackValue, previous: FeedbackValue | undefined): Record<string, FeedbackValue> {
-  return votes[id] === failed ? withVote(votes, id, previous) : votes;
+export interface VoteState {
+  shown?: FeedbackValue;
+  confirmed?: FeedbackValue;
+  sending?: FeedbackValue;
+  queued?: FeedbackValue;
+}
+
+export type VoteEvent = { type: "tap"; value: FeedbackValue } | { type: "ok" } | { type: "fail" };
+
+/** O próximo estado do joinha e o voto a mandar agora para a API, se houver. */
+export function voteStep(state: VoteState, event: VoteEvent): { state: VoteState; send?: FeedbackValue } {
+  if (event.type === "tap") {
+    if (state.shown === event.value) return { state };
+    // já tem um pedido indo: este espera a vez, e o mais novo ganha
+    if (state.sending !== undefined) return { state: { ...state, shown: event.value, queued: event.value } };
+    if (event.value === state.confirmed) return { state: { ...state, shown: event.value } };
+    return { state: { ...state, shown: event.value, sending: event.value }, send: event.value };
+  }
+  const confirmed = event.type === "ok" ? state.sending : state.confirmed;
+  const next: VoteState = { confirmed };
+  const wanted = state.queued;
+  if (wanted !== undefined && wanted !== confirmed) return { state: { ...next, shown: wanted, sending: wanted }, send: wanted };
+  // nada esperando a vez, ou o que espera já está confirmado: a tela mostra o que a API tem
+  return { state: { ...next, shown: wanted ?? confirmed } };
+}
+
+/** O selo de uma resposta "não sei": "Encaminhado a uma pessoa" só com o atendimento registrado. */
+export function abstainedBadge(handoff: HandoffState): "handedOff" | "noSource" {
+  return handoff.status === "done" ? "handedOff" : "noSource";
 }

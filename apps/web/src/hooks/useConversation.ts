@@ -4,8 +4,8 @@ import type { Answer, AnswerKind, FeedbackValue } from "@app/contract";
 import { api } from "../api";
 import { rateLimitWait } from "../lib/limit";
 import { refusedCount } from "../lib/lina";
-import { handoffState, revertVote, withVote } from "../lib/support";
-import type { HandoffState } from "../lib/support";
+import { handoffState, voteStep, withVote } from "../lib/support";
+import type { HandoffState, VoteEvent, VoteState } from "../lib/support";
 import type { Phase } from "../lib/lina";
 
 /** Uma pergunta e o que aconteceu com ela. */
@@ -44,6 +44,9 @@ export function useConversation() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>({});
   const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>({});
+  // O joinha de cada resposta, com o que está indo para a API e o que espera a vez (lib/support.ts). Fica num ref
+  // porque a resposta da API chega depois, e precisa do estado de agora, não do da tela em que o voto saiu.
+  const votes = useRef<Record<string, VoteState>>({});
   // Troca de modo no meio de uma busca: a resposta que chegar depois é de uma conversa que não existe mais
   const generation = useRef(0);
   const ask = useMutation({ mutationFn: api.ask });
@@ -101,25 +104,36 @@ export function useConversation() {
       setMode(next);
       setTurns([]);
       setSelectedId(null);
+      votes.current = {};
       setFeedback({});
       setHandoffs({});
     },
     [ask],
   );
 
-  /** O joinha: marca na hora e manda para a API. Se ela não registrar, o botão volta a como estava. */
+  /** Um passo do joinha de uma resposta: atualiza a tela e manda para a API o voto da vez, se houver. */
+  const stepVote = useCallback(
+    function step(id: string, answerId: string, event: VoteEvent, gen: number) {
+      if (gen !== generation.current) return;
+      const { state, send } = voteStep(votes.current[id] ?? {}, event);
+      votes.current = { ...votes.current, [id]: state };
+      setFeedback((all) => withVote(all, id, state.shown));
+      if (send === undefined) return;
+      vote.mutateAsync({ answerId, value: send }).then(
+        () => step(id, answerId, { type: "ok" }, gen),
+        () => step(id, answerId, { type: "fail" }, gen),
+      );
+    },
+    [vote],
+  );
+
+  /** O joinha: marca na hora e manda para a API. Se ela não registrar, volta ao último voto que ela confirmou. */
   const rate = useCallback(
     (id: string, value: FeedbackValue) => {
       const answer = turns.find((turn) => turn.id === id)?.answer;
-      const previous = feedback[id];
-      if (!answer || previous === value) return;
-      const gen = generation.current;
-      setFeedback((all) => withVote(all, id, value));
-      vote.mutateAsync({ answerId: answer.id, value }).catch(() => {
-        if (gen === generation.current) setFeedback((all) => revertVote(all, id, value, previous));
-      });
+      if (answer) stepVote(id, answer.id, { type: "tap", value }, generation.current);
     },
-    [turns, feedback, vote],
+    [turns, stepVote],
   );
 
   /** "Falar com uma pessoa": chamando, até a API devolver o protocolo ou falhar (aí dá para tentar de novo). */

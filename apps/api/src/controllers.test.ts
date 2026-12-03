@@ -119,6 +119,6 @@ test("POST ask: assunto divergente é abstenção sem citação, e o registro di
   }
   // cada encaminhamento sai com o protocolo que a resposta leva em `handoff`
   assert.equal(logged.length, 2);
-  assert.match(logged[0], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(documentos divergentes\): "Qual o valor mínimo para investir\?"$/);
-  assert.match(logged[1], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(fora dos documentos\): "Quanto vou pagar de imposto de renda\?"$/);
+  assert.match(logged[0], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(documentos divergentes\) "[0-9a-f-]{36}": "Qual o valor mínimo para investir\?"$/);
+  assert.match(logged[1], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(fora dos documentos\) "[0-9a-f-]{36}": "Quanto vou pagar de imposto de renda\?"$/);
 });

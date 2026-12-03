@@ -113,6 +113,7 @@ export const en: Texts = {
   bringBack: (question) => `Bring back: ${question}`,
 
   badge: { answered: "With source", abstained: "Handed to a person" },
+  badgeNoSource: "No source",
   badgeRefused: ["Hey! Trying to trick me?", "Again?!", "Now I'm angry"],
   useful: "Helpful answer",
   notUseful: "Not helpful",

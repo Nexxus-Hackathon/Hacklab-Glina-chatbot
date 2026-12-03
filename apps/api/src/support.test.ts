@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { BadRequestException, HttpException, HttpStatus, Logger } from "@nestjs/common";
 import { isProtocol } from "@app/contract";
 import { AskController, FeedbackController, HandoffController, NO_VOICE_TEXT, VoiceController } from "./controllers";
 import { RateLimiter } from "./rate-limit";
-import { SupportDesk } from "./support";
+import { SupportDesk, quoted } from "./support";
 
 // Os registros escrevem no log; nos testes, só atrapalham a saída.
 Logger.overrideLogger(false);
@@ -27,12 +27,44 @@ test("Joinha registrado: o voto fica na API, e o último voto de cada resposta v
   assert.equal(desk.counts().votes, 1);
 });
 
-test("Falar com uma pessoa: o pedido fica registrado e volta com o protocolo", () => {
+/** As linhas que o registro escreveu no log durante `run`. */
+function logLines(run: () => void): string[] {
+  const lines: string[] = [];
+  const spy = mock.method(Logger.prototype, "log", (message: unknown) => {
+    lines.push(String(message));
+  });
+  try {
+    run();
+  } finally {
+    spy.mock.restore();
+  }
+  return lines;
+}
+
+test("Falar com uma pessoa: o pedido fica registrado com a pergunta, o id da resposta e o protocolo", () => {
   const desk = new SupportDesk(1000, counter(), () => new Date("2026-12-03T12:00:00.000Z"));
-  const handoff = new HandoffController(desk).handoff({ answerId: "a1", question: "Posso resgatar com 20 dias?" });
+  let handoff = { protocol: "", createdAt: "" };
+  const lines = logLines(() => {
+    handoff = new HandoffController(desk).handoff({ answerId: "a1", question: "Posso resgatar com 20 dias?" });
+  });
   assert.equal(handoff.protocol, "LINA-234567");
   assert.equal(handoff.createdAt, "2026-12-03T12:00:00.000Z");
-  assert.equal(desk.counts().handoffs, 1);
+  assert.deepEqual(desk.record("a1"), { handoff, question: "Posso resgatar com 20 dias?" });
+  assert.deepEqual(lines, ['handoff LINA-234567 (pedido na tela) "a1": "Posso resgatar com 20 dias?"']);
+});
+
+test("registro: o que vem do pedido fica numa linha só do log, escapado, sem forjar outra linha", () => {
+  const desk = new SupportDesk(1000, counter());
+  const forged = "x\n[Nest] 1 - LOG [Support] handoff LINA-AAAAAA (forjado)\u001b[2K";
+  const lines = logLines(() => {
+    new FeedbackController(desk).feedback({ answerId: forged, value: "down" });
+    desk.handoff({ answerId: forged, question: "linha 1\nlinha 2\u2028\u0085" }, "pedido na tela");
+  });
+  assert.equal(lines.length, 2);
+  for (const line of lines) assert.doesNotMatch(line, /[\n\r\u001b\u0085\u2028]/);
+  assert.equal(lines[0], `feedback down: ${quoted(forged)}`);
+  assert.match(lines[0], /^feedback down: "x\\n\[Nest\]/);
+  assert.match(lines[1], /: "linha 1\\nlinha 2\\u2028\\u0085"$/);
 });
 
 test("Pedido repetido: a mesma resposta devolve o mesmo protocolo, sem registrar de novo", () => {
