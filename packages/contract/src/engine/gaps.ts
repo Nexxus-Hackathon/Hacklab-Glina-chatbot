@@ -13,7 +13,9 @@ export const GAP_NOTE = "Não vou chutar: uma pessoa do atendimento recebe sua p
 /** A lacuna que a pergunta toca, na ordem de GAPS, ou nenhuma. */
 export function gapOf(question: string, gaps: readonly Gap[] = GAPS): Gap | undefined {
   const q = normalize(question);
-  return gaps.find((gap) => gap.triggers.some((trigger) => trigger.test(q)));
+  return gaps.find(
+    (gap) => gap.triggers.some((trigger) => trigger.test(q)) && !(gap.exclude?.some((pattern) => pattern.test(q)) ?? false),
+  );
 }
 
 /** O primeiro item da lista da lacuna cujo documento vale na data: `inForce` diz se vale. */

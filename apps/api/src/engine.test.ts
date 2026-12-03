@@ -387,12 +387,21 @@ test("Lacuna de liquidação: quando e como o dinheiro do resgate é pago não e
   }
   assert.deepEqual(refs(ask("Transferir para outro banco tem custo?")), ["taxas-v1#2.7"]);
   assert.notEqual(explainQuestion("Posso pedir resgate e encerrar a conta?").reason, "gap");
-  // O saldo cair não é o dinheiro do resgate cair.
+  // O saldo cair não é o dinheiro do resgate cair, mesmo citando dinheiro.
   assert.deepEqual(refs(ask("O saldo pode cair?", "2026-10-28"))[0], "faq-v1#4.1");
+  assert.notEqual(explainQuestion("Se o saldo cai, perco dinheiro?", now).reason, "gap");
+  assert.equal(ask("Se o saldo cai, perco dinheiro?", "2026-10-28").basis, undefined);
 });
 
 test("Lacuna de idade e de quem pode participar: o basis é a regra de encaminhamento vigente", () => {
-  for (const question of ["Meu filho pode ser cotista?", "Quem pode ser cotista?", "Qual a idade mínima para participar?", "Menor de 18 pode investir?"]) {
+  for (const question of [
+    "Meu filho pode ser cotista?",
+    "Quem pode ser cotista?",
+    "Qual a idade mínima para participar?",
+    "Menor de 18 pode investir?",
+    "Quem pode participar?",
+    "Quem pode participar da Estrutura?",
+  ]) {
     const answer = ask(question);
     assert.equal(answer.kind, "abstained", question);
     assert.equal(answer.text, "Os documentos não definem idade mínima nem quem pode participar.", question);
@@ -400,6 +409,13 @@ test("Lacuna de idade e de quem pode participar: o basis é a regra de encaminha
   }
   assert.equal(basisOf(ask("Meu filho pode ser cotista?", "2026-09-15")), "regulamento-v1#8.2");
   assert.deepEqual(refs(ask("Quem pode investir no meu nome?")), ["regulamento-v2#5.6"]);
+  // Idade da aplicação segue pela conta de dias, não pela lacuna de idade mínima.
+  for (const question of ["Minha aplicação tem 20 dias de idade, posso resgatar?", "Tenho uma aplicação com 20 dias de idade, posso resgatar?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.equal(answer.text, "Ainda não. Faltam 10 dias para poder pedir o resgate.", question);
+    assert.deepEqual(refs(answer), ["regulamento-v2#7.2"], question);
+  }
 });
 
 test("Lacunas em 15/09/2026: o basis é de documento vigente nessa data, nunca da v2 nem da FAQ", () => {
@@ -424,12 +440,25 @@ test("Lacunas antes de qualquer documento valer: não sei, sem basis, e a nota d
 });
 
 test("Lacunas de custo do resgate e de câmbio", () => {
-  for (const question of ["Tem taxa para resgatar?", "Quanto pago para sacar em reais?", "Quanto custa sacar?"]) {
+  for (const question of ["Tem taxa para resgatar?", "Quanto pago para sacar em reais?", "Quanto custa sacar?", "Tem multa para resgatar?", "Há penalidade para sacar?"]) {
     const answer = ask(question);
     assert.equal(answer.kind, "abstained", question);
     assert.equal(answer.text, "Os documentos não definem se o resgate tem custo.", question);
     assert.equal(basisOf(answer), "regulamento-v2#1.1", question);
   }
+  // Pergunta mista com prazo/data ou sobre taxa já definida nos documentos não cai na lacuna de custo do resgate.
+  for (const question of [
+    "Qual o prazo para resgatar e quanto custa?",
+    "Apliquei em 15/02/2026, posso resgatar hoje e pago alguma taxa?",
+    "Apliquei em 01/11/2026, quando posso pedir o resgate? Quanto custa a aquisição?",
+    "Paguei a taxa de US$ 10 na aquisição; posso resgatar com 30 dias?",
+  ]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.deepEqual(refs(answer), ["regulamento-v2#7.2"], question);
+  }
+  assert.deepEqual(refs(ask("A taxa fixa de US$ 10 é cobrada no resgate ou na aquisição?"))[0], "taxas-v1#2.1");
+  assert.deepEqual(refs(ask("A taxa de administração é cobrada no resgate?"))[0], "taxas-v1#2.5");
   const exchange = ask("Qual o câmbio usado?");
   assert.equal(exchange.text, "Os documentos não definem câmbio nem spread.");
   assert.equal(basisOf(exchange), "taxas-v1#2.1");

@@ -500,6 +500,8 @@ export interface Gap {
   basis: GapBasis[];
   /** Gatilhos sobre a pergunta normalizada (minúsculas, sem acento). Basta um casar. */
   triggers: RegExp[];
+  /** Expressões que impedem a lacuna de disparar (ex.: pergunta mista com prazo/data ou taxa específica). */
+  exclude?: RegExp[];
 }
 
 /**
@@ -515,9 +517,9 @@ export const FORWARDING: GapBasis[] = [
 ];
 
 /** Termos de resgate na pergunta normalizada. */
-const REDEEM = String.raw`\b(resgat\w*|sacar|saque|saques|retirar|retirada|redeem\w*|withdraw\w*)\b`;
+const REDEEM = String.raw`\b(resgat\w*|sacar|saque|saques|redeem\w*|withdraw\w*)\b`;
 /** Termos de custo na pergunta normalizada ("pagamento" fica fora: é a liquidação). */
-const COST = String.raw`\b(taxa|taxas|tarifa|tarifas|custo|custos|custa|custam|cobr\w*|pago|paga|pagar|pagam|pagamos|pagaria|paguei|fee|fees|cost|costs|charge\w*)\b`;
+const COST = String.raw`\b(taxa|taxas|tarifa|tarifas|custo|custos|custa|custam|cobra|cobram|cobrad\w*|cobranc\w*|cobrar|pago|paga|pagar|pagam|pagamos|pagaria|multa|multas|penalidad\w*|fee|fees|cost|costs|charge\w*)\b`;
 
 /**
  * AS LACUNAS DECLARADAS. O motor confere estes gatilhos antes da conta de datas e da busca: a busca acharia o item que
@@ -534,15 +536,19 @@ export const GAPS: Gap[] = [
       { ref: "taxas-v1#2.1", note: "O item 2.1 da tabela de taxas diz que ela não define tributos." },
     ],
     // "ir" sozinho é verbo ("quero ir ao atendimento"): só conta perto de "declarar" ou de "pagar".
-    triggers: [/imposto|tributo|come-?cotas|income tax|irpf|\bdeclar\w*\b.{0,30}\bir\b|\bir\b.{0,30}\bdeclar\w*|\bpag\w*\s+(o\s+|de\s+|do\s+|no\s+)?ir\b/],
+    triggers: [
+      /imposto|tributo|come-?cotas|income tax|irpf|\bdeclar\w*\s+(?:isso\s+)?(?:o\s+|meu\s+|de\s+|do\s+|no\s+|pro\s+|para\s+o\s+)?ir\b|\bpag\w*\s+(o\s+|de\s+|do\s+|no\s+)?ir\b/,
+    ],
   },
   {
     id: "eligibility",
     topic: "idade mínima e quem pode participar",
     text: "Os documentos não definem idade mínima nem quem pode participar.",
     basis: FORWARDING,
-    // "menor" e "cotista" soltos ficam fora: "qual o menor prazo?" e "sou cotista, posso resgatar com 20 dias?".
-    triggers: [/\bidade\b|\bmenor(es)? de (idade|\d+)\b|\bfilh[oa]s?\b|\bcriancas?\b|\b(pode|posso|podem)\s+ser\s+cotistas?\b/],
+    // "menor", "cotista" e "idade" soltos ficam fora: "qual o menor prazo?", "sou cotista" e "idade do comprovante/aplicação".
+    triggers: [
+      /\bidade\s+minima\b(?!\s+d[ao]s?\s+(?:aplicac|aquisic|comprovante|cadastro|documento))|\bidade\s+(?:para|pra)\s+(?:investir|aplicar|participar|abrir|entrar|ser\s+cotista)\b|\b(?:maior|menor(?:es)?)\s+de\s+(?:idade|\d+)\b|\bquantos\s+anos\s+(?:precis\w*|tem\s+que|devo|deve|minimo|para\s+(?:investir|aplicar|participar|abrir|ser\s+cotista))\b|\bfilh[oa]s?\b|\bcriancas?\b|\b(?:pode|posso|podem)\s+ser\s+cotistas?\b|\bquem\s+(?:pode|podem)\s+(?:participar|(?:aplicar|investir)(?!\s+(?:no|em)\s+(?:meu\s+|seu\s+)?nome))\b/,
+    ],
   },
   {
     id: "settlement",
@@ -552,16 +558,20 @@ export const GAPS: Gap[] = [
       { ref: "regulamento-v2#7.2", note: "O item 7.2 do regulamento diz que o prazo de liquidação não está definido." },
       { ref: "regulamento-v1#7.2", note: "O item 7.2 do regulamento só trata do prazo para pedir; o pagamento não está definido nos documentos." },
     ],
-    // "cai" sozinho não conta ("o saldo pode cair?"), nem "conta" ("posso resgatar com 20 dias de conta?").
+    // "cai" sozinho não conta ("se o saldo cai, perco dinheiro?"), nem "conta" ("posso resgatar com 20 dias de conta?").
     triggers: [
       /\bliquida\w*/,
       /\b(recebo|receber|recebe|recebemos)\b.{0,15}\b(dinheiro|valor|pagamento|resgate)\b/,
-      /\bdinheiro\b.{0,40}\b(cai|caem|cair|chega|chegam|chegar|entra|creditad\w*|depositad\w*)\b/,
-      /\b(cai|caem|chega|chegam|entra)\b.{0,20}\bdinheiro\b/,
-      /\bem quant[ao]s (horas|dias)\b.{0,40}\b(recebo|receber|recebe|cai|chega|pago|paga)\b/,
+      /\bdinheiro\b.{0,40}\b(chega|chegam|chegar|creditad\w*|depositad\w*)\b/,
+      /\b(chega|chegam)\b.{0,20}\bdinheiro\b/,
+      /\bquando\b.{0,25}\bdinheiro\b.{0,25}\b(cai|caem|chega|chegam)\b/,
+      /(?=.*\b(resgat\w*|sacar|saque)\b).*\bdinheiro\b.{0,40}\b(cai|caem|cair|entra|creditad\w*|depositad\w*)\b/,
+      /\b(cai|caem|chega|chegam)\b.{0,30}\bdinheiro\b.{0,25}\b(resgat\w*|sacar|saque)\b/,
+      /\b(resgat\w*|saque)\b.{0,25}\b(foi|sera|esta|ser)\s+pag[oa]\b/,
+      /\b(em\s+)?quant[ao]s (horas|dias)\b.{0,40}\b(recebo|receber|recebe|cai|chega|pago|paga)\b/,
       /\b(recebo|receber|recebe|cai|chega|pago|paga)\b.{0,30}\bem quant[ao]s (horas|dias)\b/,
-      /\b(horas|dias uteis)\b.{0,40}\b(depois|apos)\b.{0,20}\b(pedido|pedir|peco|solicita\w*)\b/,
-      /\b(onde|em que conta|em qual conta|para qual conta|para que conta|qual conta)\b.{0,40}\b(cai|caem|chega|recebo|receb\w*|deposit\w*|credit\w*|pago|paga)\b/,
+      /(?=.*\b(resgat\w*|sacar|saque|dinheiro|receb\w*|cai|chega|pago|paga)\b).*\b(horas|dias uteis)\b.{0,40}\b(depois|apos)\b.{0,20}\b(pedido|pedir|peco|solicita\w*)\b/,
+      /(?=.*\b(resgat\w*|sacar|saque|dinheiro|liquida\w*)\b).*\b(onde|em que conta|em qual conta|para qual conta|para que conta|qual conta)\b.{0,40}\b(cai|caem|chega|recebo|receb\w*|deposit\w*|credit\w*|pago|paga)\b/,
       /\b(resgat\w*|sacar|saque)\b.{0,40}\b(pix|ted|banco|transfer\w*)\b/,
       /\b(pix|ted)\b.{0,40}\b(resgat\w*|sacar|saque)\b/,
     ],
@@ -571,8 +581,16 @@ export const GAPS: Gap[] = [
     topic: "o custo do resgate",
     text: "Os documentos não definem se o resgate tem custo.",
     basis: FORWARDING,
-    // Termo de custo e termo de resgate na mesma pergunta, em qualquer ordem. A taxa fixa é só por aquisição (2.1).
-    triggers: [new RegExp(`^(?=.*${COST})(?=.*${REDEEM})`)],
+    // Termo de custo e termo de resgate próximos, excluindo taxas da base (fixa/administração), pretérito e perguntas com prazo/data.
+    triggers: [new RegExp(`${COST}[^?;]{0,25}${REDEEM}`), new RegExp(`${REDEEM}[^?;]{0,25}${COST}`)],
+    exclude: [
+      /\btaxa\s+(?:fixa|de\s+administracao)\b/,
+      /\bpaguei\b|\b(?:foi|foram)\s+pag[oa]s?\b/,
+      /\bprazos?\b|\bcarencia\b/,
+      /\bquando\s+(?:posso|consigo|da\s+para|da\s+pra|pode|poderei)\b/,
+      /\b(?:apliquei|aplicou|investi|investiu|adquiri|adquiriu|comprei\s+cotas)\b.{0,30}(?:\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\/\d{1,2}\b|\b\d{1,2}\s+de\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b)/,
+      /\b(?:com|ha|depois\s+de|apos|antes\s+d[eo]s?|menos\s+de)\s+\d{1,5}\s*-?\s*(?:dias?|days?)\b|\b\d{1,5}\s*-?\s*(?:dias?|days?)\s+(?:depois|atras)\b/,
+    ],
   },
   {
     id: "exchangeRate",
