@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { BadRequestException, Body, Controller, Get, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post } from "@nestjs/common";
-import { answerQuestion, exampleDocuments, exampleItems, explainQuestion, parseAsk, parseCreateItem, parseUpdateItem } from "@app/contract";
-import type { Answer, ApiError, DocumentSummary, Health, Item } from "@app/contract";
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
+import { answerQuestion, exampleDocuments, exampleItems, explainQuestion, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
+import type { Answer, ApiError, DocumentSummary, Handoff, Health, Item } from "@app/contract";
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 import { ASK_WINDOW_MS, RateLimiter, askLimitFrom } from "./rate-limit";
+import { SUPPORT_DESK, SupportDesk } from "./support";
 
 /**
  * ROTAS. Cada uma devolve o formato de packages/contract/src/types.ts.
@@ -40,8 +41,8 @@ export class DocumentsController {
 /**
  * A pergunta do chat. O motor da API (packages/contract/src/engine/answer.ts: busca BM25, detectores de manipulação
  * e abstenção em documentos divergentes) decide e monta a resposta no formato do contrato, com `citations` e, quando
- * há data, `timeline`. Aqui só entram o id e a hora, e o registro: a recusa grava a categoria (sem a pergunta) e a
- * abstenção grava o encaminhamento ao atendimento, com o motivo.
+ * há data, `timeline`. Aqui só entram o id e a hora, e o registro: a recusa grava a categoria (sem a pergunta) e o
+ * "não sei" com encaminhamento registra o atendimento (support.ts), cujo protocolo volta na resposta, em `handoff`.
  * Antes de tudo, o limite por IP (rate-limit.ts): passou de ASK_RATE_LIMIT perguntas no minuto, responde 429.
  */
 /** Token do limite de POST /ask. Sem ele no módulo, o controller cria o seu, com o limite do ambiente. */
@@ -56,6 +57,7 @@ export class AskController {
 
   constructor(
     @Optional() @Inject(ASK_LIMITER) private readonly limiter: RateLimiter = new RateLimiter(askLimitFrom(process.env.ASK_RATE_LIMIT), ASK_WINDOW_MS),
+    @Optional() @Inject(SUPPORT_DESK) private readonly desk: SupportDesk = new SupportDesk(),
   ) {}
 
   @Post()
@@ -72,11 +74,73 @@ export class AskController {
     if (answer.kind === "refused") this.logger.warn(`refused: ${explainQuestion(question, now).reason}`);
     if (answer.kind === "abstained") {
       const reason = explainQuestion(question, now).reason;
-      const motivo = reason === "divergent" ? "documentos divergentes" : reason === "invalid-date" ? "data que não existe" : "fora dos documentos";
-      // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
-      this.logger.log(`handoff (${motivo}): ${JSON.stringify(question)}`);
+      // Só o "não sei" que diz que a pergunta foi para uma pessoa (com `note`) registra o atendimento. A data que não
+      // existe pede para escrever de novo e fica só no log.
+      if (answer.note !== undefined) {
+        const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
+        answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
+      } else {
+        // JSON.stringify deixa a pergunta numa linha só, mesmo com quebra de linha dentro.
+        this.logger.log(`abstained (data que não existe): ${JSON.stringify(question)}`);
+      }
     }
     return answer;
+  }
+}
+
+/** O joinha numa resposta. Fica registrado na API (support.ts); responde 204, sem corpo. */
+@Controller("feedback")
+export class FeedbackController {
+  constructor(@Inject(SUPPORT_DESK) private readonly desk: SupportDesk) {}
+
+  @Post()
+  @HttpCode(204)
+  feedback(@Body() body: unknown): void {
+    this.desk.feedback(valid(parseFeedback(body)));
+  }
+}
+
+/** "Falar com uma pessoa" numa resposta: registra o encaminhamento e devolve o protocolo (o mesmo, se já houver). */
+@Controller("handoff")
+export class HandoffController {
+  constructor(@Inject(SUPPORT_DESK) private readonly desk: SupportDesk) {}
+
+  @Post()
+  handoff(@Body() body: unknown): Handoff {
+    return this.desk.handoff(valid(parseHandoff(body)), "pedido na tela").handoff;
+  }
+}
+
+/** A resposta das rotas de voz enquanto nenhum serviço de voz está ligado. */
+export const NO_VOICE_TEXT = "No voice service is connected.";
+
+function noVoiceService(): never {
+  const error: ApiError = { statusCode: HttpStatus.NOT_IMPLEMENTED, message: NO_VOICE_TEXT };
+  throw new HttpException(error, HttpStatus.NOT_IMPLEMENTED);
+}
+
+/**
+ * VOZ. As rotas do contrato já validam o pedido (400), mas respondem 501 enquanto o time não liga um serviço de voz.
+ * A chave desse serviço vai ficar só aqui, na API: o navegador nunca a vê.
+ */
+@Controller("voice")
+export class VoiceController {
+  /** Corpo: o áudio da pergunta (audio/webm), com ?lang=pt|en. */
+  @Post("transcribe")
+  @HttpCode(200)
+  transcribe(@Query("lang") lang: unknown, @Headers("content-type") type?: string, @Headers("content-length") length?: string, @Headers("transfer-encoding") chunked?: string): never {
+    if (lang !== "pt" && lang !== "en") throw new BadRequestException('lang must be "pt" or "en".');
+    const hasAudio = (type ?? "").toLowerCase().startsWith("audio/") && (Number(length) > 0 || Boolean(chunked));
+    if (!hasAudio) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
+    noVoiceService();
+  }
+
+  /** Corpo: SpeakRequest. Com o serviço ligado, a resposta será o áudio (audio/mpeg). */
+  @Post("speak")
+  @HttpCode(200)
+  speak(@Body() body: unknown): never {
+    valid(parseSpeak(body));
+    noVoiceService();
   }
 }
 

@@ -153,6 +153,8 @@ export interface Answer {
   citations: Citation[];
   /** Só em respostas com data: aplicação, quando pode pedir o resgate, até quando o dinheiro cai. */
   timeline?: TimelineStep[];
+  /** Só em abstained com encaminhamento: o registro que a API fez no atendimento. */
+  handoff?: Handoff;
   /** Data e hora em ISO 8601 (UTC). */
   createdAt: string;
 }
@@ -215,6 +217,31 @@ export interface Health {
 }
 
 /** Formato de erro de todas as rotas (é o que o NestJS devolve nas exceções HTTP). */
+/** O joinha numa resposta. */
+export type FeedbackValue = "up" | "down";
+
+/** Corpo de POST /feedback. A resposta é 204, sem corpo. */
+export interface FeedbackRequest {
+  /** O Answer.id, de 1 a LIMITS.answerId caracteres. */
+  answerId: string;
+  value: FeedbackValue;
+}
+
+/** Corpo de POST /handoff: "Falar com uma pessoa" numa resposta. */
+export interface HandoffRequest {
+  answerId: string;
+  /** A pergunta da resposta, de 1 a LIMITS.question caracteres. */
+  question: string;
+}
+
+/** Um encaminhamento ao atendimento, registrado na API. Resposta de POST /handoff (201). */
+export interface Handoff {
+  /** "LINA-" e 6 letras maiúsculas e algarismos, sem 0, O, 1 e I. */
+  protocol: string;
+  /** Data e hora em ISO 8601 (UTC). */
+  createdAt: string;
+}
+
 export interface ApiError {
   statusCode: number;
   message: string;

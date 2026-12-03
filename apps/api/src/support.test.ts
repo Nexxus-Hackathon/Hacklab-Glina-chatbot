@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { BadRequestException, HttpException, HttpStatus, Logger } from "@nestjs/common";
+import { isProtocol } from "@app/contract";
+import { AskController, FeedbackController, HandoffController, NO_VOICE_TEXT, VoiceController } from "./controllers";
+import { RateLimiter } from "./rate-limit";
+import { SupportDesk } from "./support";
+
+// Os registros escrevem no log; nos testes, só atrapalham a saída.
+Logger.overrideLogger(false);
+
+const roomy = () => new RateLimiter(1000, 60_000);
+
+/** Bytes "sorteados" em sequência, para o protocolo de cada registro ser previsível e diferente. */
+function counter() {
+  let n = 0;
+  return (size: number) => Array.from({ length: size }, () => n++ % 256);
+}
+
+test("Joinha registrado: o voto fica na API, e o último voto de cada resposta vale", () => {
+  const desk = new SupportDesk();
+  const feedback = new FeedbackController(desk);
+  feedback.feedback({ answerId: "a1", value: "up" });
+  assert.equal(desk.vote("a1"), "up");
+  feedback.feedback({ answerId: "a1", value: "down" });
+  assert.equal(desk.vote("a1"), "down");
+  assert.equal(desk.counts().votes, 1);
+});
+
+test("Falar com uma pessoa: o pedido fica registrado e volta com o protocolo", () => {
+  const desk = new SupportDesk(1000, counter(), () => new Date("2026-12-03T12:00:00.000Z"));
+  const handoff = new HandoffController(desk).handoff({ answerId: "a1", question: "Posso resgatar com 20 dias?" });
+  assert.equal(handoff.protocol, "LINA-234567");
+  assert.equal(handoff.createdAt, "2026-12-03T12:00:00.000Z");
+  assert.equal(desk.counts().handoffs, 1);
+});
+
+test("Pedido repetido: a mesma resposta devolve o mesmo protocolo, sem registrar de novo", () => {
+  const desk = new SupportDesk(1000, counter());
+  const controller = new HandoffController(desk);
+  const first = controller.handoff({ answerId: "a1", question: "Posso resgatar?" });
+  const again = controller.handoff({ answerId: "a1", question: "Posso resgatar?" });
+  assert.deepEqual(again, first);
+  assert.equal(desk.counts().handoffs, 1);
+  assert.notEqual(controller.handoff({ answerId: "a2", question: "Posso resgatar?" }).protocol, first.protocol);
+});
+
+test("'Não sei' com protocolo: o atendimento registrado pela API volta na resposta", () => {
+  const desk = new SupportDesk();
+  const ask = new AskController(roomy(), desk);
+  const answer = ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
+  assert.equal(answer.kind, "abstained");
+  assert.ok(answer.note);
+  assert.ok(answer.handoff && isProtocol(answer.handoff.protocol));
+  // "Falar com uma pessoa" na mesma resposta não abre outro atendimento
+  assert.deepEqual(new HandoffController(desk).handoff({ answerId: answer.id, question: answer.question }), answer.handoff);
+  assert.equal(desk.counts().handoffs, 1);
+});
+
+test("'Não sei' com protocolo: sem encaminhamento (data que não existe, resposta com fonte), nada é registrado", () => {
+  const desk = new SupportDesk();
+  const ask = new AskController(roomy(), desk);
+  const invalid = ask.ask({ question: "Apliquei em 31/02/2026, quando posso pedir o resgate?" });
+  assert.equal(invalid.kind, "abstained");
+  assert.equal(invalid.note, undefined);
+  assert.equal(invalid.handoff, undefined);
+  const answered = ask.ask({ question: "Posso pedir o resgate com 20 dias?" });
+  assert.equal(answered.kind, "answered");
+  assert.equal(answered.handoff, undefined);
+  assert.equal(desk.counts().handoffs, 0);
+});
+
+test("Protocolo: cada registro tem um protocolo diferente, no formato LINA-XXXXXX", () => {
+  const desk = new SupportDesk();
+  const seen = new Set<string>();
+  for (let i = 0; i < 200; i++) {
+    const { handoff } = desk.handoff({ answerId: `a${i}`, question: "Posso resgatar?" }, "teste");
+    assert.ok(isProtocol(handoff.protocol), handoff.protocol);
+    seen.add(handoff.protocol);
+  }
+  assert.equal(seen.size, 200);
+});
+
+test("Pedido inválido: joinha e atendimento com corpo torto respondem 400", () => {
+  const desk = new SupportDesk();
+  const feedback = new FeedbackController(desk);
+  const handoff = new HandoffController(desk);
+  assert.throws(() => feedback.feedback({ value: "up" }), BadRequestException);
+  assert.throws(() => feedback.feedback({ answerId: "a1", value: "talvez" }), BadRequestException);
+  assert.throws(() => feedback.feedback("up"), BadRequestException);
+  assert.throws(() => handoff.handoff({ answerId: "a1" }), BadRequestException);
+  assert.throws(() => handoff.handoff({ answerId: "a1", question: "x".repeat(501) }), BadRequestException);
+  assert.throws(() => handoff.handoff({ question: "Posso resgatar?" }), BadRequestException);
+  assert.deepEqual(desk.counts(), { votes: 0, handoffs: 0 });
+});
+
+test("a memória guarda só os últimos registros: o mais antigo sai", () => {
+  const desk = new SupportDesk(3, counter());
+  for (const id of ["a1", "a2", "a3", "a4"]) desk.handoff({ answerId: id, question: "Posso resgatar?" }, "teste");
+  assert.equal(desk.counts().handoffs, 3);
+  // a1 saiu: pedir de novo abre outro registro
+  assert.equal(desk.handoff({ answerId: "a1", question: "Posso resgatar?" }, "teste").created, true);
+  assert.equal(desk.handoff({ answerId: "a4", question: "Posso resgatar?" }, "teste").created, false);
+});
+
+/** O status e o corpo de uma resposta de erro do Nest. */
+function failure(run: () => unknown): { status: number; body: unknown } {
+  try {
+    run();
+  } catch (error) {
+    assert.ok(error instanceof HttpException);
+    return { status: error.getStatus(), body: error.getResponse() };
+  }
+  assert.fail("expected an error");
+}
+
+test("De onde vem a voz: sem serviço de voz ligado, as rotas da API respondem 501", () => {
+  const voice = new VoiceController();
+  assert.deepEqual(failure(() => voice.transcribe("pt", "audio/webm", "2048")), {
+    status: HttpStatus.NOT_IMPLEMENTED,
+    body: { statusCode: 501, message: NO_VOICE_TEXT },
+  });
+  assert.equal(failure(() => voice.transcribe("en", "audio/webm;codecs=opus", undefined, "chunked")).status, 501);
+  assert.deepEqual(failure(() => voice.speak({ text: "Ainda não.", lang: "pt" })), {
+    status: HttpStatus.NOT_IMPLEMENTED,
+    body: { statusCode: 501, message: NO_VOICE_TEXT },
+  });
+});
+
+test("De onde vem a voz: pedido sem áudio, idioma desconhecido ou texto vazio responde 400", () => {
+  const voice = new VoiceController();
+  assert.equal(failure(() => voice.transcribe("pt", undefined, undefined)).status, 400);
+  assert.equal(failure(() => voice.transcribe("pt", "audio/webm", "0")).status, 400);
+  assert.equal(failure(() => voice.transcribe("pt", "application/json", "20")).status, 400);
+  assert.equal(failure(() => voice.transcribe("es", "audio/webm", "2048")).status, 400);
+  assert.equal(failure(() => voice.transcribe(undefined, "audio/webm", "2048")).status, 400);
+  assert.equal(failure(() => voice.speak({ text: "  ", lang: "pt" })).status, 400);
+  assert.equal(failure(() => voice.speak({ text: "Oi", lang: "es" })).status, 400);
+  assert.equal(failure(() => voice.speak({ text: "x".repeat(1001), lang: "pt" })).status, 400);
+});
