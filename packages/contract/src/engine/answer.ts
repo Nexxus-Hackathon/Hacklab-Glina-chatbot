@@ -485,15 +485,15 @@ export function abstainedAnswer(base: Pick<Answer, "id" | "question" | "createdA
 
 /**
  * O "não sei" de assunto que os documentos declaram não cobrir. `basis` é o primeiro item da lacuna que vale na data;
- * sem documento vigente, sai sem `basis` e a nota diz que nada valia.
+ * sem nenhum vigente, sai sem `basis` (e, se nenhum documento vale na data, a nota diz isso).
  */
 export function gapAnswer(ctx: Context, base: Pick<Answer, "id" | "question" | "createdAt">, gap: Gap): Answer {
   const answer: Answer = { ...base, kind: "abstained", text: gap.text, citations: [] };
   const found = gapBasis(gap, (ref) => locateInForce(ctx.search, ref) !== undefined);
   const located = found === undefined ? undefined : locateInForce(ctx.search, found.ref);
   if (located) answer.basis = citationOf(ctx.corpus, located);
-  const said = found?.note ?? `Nenhum documento oficial valia em ${formatDate(ctx.date)}.`;
-  answer.note = `${said} ${GAP_NOTE}`;
+  const nothing = ctx.search.docs.length === 0 ? `Nenhum documento oficial valia em ${formatDate(ctx.date)}.` : undefined;
+  answer.note = joinNotes(found?.note ?? nothing, GAP_NOTE);
   return answer;
 }
 

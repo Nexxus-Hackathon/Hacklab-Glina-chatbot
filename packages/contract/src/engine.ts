@@ -253,8 +253,9 @@ const UNKNOWN: Reply = {
 /** A lacuna: "não sei", com o primeiro item da lista dela que vale na data. */
 function gapReply(gap: Gap, base: Base): Reply {
   const found = gapBasis(gap, (ref) => inForceAt(ref, documentTexts, base.today));
-  const said = found?.note ?? `Nenhum documento oficial valia em ${formatBr(base.today)}.`;
-  const reply: Reply = { kind: "abstained", text: gap.text, note: `${said} ${GAP_NOTE}`, cites: [] };
+  const nothing = documentTexts.some((doc) => inForceAt(`${doc.id}#`, documentTexts, base.today)) ? undefined : `Nenhum documento oficial valia em ${formatBr(base.today)}.`;
+  const said = found?.note ?? nothing;
+  const reply: Reply = { kind: "abstained", text: gap.text, note: said === undefined ? GAP_NOTE : `${said} ${GAP_NOTE}`, cites: [] };
   if (found) reply.basis = found.ref;
   return reply;
 }
