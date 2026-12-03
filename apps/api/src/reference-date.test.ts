@@ -99,7 +99,7 @@ test("Data de referência: em pergunta sobre aplicação, a data escrita continu
     assert.ok(ask(question).timeline, question);
     assert.equal(ask(question).meta?.referenceDate, "2026-12-03", question);
   }
-  // "aplicação mínima" e "investir" não contam a data de uma aplicação: a data é a da pergunta
+  // "aplicação mínima", "investir" e "taxa fixa de aquisição em <data>" não contam a data de uma aplicação: a data é a da pergunta
   for (const question of ["Qual o valor mínimo para investir em 15/09/2026?", "Em 15/09/2026, qual era a aplicação mínima?"]) {
     const answer = ask(question);
     assert.equal(answer.kind, "abstained", question);
@@ -107,6 +107,19 @@ test("Data de referência: em pergunta sobre aplicação, a data escrita continu
     assert.equal(answer.meta?.referenceDate, "2026-09-15", question);
     assert.deepEqual(answer.conflict?.sides.map((c) => `${c.documentId}#${c.section}`), ["regulamento-v1#5.3", "regulamento-v1#10.3"], question);
   }
+  for (const [question, date] of [
+    ["Qual a taxa fixa de aquisição em 15/09/2026?", "2026-09-15"],
+    ["Qual a taxa fixa de uma aquisição em 15/10/2026?", "2026-10-15"],
+  ] as const) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.equal(refs(answer)[0], "taxas-v1#2.1", question);
+    assert.equal(answer.meta?.referenceDate, date, question);
+    assert.equal(answer.timeline, undefined, question);
+  }
+  const byAcquisition = ask("Minha aquisição foi em 10/11/2026, quando posso pedir o resgate?");
+  assert.equal(byAcquisition.text, "A partir de 10/12/2026.");
+  assert.ok(byAcquisition.timeline);
   // numa data em que nenhum regulamento valia, a conta não tem base: "não sei"
   const before = ask("Apliquei em 15/12/2025, posso resgatar hoje?", { referenceDate: "2025-12-20" });
   assert.equal(before.kind, "abstained");

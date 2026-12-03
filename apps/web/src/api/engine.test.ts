@@ -223,6 +223,7 @@ describe("resposta pela data certa", () => {
     expect(parseApplicationDate("minha aplicacao foi em 15 de fevereiro de 2026", today)).toEqual({ date: "2026-02-15" });
     expect(parseApplicationDate("apliquei em 15 de fevereiro", today)).toEqual({ date: "2026-02-15" });
     expect(parseApplicationDate("adquiri cotas em 15/11/2026", today)).toEqual({ date: "2026-11-15" });
+    expect(parseApplicationDate("qual a taxa fixa de aquisicao em 15/09/2026?", today)).toBeNull();
     expect(parseApplicationDate("posso sacar em 15/02?", today)).toBeNull();
     expect(exampleAnswer("Apliquei em 15 de novembro de 2026, quando posso pedir o resgate?", NOW).text).toBe("A partir de 15/12/2026.");
   });

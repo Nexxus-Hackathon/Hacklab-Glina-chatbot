@@ -58,8 +58,8 @@ function validDate(day: number, month: number, year: number): string | null {
 
 const MONTHS = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
-/** Fala de uma aplicação: "apliquei", "a aplicação foi", "investi", "adquiri", "comprei". */
-const APPLICATION = /\b(apliquei|aplicacao|aplique|investi|adquiri|aquisicao|comprei|appli)/;
+/** Fala de uma aplicação: "apliquei", "a aplicação foi", "investi", "adquiri", "comprei", "minha aquisição". */
+const APPLICATION = /\b(apliquei|aplicacao|aplique|investi|adquiri|comprei|appli)|\bminha aquisicao\b|\baquisicao (foi|feita|realizada)\b/;
 
 /**
  * Uma data escrita no texto (já em minúsculas e sem acento): "2026-02-15", "15/02/2026", "15/02" (no ano de hoje)
@@ -97,11 +97,11 @@ export function parseApplicationDate(question: string, today: string): { date: s
 
 /**
  * A pergunta conta quando a pessoa aplicou ("apliquei", "investiu", "depositei", "comprei cotas", "adquiri", "entrei
- * no fundo", "minha aplicação foi", "a aplicação de 15/02", "aquisição em 15/02"): a data escrita nela é a da
- * aplicação, que é a aquisição das cotas. "Aplicação mínima" e "investir" não contam: ali a data é a da pergunta.
+ * no fundo", "minha aplicação foi", "a aplicação de 15/02"): a data escrita nela é a da aplicação, que é a aquisição
+ * das cotas. "Aplicação mínima", "taxa de aquisição em 15/09" e "investir" não contam: ali a data é a da pergunta.
  */
 const APPLICATION_EVENT =
-  /\b(apliquei|aplicou|aplicaram|aplicamos|aplicado|aplicada|investi|investiu|investimos|investiram|depositei|depositou|depositamos|comprei cotas|comprou cotas|comprou|adquiri|adquiriu|adquirimos|adquiriram|entrei no fundo|entrou no fundo|applied|invested)\b|\bminha (aplicacao|aquisicao)\b|\b(aplicacao|aquisicao) (foi|feita|realizada|de|do dia|no dia|em)\b/;
+  /\b(apliquei|aplicou|aplicaram|aplicamos|aplicado|aplicada|investi|investiu|investimos|investiram|depositei|depositou|depositamos|comprei cotas|comprou cotas|comprou|adquiri|adquiriu|adquirimos|adquiriram|entrei no fundo|entrou no fundo|applied|invested)\b|\bminha (aplicacao|aquisicao)\b|\baplicacao (foi|feita|realizada|de|do dia|no dia|em)\b|\baquisicao (foi|feita|realizada)\b/;
 
 /** A pergunta fala de uma aplicação feita numa data (recebe o texto sem acento). Mais estrita que a do motor de exemplo. */
 export function mentionsApplication(question: string): boolean {
