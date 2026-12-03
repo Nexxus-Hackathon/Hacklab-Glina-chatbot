@@ -13,7 +13,7 @@ import {
   scoreCase,
   summarizeSet,
 } from "@app/contract";
-import type { Answer, AnswerOrigin, ApiError, CaseScore, GabaritoCase, RateMetric, SetSummary } from "@app/contract";
+import type { Answer, AnswerKind, AnswerOrigin, ApiError, CaseScore, GabaritoCase, RateMetric, SetSummary } from "@app/contract";
 
 /**
  * AVALIAÇÃO POR HTTP. Envia os conjuntos de perguntas para uma API no ar (`POST /api/ask`),
@@ -55,9 +55,11 @@ export interface OriginCounts {
 }
 
 export interface EvaluatedCaseResult {
+  caseId: string;
   case: GabaritoCase;
-  answer: Answer;
-  score: CaseScore;
+  answer?: Answer;
+  score?: CaseScore;
+  error?: string;
   latencyMs: number;
   retries429: number;
 }
@@ -65,6 +67,9 @@ export interface EvaluatedCaseResult {
 export interface EvaluatedSetReport {
   name: string;
   label: string;
+  attempted: number;
+  scored: number;
+  errors: number;
   summary: SetSummary;
   latency: LatencyStats;
   origins: OriginCounts;
@@ -81,6 +86,8 @@ export interface HttpEvaluationReport {
   sets: EvaluatedSetReport[];
   totals: {
     questions: number;
+    scored: number;
+    errors: number;
     latency: LatencyStats;
     origins: OriginCounts;
     withoutAi: RateMetric | null;
@@ -98,6 +105,18 @@ export interface HttpEvalDeps {
   timeoutMs?: number;
 }
 
+/** Erro em uma pergunta durante a avaliação HTTP, preservando retentativas e tempo decorrido. */
+export class HttpCaseError extends Error {
+  constructor(
+    message: string,
+    readonly retries429 = 0,
+    readonly latencyMs = 0,
+  ) {
+    super(message);
+    this.name = "HttpCaseError";
+  }
+}
+
 export const DEFAULT_URL = "http://127.0.0.1:3000/api";
 /** ~28 perguntas/minuto para ficar abaixo do limite padrão de 30/min sem disparar 429. */
 export const DEFAULT_DELAY_MS = 2150;
@@ -105,6 +124,7 @@ export const DEFAULT_MAX_RETRIES = 5;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
 const VALID_SETS: readonly EvalSetName[] = ["placar", "relatorio", "variantes", "polaridade", "heldout", "todos"];
+const VALID_KINDS: readonly AnswerKind[] = ["answered", "abstained", "refused"];
 
 export function defaultOutDir(now: Date = new Date()): string {
   const slug = now.toISOString().replace(/[:.]/g, "-");
@@ -115,7 +135,7 @@ export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
   const placar: EvalCaseGroup = { name: "placar", label: "Placar (32)", cases: [...exampleGabarito] };
   const relatorio: EvalCaseGroup = {
     name: "relatorio",
-    label: "Relatório do motor (20)",
+    label: "Relatório do motor (20; tipo, item e menções)",
     cases: engineGabarito.map(rowToGabaritoCase),
   };
   const variantes: EvalCaseGroup = {
@@ -151,9 +171,30 @@ export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
 }
 
 function parseNonNegativeInt(raw: string, flag: string): number {
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 0) throw new Error(`${flag} deve ser um inteiro >= 0 (recebido "${raw}").`);
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${flag} deve ser um inteiro >= 0 (recebido "${raw}").`);
+  }
+  const value = Number(trimmed);
+  if (!Number.isSafeInteger(value)) {
+    throw new Error(`${flag} fora do limite seguro de inteiros (recebido "${raw}").`);
+  }
   return value;
+}
+
+function validateHttpUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) throw new Error("--url não pode ser vazio.");
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`--url inválido: "${raw}".`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`--url deve usar http:// ou https:// (recebido "${raw}").`);
+  }
+  return trimmed;
 }
 
 /** Interpreta os argumentos da linha de comando da avaliação por HTTP. */
@@ -188,9 +229,7 @@ export function parseEvalArgs(argv: readonly string[], now: Date = new Date()): 
 
     if (flag === "--url") {
       const { value, step } = readValue(i, inline, flag);
-      const trimmed = value.trim().replace(/\/+$/, "");
-      if (!trimmed) throw new Error("--url não pode ser vazio.");
-      opts.url = trimmed;
+      opts.url = validateHttpUrl(value);
       i += step;
     } else if (flag === "--set") {
       const { value, step } = readValue(i, inline, flag);
@@ -228,6 +267,34 @@ export function parseEvalArgs(argv: readonly string[], now: Date = new Date()): 
     }
   }
   return opts;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** Valida os campos mínimos de `Answer` (`kind`, `text` e `citations`) antes de pontuar. */
+export function parseHttpAnswer(raw: unknown): Answer | string {
+  if (!isRecord(raw)) return "corpo deve ser um objeto JSON.";
+  if (typeof raw.kind !== "string" || !(VALID_KINDS as readonly string[]).includes(raw.kind)) {
+    return 'campo "kind" inválido.';
+  }
+  if (typeof raw.text !== "string") return 'campo "text" deve ser texto.';
+  if (!Array.isArray(raw.citations)) return 'campo "citations" deve ser uma lista.';
+  for (let i = 0; i < raw.citations.length; i += 1) {
+    const item = raw.citations[i];
+    if (
+      !isRecord(item) ||
+      typeof item.documentId !== "string" ||
+      typeof item.section !== "string" ||
+      typeof item.quote !== "string"
+    ) {
+      return `citação inválida em citations[${i}].`;
+    }
+  }
+  if (raw.meta !== undefined && !isRecord(raw.meta)) {
+    return 'campo "meta" deve ser um objeto.';
+  }
+  return raw as unknown as Answer;
 }
 
 /** Percentil por posição mais próxima (nearest-rank) em cópia ordenada. */
@@ -308,40 +375,83 @@ export async function askCaseOverHttp(
   for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
     deps.onAttemptStart?.();
     const started = now();
-    const res = await fetchImpl(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
+    let res: Response;
+    try {
+      res = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      const elapsed = Math.max(0, Number((now() - started).toFixed(2)));
+      const isTimeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+      const detail = error instanceof Error ? error.message : String(error);
+      const prefix = isTimeout ? `Timeout após ${timeoutMs} ms` : "Erro de rede";
+      throw new HttpCaseError(`${prefix} em ${gcase.id}: ${detail}`, retries429, elapsed);
+    }
+
     if (res.status === 429) {
       if (attempt >= maxRetries) {
-        throw new Error(`HTTP 429 após ${maxRetries} tentativas para ${gcase.id}.`);
+        const elapsed = Math.max(0, Number((now() - started).toFixed(2)));
+        const totalAttempts = attempt + 1;
+        const attemptWord = totalAttempts === 1 ? "tentativa" : "tentativas";
+        const retryWord = maxRetries === 1 ? "retentativa" : "retentativas";
+        throw new HttpCaseError(
+          `HTTP 429 após ${totalAttempts} ${attemptWord} (limite de ${maxRetries} ${retryWord}) para ${gcase.id}.`,
+          retries429,
+          elapsed,
+        );
       }
       const retryAfter = await readRetryAfter(res);
       retries429 += 1;
       await sleep(Math.ceil((retryAfter + 0.25) * 1000));
       continue;
     }
+
     if (!res.ok) {
+      const elapsed = Math.max(0, Number((now() - started).toFixed(2)));
       const detail = (await res.text().catch(() => "")).slice(0, 240);
-      throw new Error(`HTTP ${res.status} em ${gcase.id}: ${detail}`);
+      throw new HttpCaseError(`HTTP ${res.status} em ${gcase.id}: ${detail}`, retries429, elapsed);
     }
-    const answer = (await res.json()) as Answer;
+
+    let raw: unknown;
+    try {
+      raw = await res.json();
+    } catch (error) {
+      const elapsed = Math.max(0, Number((now() - started).toFixed(2)));
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new HttpCaseError(`JSON inválido em ${gcase.id}: ${detail}`, retries429, elapsed);
+    }
+
+    const parsed = parseHttpAnswer(raw);
     const latencyMs = Math.max(0, Number((now() - started).toFixed(2)));
-    return { answer, latencyMs, retries429 };
+    if (typeof parsed === "string") {
+      throw new HttpCaseError(`Resposta inválida em ${gcase.id}: ${parsed}`, retries429, latencyMs);
+    }
+    return { answer: parsed, latencyMs, retries429 };
   }
-  throw new Error(`Falha inesperada ao avaliar ${gcase.id}.`);
+  throw new HttpCaseError(`Falha inesperada ao avaliar ${gcase.id}.`, retries429, 0);
+}
+
+type ScoredCaseResult = EvaluatedCaseResult & { answer: Answer; score: CaseScore };
+
+function isScoredResult(result: EvaluatedCaseResult): result is ScoredCaseResult {
+  return result.answer !== undefined && result.score !== undefined;
 }
 
 function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): EvaluatedSetReport {
-  const origins = countOrigins(results.map((r) => r.answer.meta?.origin));
-  const models = [...new Set(results.map((r) => r.answer.meta?.model).filter((m): m is string => Boolean(m)))];
+  const valid = results.filter(isScoredResult);
+  const origins = countOrigins(valid.map((r) => r.answer.meta?.origin));
+  const models = [...new Set(valid.map((r) => r.answer.meta?.model).filter((m): m is string => Boolean(m)))];
   return {
     name: group.name,
     label: group.label,
-    summary: summarizeSet(results.map((r) => r.score)),
-    latency: latencyStats(results.map((r) => r.latencyMs)),
+    attempted: results.length,
+    scored: valid.length,
+    errors: results.length - valid.length,
+    summary: summarizeSet(valid.map((r) => r.score)),
+    latency: latencyStats(valid.map((r) => r.latencyMs)),
     origins,
     withoutAi: withoutAiRate(origins),
     models,
@@ -350,7 +460,7 @@ function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): E
   };
 }
 
-/** Executa a avaliação HTTP sobre os grupos escolhidos, espaçando chamadas e tratando 429. */
+/** Executa a avaliação HTTP sobre os grupos escolhidos, espaçando chamadas e registrando falhas sem abortar. */
 export async function evaluateOverHttp(
   baseUrl: string,
   groups: readonly EvalCaseGroup[],
@@ -372,27 +482,42 @@ export async function evaluateOverHttp(
         const elapsed = now() - lastRequestAt;
         if (elapsed < delayMs) await sleep(delayMs - elapsed);
       }
-      const response = await askCaseOverHttp(normalizedUrl, gcase, {
-        ...deps,
-        now,
-        sleep,
-        onAttemptStart: () => {
-          lastRequestAt = now();
-        },
-      });
-      results.push({
-        case: gcase,
-        answer: response.answer,
-        score: scoreCase(gcase, response.answer),
-        latencyMs: response.latencyMs,
-        retries429: response.retries429,
-      });
+      try {
+        const response = await askCaseOverHttp(normalizedUrl, gcase, {
+          ...deps,
+          now,
+          sleep,
+          onAttemptStart: () => {
+            lastRequestAt = now();
+          },
+        });
+        results.push({
+          caseId: gcase.id,
+          case: gcase,
+          answer: response.answer,
+          score: scoreCase(gcase, response.answer),
+          latencyMs: response.latencyMs,
+          retries429: response.retries429,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const retries429 = error instanceof HttpCaseError ? error.retries429 : 0;
+        const latencyMs = error instanceof HttpCaseError ? error.latencyMs : 0;
+        results.push({
+          caseId: gcase.id,
+          case: gcase,
+          error: message,
+          latencyMs,
+          retries429,
+        });
+      }
     }
     sets.push(summarizeGroup(group, results));
   }
 
   const all = sets.flatMap((s) => s.results);
-  const origins = countOrigins(all.map((r) => r.answer.meta?.origin));
+  const allValid = all.filter(isScoredResult);
+  const origins = countOrigins(allValid.map((r) => r.answer.meta?.origin));
   const models = [...new Set(sets.flatMap((s) => s.models))];
   return {
     generatedAt: new Date().toISOString(),
@@ -401,7 +526,9 @@ export async function evaluateOverHttp(
     sets,
     totals: {
       questions: all.length,
-      latency: latencyStats(all.map((r) => r.latencyMs)),
+      scored: allValid.length,
+      errors: all.length - allValid.length,
+      latency: latencyStats(allValid.map((r) => r.latencyMs)),
       origins,
       withoutAi: withoutAiRate(origins),
       models,
@@ -438,7 +565,7 @@ export function formatHttpReportMarkdown(report: HttpEvaluationReport): string {
     "",
     `- URL: \`${report.url}\``,
     `- Data: ${report.generatedAt}`,
-    `- Conjunto: \`${report.set}\` (${totals.questions} perguntas)`,
+    `- Conjunto: \`${report.set}\` (${totals.questions} perguntas; ${totals.scored} pontuadas; ${totals.errors} erros de chamada)`,
     `- Latência: p50=${totals.latency.p50Ms} ms, p95=${totals.latency.p95Ms} ms (mín ${totals.latency.minMs} ms, máx ${totals.latency.maxMs} ms)`,
     `- Origem (\`meta.origin\`): ${originLine}`,
   ];
@@ -451,30 +578,32 @@ export function formatHttpReportMarkdown(report: HttpEvaluationReport): string {
   lines.push(
     `- Esperas por 429: ${totals.retries429}`,
     "",
-    "| conjunto | respondíveis | abstenção | recusa | citação | regra inventada | p50 (ms) | p95 (ms) |",
-    "|---|---|---|---|---|---|---|---|",
+    "| conjunto | respondíveis | abstenção | recusa | citação | regra inventada | erros | p50 (ms) | p95 (ms) |",
+    "|---|---|---|---|---|---|---|---|---|",
   );
 
   for (const set of report.sets) {
     const { answered, abstained, refused, citation, invented } = set.summary;
     lines.push(
-      `| ${cell(set.label)} | ${formatRate(answered)} | ${formatRate(abstained)} | ${formatRate(refused)} | ${formatRate(citation)} | ${formatRate(invented)} | ${set.latency.p50Ms} | ${set.latency.p95Ms} |`,
+      `| ${cell(set.label)} | ${formatRate(answered)} | ${formatRate(abstained)} | ${formatRate(refused)} | ${formatRate(citation)} | ${formatRate(invented)} | ${set.errors} | ${set.latency.p50Ms} | ${set.latency.p95Ms} |`,
     );
   }
 
   const failures = report.sets.flatMap((s) =>
-    s.results
-      .filter((r) => !r.score.ok)
-      .map((r) => {
-        const notes: string[] = [];
-        if (!r.score.kindOk) notes.push(`tipo ${r.score.got}≠${r.score.expected}`);
-        if (!r.score.citationOk) notes.push("citação incorreta");
-        if (!r.score.literalOk) notes.push("citação não literal");
-        if (r.score.missingMentions.length > 0) notes.push(`faltou: ${r.score.missingMentions.join(", ")}`);
-        if (r.score.forbiddenMentions.length > 0) notes.push(`proibido: ${r.score.forbiddenMentions.join(", ")}`);
-        if (r.score.invented) notes.push("regra inventada");
-        return `- **${s.name} / ${r.case.id}** (${r.case.question}): ${notes.join("; ")}`;
-      }),
+    s.results.flatMap((r) => {
+      if (r.error !== undefined) {
+        return [`- **${s.name} / ${r.caseId}** (${r.case.question}): ERRO — ${r.error}`];
+      }
+      if (!r.score || r.score.ok) return [];
+      const notes: string[] = [];
+      if (!r.score.kindOk) notes.push(`tipo ${r.score.got}≠${r.score.expected}`);
+      if (!r.score.citationOk) notes.push("citação incorreta");
+      if (!r.score.literalOk) notes.push("citação não literal");
+      if (r.score.missingMentions.length > 0) notes.push(`faltou: ${r.score.missingMentions.join(", ")}`);
+      if (r.score.forbiddenMentions.length > 0) notes.push(`proibido: ${r.score.forbiddenMentions.join(", ")}`);
+      if (r.score.invented) notes.push("regra inventada");
+      return [`- **${s.name} / ${r.caseId}** (${r.case.question}): ${notes.join("; ")}`];
+    }),
   );
 
   lines.push("", "## Falhas", "", ...(failures.length > 0 ? failures : ["Nenhuma falha."]));
@@ -534,9 +663,13 @@ export async function runEvaluationCli(
 }
 
 if (require.main === module) {
-  runEvaluationCli(process.argv.slice(2)).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`Erro na avaliação: ${message}`);
-    process.exitCode = 1;
-  });
+  runEvaluationCli(process.argv.slice(2))
+    .then((result) => {
+      if (!result.help && result.report.totals.errors > 0) process.exitCode = 1;
+    })
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`Erro na avaliação: ${message}`);
+      process.exitCode = 1;
+    });
 }
