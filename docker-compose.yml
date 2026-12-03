@@ -45,6 +45,8 @@ services:
       SECURITY_BLOCK: ${SECURITY_BLOCK:-0}
       SECURITY_BLOCK_MS: ${SECURITY_BLOCK_MS:-600000}
       LOG_HASH_KEY: ${LOG_HASH_KEY:-}
+      # Alerta de incidente (GET /api/security/incident): vazio desliga a rota.
+      INCIDENT_TOKEN: ${INCIDENT_TOKEN:-}
       # Proxies na frente da API, para ela achar o IP de quem pergunta: o nginx do front e o Caddy da máquina da demo.
       TRUST_PROXY: ${TRUST_PROXY:-2}
       # Serviço de IA opcional (perfil `ia`). Sem IA_URL ou com LLM_ENABLED=0, a API responde pelo motor de regras.

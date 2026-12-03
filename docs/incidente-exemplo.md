@@ -1,4 +1,4 @@
-﻿# Alerta de incidente de segurança
+# Alerta de incidente de segurança
 
 - **Gravidade:** alto (`high`)
 - **Janela:** 60 minutos
