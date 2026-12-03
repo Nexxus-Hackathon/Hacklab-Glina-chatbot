@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { normalize, todayIn } from "@app/contract";
-import type { Answer, ExplainReason } from "@app/contract";
+import type { Answer, AnswerOrigin, ExplainReason } from "@app/contract";
 import { truncateIp } from "./ip";
 import type { SuspiciousPattern } from "./patterns";
 
@@ -17,12 +17,16 @@ export interface AnswerRecord {
   type: "answer";
   id: string;
   kind: Answer["kind"];
-  /** Quem decidiu a resposta. Por enquanto só a regra fechada do motor ("rule"). */
-  origin: "rule";
+  /** Quem decidiu a resposta: o motor de regras, a IA conferida pelo código ou o motor de regras no lugar da IA. */
+  origin: AnswerOrigin;
+  /** O modelo de IA, quando a resposta veio dela. */
+  model?: string;
   /** Itens citados, como "regulamento-v2#7.2", o principal primeiro. */
   citations: string[];
-  /** A data (AAAA-MM-DD, horário de Brasília) que o motor usou como hoje. */
+  /** A data (AAAA-MM-DD) da vigência e das contas: a pedida, ou hoje em Brasília. */
   referenceDate: string;
+  /** A versão da base de documentos que respondeu (SHA-256). */
+  baseVersion?: string;
   latencyMs: number;
   /** IP truncado: /24 no IPv4, /48 no IPv6. */
   ip: string;
@@ -68,14 +72,16 @@ export function answerRecord(input: {
     type: "answer",
     id: answer.id,
     kind: answer.kind,
-    origin: "rule",
+    origin: answer.meta?.origin ?? "rule",
     citations: answer.citations.map((c) => `${c.documentId}#${c.section}`),
-    referenceDate: todayIn(input.now),
+    referenceDate: answer.meta?.referenceDate ?? todayIn(input.now),
     latencyMs: Math.max(0, Math.round(input.latencyMs * 10) / 10),
     ip: truncateIp(input.ip),
     reason: input.reason,
     questionHmac: questionHmac(answer.question, input.hashKey),
   };
+  if (answer.meta?.model !== undefined) record.model = answer.meta.model;
+  if (answer.meta?.baseVersion !== undefined) record.baseVersion = answer.meta.baseVersion;
   if (answer.handoff) record.handoff = answer.handoff.protocol;
   if (input.suspicious && input.suspicious.length > 0) record.suspicious = input.suspicious;
   return record;

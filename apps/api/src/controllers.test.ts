@@ -57,21 +57,22 @@ test("GET documents: as 5 pastas na ordem", () => {
   assert.equal(new DocumentsController().list()[0].title, "Regulamento");
 });
 
-test("POST ask: corpo torto dá 400; pergunta com espaços volta aparada; id é uuid", () => {
+test("POST ask: corpo torto dá 400; pergunta com espaços volta aparada; id é uuid", async () => {
   const ask = new AskController();
-  assert.throws(() => ask.ask({}), BadRequestException);
-  assert.throws(() => ask.ask("texto"), BadRequestException);
-  assert.throws(() => ask.ask({ question: "   " }), BadRequestException);
-  assert.throws(() => ask.ask({ question: "x".repeat(501) }), BadRequestException);
-  const answer = ask.ask({ question: "  Quanto custa cada operação?  " });
+  await assert.rejects(ask.ask({}), BadRequestException);
+  await assert.rejects(ask.ask("texto"), BadRequestException);
+  await assert.rejects(ask.ask({ question: "   " }), BadRequestException);
+  await assert.rejects(ask.ask({ question: "x".repeat(501) }), BadRequestException);
+  await assert.rejects(ask.ask({ question: "Qual o prazo?", referenceDate: "2026-02-30" }), BadRequestException);
+  const answer = await ask.ask({ question: "  Quanto custa cada operação?  " });
   assert.equal(answer.question, "Quanto custa cada operação?");
   assert.match(answer.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  assert.notEqual(ask.ask({ question: "Quanto custa cada operação?" }).id, answer.id);
+  assert.notEqual((await ask.ask({ question: "Quanto custa cada operação?" })).id, answer.id);
   assert.ok(!Number.isNaN(Date.parse(answer.createdAt)));
 });
 
-test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", () => {
-  const answer = new AskController().ask({ question: "Posso pedir o resgate com 20 dias?" });
+test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", async () => {
+  const answer = await new AskController().ask({ question: "Posso pedir o resgate com 20 dias?" });
   assert.equal(answer.kind, "answered");
   assert.equal(answer.text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
   assert.equal(answer.citations[0]?.documentId, "regulamento-v2");
@@ -84,15 +85,15 @@ test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", () 
 const refs = (answer: { citations: { documentId: string; section: string }[] }): string[] =>
   answer.citations.map((c) => `${c.documentId}#${c.section}`);
 
-test("POST ask: resposta com mais de um trecho vem com o principal primeiro", () => {
-  const answer = new AskController().ask({ question: "Quanto pago para sacar em reais?" });
+test("POST ask: resposta com mais de um trecho vem com o principal primeiro", async () => {
+  const answer = await new AskController().ask({ question: "Quanto pago para sacar em reais?" });
   assert.equal(answer.kind, "answered");
   assert.deepEqual(refs(answer), ["taxas-v1#2.3", "taxas-v1#2.1", "taxas-v1#2.2"]);
   assert.equal("timeline" in answer, false);
 });
 
-test("POST ask: pergunta com data de aplicação traz a linha do tempo e a regra de transição", () => {
-  const answer = new AskController().ask({ question: "Apliquei em 15/02/2026, quando posso pedir o resgate?" });
+test("POST ask: pergunta com data de aplicação traz a linha do tempo e a regra de transição", async () => {
+  const answer = await new AskController().ask({ question: "Apliquei em 15/02/2026, quando posso pedir o resgate?" });
   assert.equal(answer.kind, "answered");
   assert.equal(answer.text, "A partir de 16/04/2026.");
   assert.deepEqual(refs(answer).slice(0, 2), ["regulamento-v2#7.4", "regulamento-v1#7.2"]);
@@ -102,18 +103,18 @@ test("POST ask: pergunta com data de aplicação traz a linha do tempo e a regra
   );
 });
 
-test("POST ask: assunto divergente é abstenção sem citação, e o registro diz o motivo do encaminhamento", () => {
+test("POST ask: assunto divergente é abstenção sem citação, e o registro diz o motivo do encaminhamento", async () => {
   const logged: string[] = [];
   const spy = mock.method(Logger.prototype, "log", (message: unknown) => {
     logged.push(String(message));
   });
   try {
     const ask = new AskController();
-    const divergent = ask.ask({ question: "Qual o valor mínimo para investir?" });
+    const divergent = await ask.ask({ question: "Qual o valor mínimo para investir?" });
     assert.equal(divergent.kind, "abstained");
     assert.deepEqual(divergent.citations, []);
     assert.match(divergent.text, /dizem coisas diferentes sobre a aplicação mínima/);
-    ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
+    await ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
   } finally {
     spy.mock.restore();
   }
