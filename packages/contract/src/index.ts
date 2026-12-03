@@ -26,3 +26,4 @@ export { detect, GUARD_TERMS } from "./engine/guards";
 export type { Guards } from "./engine/guards";
 export { GENERIC, STOPWORDS, SYNONYMS, normalize, stem, terms, tokenize } from "./engine/text";
 export { newestFirst } from "./mock";
+export { PROTOCOL_ALPHABET, PROTOCOL_LENGTH, PROTOCOL_PATTERN, isProtocol, protocolFrom } from "./protocol";

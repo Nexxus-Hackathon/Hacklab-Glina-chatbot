@@ -157,7 +157,7 @@ export function DeskView({
                     <Feedback
                       onDesk
                       value={conv.feedback[turn.id]}
-                      sent={Boolean(conv.handedOff[turn.id])}
+                      handoff={conv.handoffOf(turn.id)}
                       onRate={(v) => conv.rate(turn.id, v)}
                       onHuman={() => conv.handOff(turn.id)}
                     >
@@ -170,7 +170,7 @@ export function DeskView({
 
             {answer && phase === "abstained" && (
               <div className="desk__answer" key={turn?.id}>
-                <EmptyFolder reason={answer.text} note={answer.note} handoff={Boolean(answer.note)} />
+                <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} />
                 {turn && speaker.available && (
                   <div className="desk__listen">
                     <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />

@@ -3,7 +3,7 @@
  * As telas só importam `api` daqui. Para trocar exemplo por dado real, basta VITE_API_MODE=http e VITE_API_URL
  * apontando para a API. Nenhum componente muda.
  */
-import type { Answer, AskRequest, DocumentSummary, Health, Lang, SpeakRequest, Transcript } from "@app/contract";
+import type { Answer, AskRequest, DocumentSummary, FeedbackRequest, Handoff, HandoffRequest, Health, Lang, SpeakRequest, Transcript } from "@app/contract";
 import { voiceMode } from "../lib/voice";
 import type { VoiceMode } from "../lib/voice";
 import { httpApi } from "./http";
@@ -15,6 +15,10 @@ export interface AppApi {
   getDocuments(): Promise<DocumentSummary[]>;
   /** Manda a pergunta e devolve a resposta da Lina. */
   ask(req: AskRequest): Promise<Answer>;
+  /** O joinha numa resposta. */
+  feedback(req: FeedbackRequest): Promise<void>;
+  /** "Falar com uma pessoa": registra o encaminhamento e devolve o protocolo. */
+  handoff(req: HandoffRequest): Promise<Handoff>;
   /** O texto de uma pergunta falada (áudio em webm). Só no modo de voz api. */
   transcribe(audio: Blob, lang: Lang, signal?: AbortSignal): Promise<Transcript>;
   /** O áudio de um texto lido em voz alta (audio/mpeg). Só no modo de voz api. */

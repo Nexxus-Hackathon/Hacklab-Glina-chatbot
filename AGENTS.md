@@ -30,7 +30,7 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 
 ```
 packages/contract   Formato dos dados (types.ts), validação (validate.ts), documentos fictícios e gabaritos (fixtures/), o motor da API (engine/: busca BM25, detectores e divergências), o motor de exemplo do navegador (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts)
-apps/api            NestJS. Responde no formato do contrato, com limite de perguntas por IP (rate-limit.ts). Dados em memória ou no PostgreSQL (items.store.ts)
+apps/api            NestJS. Responde no formato do contrato, com limite de perguntas por IP (rate-limit.ts). Joinha e atendimento em memória (support.ts). Dados em memória ou no PostgreSQL (items.store.ts)
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
 docs/               Deploy e capturas de tela do README
@@ -99,6 +99,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - CSS puro em `styles.css`, classes no estilo `bloco__elemento--variação`, cores e medidas nas variáveis do topo. Não adicionar biblioteca de componentes sem combinar com o time.
 - Função pura nova em `lib/` ganha teste em `*.test.ts`. Rota nova ganha teste em `apps/api/src/*.test.ts`.
 - Teste do CI roda em segundos, sem rede, banco nem navegador. O CI de PR leva cerca de um minuto e precisa continuar assim; o que for lento fica fora dele (como `docker.yml`, que só roda quando a infra muda).
+- Rota nova também entra em `apps/web/src/api/http.api.test.ts`, que passa o cliente da tela pela API de verdade, subida na própria máquina a partir de `apps/api/dist`: o `npm test` da raiz constrói a API antes.
 - Toda dependência de fora (API de terceiros, modelo de IA) tem tempo máximo e uma resposta reserva.
 - Commits pequenos, mensagem em português dizendo o que mudou. O trabalho entra por branch e pull request; ninguém empurra direto na `main`.
 - Chaves e senhas nunca no repositório. Variável `VITE_*` vai para o navegador: não colocar segredo nela.

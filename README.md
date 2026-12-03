@@ -103,10 +103,14 @@ Nesses assuntos a Lina não escolhe um lado: responde que os documentos oficiais
 |---|---|---|
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir (as pastas da mesa) |
-| POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com os trechos literais em `citations` (o principal primeiro) e `timeline` quando há data, `abstained` quando não está nos documentos ou eles divergem, `refused` quando o pedido tenta contornar a regra |
+| POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com os trechos literais em `citations` (o principal primeiro) e `timeline` quando há data, `abstained` quando não está nos documentos ou eles divergem, `refused` quando o pedido tenta contornar a regra. O "não sei" que passa a pergunta para uma pessoa traz o atendimento registrado em `handoff`, com o protocolo |
+| POST | `/api/feedback` | Recebe `{ answerId, value }` (`up` ou `down`), o joinha numa resposta, e responde `204` |
+| POST | `/api/handoff` | Recebe `{ answerId, question }`, o "Falar com uma pessoa", e devolve `201 { protocol, createdAt }`. A mesma resposta devolve sempre o mesmo protocolo (`LINA-` e 6 letras e algarismos, sem 0, O, 1 e I) |
+| POST | `/api/voice/transcribe?lang=pt` | Recebe o áudio da pergunta (`audio/webm`). Hoje responde `501`: nenhum serviço de voz está ligado |
+| POST | `/api/voice/speak` | Recebe `{ text, lang }`. Hoje responde `501`, como a de cima |
 | POST | `/api/dev/reset` | Volta aos dados iniciais da demo (desliga com `DEV_ROUTES=0`) |
 
-Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts).
+Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts). Pedido inválido recebe `400` com o motivo, no formato de erro do contrato, `{ statusCode, message }`.
 
 **Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. Com o limite padrão, o placar (32 perguntas) para perto do fim, com o aviso de pausa no balão da Lina, até as primeiras perguntas saírem da janela de um minuto. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30. `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
 
@@ -115,6 +119,7 @@ Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/t
 São dois gabaritos, em [`packages/contract/src/fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts):
 
 - **O placar** (32 perguntas): 16 com resposta, 11 que pedem "não sei" (5 fora dos documentos e 6 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 32 pelos dois motores e pelo `AskController` da API, com a mesma conferência da tela. O controller é chamado como método, em memória, com um limite de teste folgado (1000 por minuto): esse teste não passa por HTTP nem pelo limite real de 30 por minuto. A rota HTTP e o limite real são conferidos com a API no ar (`docker compose -f docker-compose.dev.yml up`), mandando perguntas a `POST /api/ask` até a 31ª do minuto receber 429. Divergência conta como "não sei" certo.
+- **Front × API** ([`apps/web/src/api/http.api.test.ts`](apps/web/src/api/http.api.test.ts)): sobe a API construída numa porta livre da própria máquina, em memória, e passa o cliente da tela (`http.ts`) por todas as rotas do contrato, inclusive os erros `400`, `429` e `501`. Leva menos de um segundo.
 - **O relatório do motor** (20 perguntas, mais 8 variantes): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). As variantes são paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada.
 
 Para ver o relatório:
@@ -148,7 +153,7 @@ Variantes: 8/8 acertos.
 
 ## Trabalho futuro: voz
 
-A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a resposta lida em voz alta), com testes, mas a demo pública sai sem voz: `VITE_VOICE_MODE=off` é o padrão do `docker-compose.yml`, do Dockerfile do front e do `.env.example`. Com `VITE_VOICE_MODE=browser`, a voz volta, usando o reconhecimento e a leitura do próprio navegador. O modo `api` chama as rotas `/api/voice/transcribe` e `/api/voice/speak`, que a API ainda não tem.
+A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a resposta lida em voz alta), com testes, mas a demo pública sai sem voz: `VITE_VOICE_MODE=off` é o padrão do `docker-compose.yml`, do Dockerfile do front e do `.env.example`. Com `VITE_VOICE_MODE=browser`, a voz volta, usando o reconhecimento e a leitura do próprio navegador. O modo `api` chama as rotas `/api/voice/transcribe` e `/api/voice/speak`, que já validam o pedido e respondem `501` até o time ligar um serviço de voz. A chave desse serviço vai ficar só na API.
 
 ## Limitações
 
@@ -156,8 +161,7 @@ A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a respos
 - Responde um assunto por pergunta: pergunta dupla pega o assunto mais forte.
 - Documentos e respostas só em português. Pergunta em inglês funciona para os termos do glossário, mas a resposta sai em português. A interface também está em inglês.
 - Em cinco assuntos os documentos se contradizem, e a Lina responde que não sabe até o time decidir qual texto vale.
-- O encaminhamento ao atendimento é uma linha de log na API, com o motivo ("fora dos documentos", "documentos divergentes" ou "data que não existe").
-- O joinha e o "Falar com uma pessoa" mudam só na tela: ainda não são registrados.
+- O joinha e os encaminhamentos ao atendimento ficam na memória da API, os últimos 1000 de cada, e numa linha de log com o protocolo e o motivo ("fora dos documentos", "documentos divergentes" ou "pedido na tela"). Somem quando a API reinicia, e ninguém é avisado de verdade: não há painel do atendimento.
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
 - O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as 30 perguntas por minuto. A contagem zera quando a API reinicia.
 - Os documentos são fictícios.

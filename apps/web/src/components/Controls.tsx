@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { LIMITS } from "@app/contract";
+import type { FeedbackValue } from "@app/contract";
 import { useVoiceInput } from "../hooks/useVoice";
 import type { Speaker } from "../hooks/useVoice";
 import { useI18n } from "../i18n";
 import type { Example } from "../i18n/pt";
+import { humanButton } from "../lib/support";
+import type { HandoffState } from "../lib/support";
 
 /**
  * O campo "Pergunte à Lina", com o microfone. Manda a pergunta e limpa o campo só se a Lina aceitou (não estava
@@ -159,24 +162,33 @@ export function ShieldIcon() {
   );
 }
 
-/** Joinha, "não ajudou" e "Falar com uma pessoa". Nesta versão só mudam na tela: ainda não há registro na API. */
+/**
+ * Joinha, "não ajudou" e "Falar com uma pessoa". Os três vão para a API: o joinha volta a como estava se ela não
+ * registrar, e o atendimento mostra o protocolo que ela devolveu.
+ */
 export function Feedback({
   value,
-  sent,
+  handoff,
   onRate,
   onHuman,
   onDesk = false,
   children,
 }: {
-  value?: "up" | "down";
-  sent: boolean;
-  onRate: (v: "up" | "down") => void;
+  value?: FeedbackValue;
+  handoff: HandoffState;
+  onRate: (v: FeedbackValue) => void;
   onHuman: () => void;
   onDesk?: boolean;
   /** O que vem antes do joinha (o "Ouvir"). */
   children?: ReactNode;
 }) {
   const { t } = useI18n();
+  const human = humanButton(handoff);
+  // Anuncia o que mudou depois que a resposta apareceu: o pedido que a pessoa fez aqui. O "não sei" que já chega
+  // encaminhado não é anunciado daqui: o protocolo dele está no cartão do atendimento.
+  const [first] = useState(handoff.status);
+  const announce =
+    handoff.status === first ? "" : handoff.status === "done" ? `${t.humanSent} · ${t.humanSentProtocol(handoff.protocol)}` : handoff.status === "pending" ? t.humanCalling : handoff.status === "error" ? t.humanRetry : "";
   return (
     <div className={`feedback${onDesk ? " feedback--desk" : ""}`}>
       {children}
@@ -190,9 +202,29 @@ export function Feedback({
           <path d="M17 14V3h4v11zM17 14l-4 8a3 3 0 0 1-3-3v-4H4a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.4 3H17" />
         </svg>
       </button>
-      <button type="button" className="feedback__human" onClick={onHuman}>
-        {sent ? t.humanSent : t.human}
+      {/* aria-disabled, e não disabled: o botão continua no Tab e não derruba o foco; o toque é ignorado em handOff */}
+      <button
+        type="button"
+        className={`feedback__human feedback__human--${human.label}`}
+        aria-disabled={human.disabled || undefined}
+        aria-busy={handoff.status === "pending" || undefined}
+        onClick={human.disabled ? undefined : onHuman}
+      >
+        {handoff.status === "done" ? (
+          <>
+            {t.humanSent} · <span className="feedback__protocol">{t.humanSentProtocol(handoff.protocol)}</span>
+          </>
+        ) : human.label === "calling" ? (
+          t.humanCalling
+        ) : human.label === "retry" ? (
+          t.humanRetry
+        ) : (
+          t.human
+        )}
       </button>
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {announce}
+      </span>
     </div>
   );
 }

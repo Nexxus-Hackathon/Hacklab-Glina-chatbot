@@ -1,11 +1,11 @@
-import type { AskRequest, CreateItemRequest, SpeakRequest, UpdateItemRequest } from "./types";
+import type { AskRequest, CreateItemRequest, FeedbackRequest, HandoffRequest, SpeakRequest, UpdateItemRequest } from "./types";
 
 /**
  * Validação dos corpos de pedido. Fica no contrato para a API e o exemplo do navegador recusarem as mesmas coisas.
  * Cada função devolve o pedido limpo ou um texto dizendo o que está errado.
  */
 
-export const LIMITS = { title: 120, description: 1000, question: 500, speak: 1000 } as const;
+export const LIMITS = { title: 120, description: 1000, question: 500, speak: 1000, answerId: 64 } as const;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -43,4 +43,29 @@ export function parseUpdateItem(body: unknown): UpdateItemRequest | string {
   if (!isObject(body)) return "Body must be a JSON object.";
   if (body.status !== "open" && body.status !== "done") return 'status must be "open" or "done".';
   return { status: body.status };
+}
+
+function parseAnswerId(body: Record<string, unknown>): string | { error: string } {
+  if (typeof body.answerId !== "string") return { error: "answerId must be text." };
+  const answerId = body.answerId.trim();
+  if (!answerId) return { error: "answerId is required." };
+  if (answerId.length > LIMITS.answerId) return { error: `answerId must have at most ${LIMITS.answerId} characters.` };
+  return answerId;
+}
+
+export function parseFeedback(body: unknown): FeedbackRequest | string {
+  if (!isObject(body)) return "Body must be a JSON object.";
+  const answerId = parseAnswerId(body);
+  if (typeof answerId !== "string") return answerId.error;
+  if (body.value !== "up" && body.value !== "down") return 'value must be "up" or "down".';
+  return { answerId, value: body.value };
+}
+
+export function parseHandoff(body: unknown): HandoffRequest | string {
+  if (!isObject(body)) return "Body must be a JSON object.";
+  const answerId = parseAnswerId(body);
+  if (typeof answerId !== "string") return answerId.error;
+  const question = parseAsk({ question: body.question });
+  if (typeof question === "string") return question;
+  return { answerId, question: question.question };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS, answerQuestion, exampleAnswer, exampleDocuments, exampleDocumentTexts, exampleIntent, parseAsk, parseSpeak } from "@app/contract";
+import { LIMITS, PROTOCOL_ALPHABET, answerQuestion, exampleAnswer, exampleDocuments, exampleDocumentTexts, exampleIntent, isProtocol, parseAsk, parseFeedback, parseHandoff, parseSpeak, protocolFrom } from "@app/contract";
 import type { Answer } from "@app/contract";
 
 const NOW = new Date("2026-12-02T15:00:00.000Z");
@@ -91,5 +91,38 @@ describe("motor da API", () => {
         for (const c of answer.citations) expect(ids.has(c.documentId), question).toBe(true);
       }
     }
+  });
+});
+
+describe("joinha e atendimento", () => {
+  it("Protocolo: LINA- e 6 letras e algarismos, sem 0, O, 1 e I", () => {
+    expect(PROTOCOL_ALPHABET).toHaveLength(32);
+    expect(PROTOCOL_ALPHABET).not.toMatch(/[0O1I]/);
+    expect(protocolFrom([0, 1, 2, 31, 32, 255])).toBe("LINA-234Z2Z");
+    for (let seed = 0; seed < 256; seed += 7) {
+      const protocol = protocolFrom([seed, seed + 1, seed + 2, seed + 3, seed + 4, seed + 5].map((n) => n % 256));
+      expect(isProtocol(protocol)).toBe(true);
+      expect(protocol).not.toMatch(/LINA-.*[0O1I]/);
+    }
+    expect(isProtocol("LINA-7F3K2Q")).toBe(true);
+    expect(isProtocol("LINA-7F3K2O")).toBe(false);
+    expect(isProtocol("LINA-7F3K2")).toBe(false);
+    expect(() => protocolFrom([1, 2, 3])).toThrow();
+  });
+
+  it("Pedido inválido: sem answerId, voto diferente de up e down, ou pergunta vazia ou longa demais", () => {
+    expect(parseFeedback({ answerId: "a1", value: "up" })).toEqual({ answerId: "a1", value: "up" });
+    expect(parseFeedback({ answerId: " a1 ", value: "down" })).toEqual({ answerId: "a1", value: "down" });
+    expect(parseFeedback({ value: "up" })).toBeTypeOf("string");
+    expect(parseFeedback({ answerId: "   ", value: "up" })).toBeTypeOf("string");
+    expect(parseFeedback({ answerId: "x".repeat(LIMITS.answerId + 1), value: "up" })).toBeTypeOf("string");
+    expect(parseFeedback({ answerId: "a1", value: "meh" })).toBeTypeOf("string");
+    expect(parseFeedback("up")).toBeTypeOf("string");
+
+    expect(parseHandoff({ answerId: "a1", question: "  Posso resgatar?  " })).toEqual({ answerId: "a1", question: "Posso resgatar?" });
+    expect(parseHandoff({ question: "Posso resgatar?" })).toBeTypeOf("string");
+    expect(parseHandoff({ answerId: "a1", question: "  " })).toBeTypeOf("string");
+    expect(parseHandoff({ answerId: "a1", question: "x".repeat(LIMITS.question + 1) })).toBeTypeOf("string");
+    expect(parseHandoff({ answerId: "a1" })).toBeTypeOf("string");
   });
 });

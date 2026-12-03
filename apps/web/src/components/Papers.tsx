@@ -67,10 +67,10 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
 }
 
 /**
- * Quando a resposta não está nos documentos: a pasta vazia e, se a pergunta foi passada para uma pessoa, o cartão
- * do atendimento. Sem `handoff` (uma data que não existe, por exemplo), só a pasta com o motivo.
+ * Quando a resposta não está nos documentos: a pasta vazia e, se a API registrou o atendimento, o cartão dele com o
+ * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo.
  */
-export function EmptyFolder({ reason, note, compact = false, handoff = true }: { reason: string; note?: string; compact?: boolean; handoff?: boolean }) {
+export function EmptyFolder({ reason, note, compact = false, protocol }: { reason: string; note?: string; compact?: boolean; protocol?: string }) {
   const { t } = useI18n();
   return (
     <div className={`empty${compact ? " empty--compact" : ""}`}>
@@ -83,11 +83,12 @@ export function EmptyFolder({ reason, note, compact = false, handoff = true }: {
           <span>{reason}</span>
         </span>
       </div>
-      {handoff && (
+      {protocol && (
         <div className="empty__card">
           <span className="empty__tag">{t.handoffTag}</span>
           <p className="empty__title">{t.handoffTitle}</p>
           {note && !compact && <p className="empty__note">{note}</p>}
+          <p className="empty__protocol">{t.handoffProtocol(protocol)}</p>
         </div>
       )}
     </div>
