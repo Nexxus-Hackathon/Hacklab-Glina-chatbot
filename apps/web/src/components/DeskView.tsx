@@ -38,7 +38,7 @@ const windowHeight = () => window.innerHeight;
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
  * gabarito e o "Colocar no seu site" abrem por cima da mesa. A página tem a altura da janela e não rola: resposta
- * comprida rola dentro da mesa, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
+ * comprida rola dentro da mesa, com as perguntas anteriores sempre à vista no pé dela, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
  */
 export function DeskView({
   conv,
@@ -203,38 +203,38 @@ export function DeskView({
                   )}
                 </div>
               )}
-
-              {pile.length > 0 && (
-                <div className="pile">
-                  <p className="pile__title">
-                    <strong>{t.pileTitle}</strong> · {t.pileHint}
-                  </p>
-                  <div className="pile__sheets">
-                    {pile.map((old, i) => {
-                      const kind = old.answer?.kind ?? "abstained";
-                      const sheets = old.answer?.citations.length ?? 0;
-                      return (
-                        <button
-                          key={old.id}
-                          type="button"
-                          className={`pile__sheet pile__sheet--${kind}`}
-                          style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
-                          aria-label={t.bringBack(old.question)}
-                          onClick={() => conv.select(old.id)}
-                        >
-                          <span className="pile__tag">
-                            {t.pileTag[kind]}
-                            {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
-                          </span>
-                          <span className="pile__question">{old.question}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
             </div>
+
+            {pile.length > 0 && (
+              <div className="pile">
+                <p className="pile__title">
+                  <strong>{t.pileTitle}</strong>
+                  <span className="pile__hint"> · {t.pileHint}</span>
+                </p>
+                <div className="pile__sheets">
+                  {pile.map((old, i) => {
+                    const kind = old.answer?.kind ?? "abstained";
+                    const sheets = old.answer?.citations.length ?? 0;
+                    return (
+                      <button
+                        key={old.id}
+                        type="button"
+                        className={`pile__sheet pile__sheet--${kind}`}
+                        style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
+                        aria-label={t.bringBack(old.question)}
+                        onClick={() => conv.select(old.id)}
+                      >
+                        <span className="pile__tag">
+                          {t.pileTag[kind]}
+                          {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
+                        </span>
+                        <span className="pile__question">{old.question}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {embed?.open ? (
               <div className="desk__overlay">
