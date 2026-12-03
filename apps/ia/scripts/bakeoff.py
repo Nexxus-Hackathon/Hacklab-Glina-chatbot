@@ -10,6 +10,11 @@ ficam de fora: a API recusa antes) e mede:
 - veredito certo: só nas perguntas em que o gabarito diz sim, não ou ainda não;
 - latência p50 e p95, tokens de entrada e saída e custo estimado.
 
+As taxas contam só as perguntas em que o modelo respondeu. Sem resposta (cota, prazo ou provedor
+fora) vai numa coluna à parte. Quando a cota do provedor acaba (orçamento local ou 429), o
+comparativo espera ela voltar e repete a pergunta, em vez de contar a falta de cota como erro do
+modelo.
+
 Só roda de verdade com as chaves no ambiente (GROQ_API_KEY, CF_ACCOUNT_ID e CF_API_TOKEN,
 ANTHROPIC_API_KEY). De apps/ia:
 
@@ -45,13 +50,21 @@ from lina_ia.providers import (
     provider_chain_from_env,
 )
 from lina_ia.retrieval import HybridRetriever, load_embedder
-from lina_ia.schemas import UnderstandOkResponse, UnderstandRequest
+from lina_ia.schemas import ProviderAttempt, UnderstandOkResponse, UnderstandRequest
 
 # Preço publicado pela Anthropic para o Claude Haiku 5.5 (prompts de até 100 mil tokens).
 DEFAULT_PRICES: dict[str, tuple[float, float]] = {"anthropic:claude-haiku-5-5": (0.10, 0.50)}
 DEFAULT_DEADLINE_MS = 5000
 # ~28 pedidos por minuto: abaixo dos 30 RPM do plano gratuito da Groq.
 DEFAULT_DELAY_MS = 2150
+# Sem cota: quantas vezes esperar e repetir a mesma pergunta, e a espera mais longa aceita (acima
+# disso, a cota do dia acabou e a pergunta fica sem resposta).
+MAX_QUOTA_WAITS = 6
+MAX_QUOTA_WAIT_S = 120.0
+# Espera depois de um 429 do provedor, quando o orçamento local ainda tinha folga.
+RATE_LIMITED_WAIT_S = 10.0
+# Tokens de uma chamada típica (prompt com 8 candidatos e a resposta), para calcular a espera.
+TYPICAL_CALL_TOKENS = 2500
 
 
 @dataclass(frozen=True)
@@ -74,7 +87,9 @@ class CaseResult:
     expected_action: str | None
     expected_items: list[str]
     expected_verdict: str | None
-    json_valid: bool
+    # Algum provedor respondeu (resposta aceita ou JSON recusado). Falso em cota, prazo ou falha.
+    answered: bool
+    json_valid: bool | None
     item_hit: bool | None
     action_ok: bool | None
     verdict_ok: bool | None
@@ -98,6 +113,9 @@ class Rate:
 class ModelSummary:
     model: str
     cases: int
+    answered: int
+    # Perguntas sem resposta, por motivo (quota, timeout, all_providers_failed).
+    unanswered: dict[str, int]
     json_valid: Rate
     item_hit: Rate
     action_ok: Rate
@@ -144,41 +162,59 @@ def score_case(
     latency_ms: float,
     input_tokens: int,
     output_tokens: int,
+    tried: Sequence[ProviderAttempt] = (),
 ) -> CaseResult:
     expected = case.expected
     relevant = expected.relevant(allowed_ids(corpus, case))
     ok = isinstance(response, UnderstandOkResponse)
+    reason = None if ok else getattr(response, "reason", None)
+    # Só conta para as taxas quando um modelo respondeu: JSON recusado é erro do modelo; cota, prazo
+    # e provedor fora não são.
+    answered = ok or reason == "invalid_json"
     items = list(response.items) if ok else []
     action = response.action if ok else None
     verdict = response.verdict if ok else None
 
     action_ok: bool | None = None
-    if expected.action is not None:
+    if answered and expected.action is not None:
         action_ok = action == expected.action
         if expected.action == "conflict" and action == "answer" and items:
             action_ok = items[0] in relevant
-    item_hit = bool(set(items) & set(relevant)) if relevant else None
-    verdict_ok = verdict == expected.verdict if expected.verdict is not None else None
+    item_hit = bool(set(items) & set(relevant)) if answered and relevant else None
+    verdict_ok = verdict == expected.verdict if answered and expected.verdict is not None else None
     return CaseResult(
         id=case.id,
         set=case.set,
         status="ok" if ok else "failed",
-        reason=None if ok else getattr(response, "reason", None),
+        reason=reason,
         action=action,
         items=items,
         verdict=verdict,
         expected_action=expected.action,
         expected_items=relevant,
         expected_verdict=expected.verdict,
-        json_valid=ok,
+        answered=answered,
+        json_valid=ok if answered else None,
         item_hit=item_hit,
         action_ok=action_ok,
         verdict_ok=verdict_ok,
         latency_ms=latency_ms,
         input_tokens=input_tokens,
         output_tokens=output_tokens,
-        tried=[{"name": t.name, "status": t.status} for t in (response.meta.tried if ok else [])],
+        tried=[{"name": t.name, "status": t.status} for t in tried],
     )
+
+
+def quota_wait(chain: ProviderChain, tried: Sequence[ProviderAttempt]) -> float:
+    """Quanto esperar antes de repetir uma pergunta que ficou sem cota."""
+    statuses = {attempt.status for attempt in tried}
+    wait = max(
+        (provider.budget.wait_time(TYPICAL_CALL_TOKENS) for provider in chain.providers),
+        default=0.0,
+    )
+    if "rate_limited" in statuses:
+        wait = max(wait, RATE_LIMITED_WAIT_S)
+    return max(wait, 1.0)
 
 
 def run_model(
@@ -209,6 +245,15 @@ def run_model(
             }
         )
         outcome = run_understanding(graph, request)
+        for _ in range(MAX_QUOTA_WAITS):
+            if getattr(outcome.response, "reason", None) != "quota":
+                break
+            wait = quota_wait(chain, outcome.tried)
+            if wait > MAX_QUOTA_WAIT_S:
+                break
+            print(f"  {case.id}: sem cota, esperando {wait:.0f} s", file=sys.stderr)
+            sleep(wait)
+            outcome = run_understanding(graph, request)
         results.append(
             score_case(
                 case,
@@ -217,6 +262,7 @@ def run_model(
                 outcome.latency_ms,
                 outcome.usage.input,
                 outcome.usage.output,
+                outcome.tried,
             )
         )
     return results
@@ -236,9 +282,16 @@ def summarize(model: str, results: Sequence[CaseResult], price: Price | None) ->
         if price is not None
         else None
     )
+    unanswered: dict[str, int] = {}
+    for r in results:
+        if not r.answered:
+            key = r.reason or "failed"
+            unanswered[key] = unanswered.get(key, 0) + 1
     return ModelSummary(
         model=model,
         cases=len(results),
+        answered=sum(1 for r in results if r.answered),
+        unanswered=unanswered,
         json_valid=_rate([r.json_valid for r in results]),
         item_hit=_rate([r.item_hit for r in results]),
         action_ok=_rate([r.action_ok for r in results]),
@@ -260,14 +313,15 @@ def to_markdown(summaries: Sequence[ModelSummary], header: str) -> str:
     lines = [
         header,
         "",
-        "| Modelo | Perguntas | JSON válido | Item certo | Ação certa | Veredito certo | p50 | p95 "
-        "| Tokens (entrada/saída) | Custo estimado |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+        "| Modelo | Perguntas | Sem resposta | JSON válido | Item certo | Ação certa "
+        "| Veredito certo | p50 | p95 | Tokens (entrada/saída) | Custo estimado |",
+        "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for s in summaries:
         cost = "—" if s.cost_usd is None else f"US$ {s.cost_usd:.4f}"
+        missing = ", ".join(f"{n} {why}" for why, n in sorted(s.unanswered.items())) or "0"
         lines.append(
-            f"| {s.model} | {s.cases} | {_cell(s.json_valid)} | {_cell(s.item_hit)} | "
+            f"| {s.model} | {s.cases} | {missing} | {_cell(s.json_valid)} | {_cell(s.item_hit)} | "
             f"{_cell(s.action_ok)} | {_cell(s.verdict_ok)} | "
             f"{s.p50_ms:.0f} ms | {s.p95_ms:.0f} ms | "
             f"{s.input_tokens}/{s.output_tokens} | {cost} |"

@@ -59,20 +59,29 @@ def _lines(sections: IncidentSections) -> Iterable[str]:
 
 def check_rewrite(request: IncidentRequest, rewrite: IncidentSections) -> str | None:
     """O motivo de recusar a reescrita, ou `None` se ela só usa o que está no pedido."""
-    source = (
-        json.dumps(request.summary.model_dump(by_alias=True))
-        + "\n"
-        + "\n".join(_lines(request.template))
-    )
-    allowed_numbers = _numbers(source)
     summary = request.summary
-    allowed_numbers |= {
-        float(request.window_minutes),
-        float(sum(summary.events.model_dump().values())),
-        float(sum(summary.alerts.model_dump().values())),
-    }
     networks = {top.ip for top in summary.top}
     commands = _template_commands(request.template)
+    events = summary.events.model_dump()
+    # Números permitidos: as contagens do resumo e as somas que o modelo fixo usa, mais os números
+    # do texto do alerta (códigos HTTP, portas). Data, hora e octetos de rede não contam.
+    allowed_numbers = {
+        float(value)
+        for value in (
+            request.window_minutes,
+            summary.ips,
+            sum(events.values()),
+            sum(summary.alerts.model_dump().values()),
+            events["bad_request"] + events["rate_limited"],
+            *events.values(),
+            *summary.alerts.model_dump().values(),
+            *(top.events for top in summary.top),
+        )
+    }
+    for template_line in _lines(request.template):
+        for fixed in (*commands, *networks, summary.from_, summary.to):
+            template_line = template_line.replace(fixed, " ")
+        allowed_numbers |= _numbers(template_line)
 
     for line in _lines(rewrite):
         if re.search(r"https?://", line, re.IGNORECASE):

@@ -204,6 +204,26 @@ class Budget:
         with self._lock:
             reservation.entry.tokens = max(0, tokens)
 
+    def wait_time(self, estimated_tokens: int) -> float:
+        """Segundos até caber uma chamada com `estimated_tokens` no orçamento (0 se já cabe)."""
+        with self._lock:
+            now = self._clock()
+            self._trim(now)
+            limits = self.limits
+            waits = [0.0]
+            if limits.rpm is not None and len(self._minute) >= limits.rpm:
+                waits.append(self._minute[len(self._minute) - limits.rpm] + self.MINUTE - now)
+            if limits.rpd is not None and len(self._day) >= limits.rpd:
+                waits.append(self._day[len(self._day) - limits.rpd] + self.DAY - now)
+            if limits.tpm is not None:
+                excess = sum(e.tokens for e in self._tokens) + estimated_tokens - limits.tpm
+                for entry in self._tokens:
+                    if excess <= 0:
+                        break
+                    excess -= entry.tokens
+                    waits.append(entry.at + self.MINUTE - now)
+            return max(waits)
+
 
 # --- Provedores ----------------------------------------------------------------------------------
 

@@ -15,7 +15,7 @@ from scripts import bakeoff, measure_retrieval
 from tests.helpers import FakeEmbedder, RecordingFakeChatModel, ai, corpus, provider
 
 from lina_ia.evaluation import load_eval_dev, percentile, ranking_metrics
-from lina_ia.providers import Provider, ProviderSpec
+from lina_ia.providers import Budget, BudgetLimits, Provider, ProviderChain, ProviderSpec
 from lina_ia.retrieval import HybridRetriever
 
 
@@ -90,6 +90,7 @@ def test_comparativo_mede_json_item_acao_veredito_latencia_e_custo(tmp_path: Pat
     summary = report["summaries"][0]
     assert summary["model"] == "anthropic:claude-haiku-5-5"
     assert summary["cases"] == 7
+    assert (summary["answered"], summary["unanswered"]) == (7, {})
     assert summary["json_valid"] == {"hits": 7, "total": 7}
     assert summary["item_hit"] == {"hits": 7, "total": 7}
     assert summary["action_ok"] == {"hits": 7, "total": 7}
@@ -98,7 +99,7 @@ def test_comparativo_mede_json_item_acao_veredito_latencia_e_custo(tmp_path: Pat
     # Preço padrão do Claude Haiku 5.5: US$ 0,10 e 0,50 por milhão de tokens.
     assert summary["cost_usd"] == pytest.approx((7000 * 0.10 + 700 * 0.50) / 1_000_000)
     markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
-    assert "| anthropic:claude-haiku-5-5 | 7 | 100% (7/7) |" in markdown
+    assert "| anthropic:claude-haiku-5-5 | 7 | 0 | 100% (7/7) |" in markdown
     assert len(oracle.recorded_batches) == 7
 
 
@@ -185,3 +186,46 @@ def test_metricas_de_ordenacao_e_percentil() -> None:
     assert percentile([10, 20, 30, 40], 0.5) == 20
     assert percentile([10, 20, 30, 40], 0.95) == 40
     assert percentile([], 0.5) == 0.0
+
+
+def test_comparativo_espera_a_cota_em_vez_de_contar_erro() -> None:
+    """Sem cota no orçamento, o comparativo espera ela voltar e repete a pergunta."""
+    now = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    oracle = _oracle()
+    limited = Provider(
+        ProviderSpec("groq", "openai/gpt-oss-20b"),
+        oracle,
+        budget=Budget(BudgetLimits(rpm=1), clock=lambda: now[0]),
+    )
+    base = corpus()
+    cases = bakeoff.selected_cases(load_eval_dev(), ["polaridade"], limit=2)
+    rows = bakeoff.run_model(
+        ProviderChain([limited]), base, HybridRetriever(base, None), cases, sleep=sleep
+    )
+    assert [row.status for row in rows] == ["ok", "ok"]
+    assert sleeps == [pytest.approx(60.0)]
+    assert len(oracle.recorded_batches) == 2
+
+
+def test_comparativo_sem_resposta_nao_conta_como_json_invalido() -> None:
+    """Cota, prazo ou provedor fora ficam em "sem resposta", fora das taxas do modelo."""
+    from lina_ia.schemas import UnderstandFailedResponse
+
+    case = bakeoff.selected_cases(load_eval_dev(), ["polaridade"], limit=1)[0]
+    quota = bakeoff.score_case(
+        case, corpus(), UnderstandFailedResponse(status="failed", reason="quota"), 5, 0, 0
+    )
+    invalid = bakeoff.score_case(
+        case, corpus(), UnderstandFailedResponse(status="failed", reason="invalid_json"), 5, 0, 0
+    )
+    assert (quota.answered, quota.json_valid, quota.action_ok) == (False, None, None)
+    assert (invalid.answered, invalid.json_valid, invalid.action_ok) == (True, False, False)
+    summary = bakeoff.summarize("m", [quota, invalid], None)
+    assert summary.unanswered == {"quota": 1}
+    assert (summary.json_valid.hits, summary.json_valid.total) == (0, 1)

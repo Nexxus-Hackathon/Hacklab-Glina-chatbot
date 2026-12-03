@@ -69,6 +69,7 @@ def test_incidente_resumo_e_alerta_vao_como_dados_com_as_regras() -> None:
     ("section", "line", "reason"),
     [
         ("what", "Foram 999 eventos na janela.", "Número"),
+        ("what", "Foram 198 eventos em 2026.", "Número"),
         ("what", "A rede 203.0.113.0/24 também apareceu.", "Rede"),
         ("where", "Rode: docker ps -a para ver os containers.", "Comando"),
         ("where", "Veja docker compose logs api | tail -n 20.", "Comando"),

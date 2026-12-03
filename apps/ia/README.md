@@ -73,6 +73,8 @@ COMPOSE_PROFILES=ia docker compose up -d --build
 COMPOSE_PROFILES=ia docker compose -f docker-compose.dev.yml up
 ```
 
+A imagem tem cerca de 1,1 GB (0,37 GB compactada), com o modelo de embeddings dentro. Fica saudável em cerca de 15 s, o tempo de carregar o modelo e calcular os vetores dos itens. Em repouso usa cerca de 680 MB de RAM sem provedor e 730 MB com os três; o pico medido depois de uma pergunta foi de 820 MB, perto do limite de 1 GB do compose.
+
 Variáveis:
 
 | Variável | Para quê |
@@ -114,7 +116,7 @@ uv run python scripts/measure_retrieval.py
 
 Nas 16 perguntas de H01 a H25 com item a achar (escritas sem olhar o código), o recall@8 vai de 81,2% (BM25) para 100% (híbrido).
 
-Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
+Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. As taxas contam só as perguntas em que o modelo respondeu; cota, prazo e provedor fora aparecem em "Sem resposta". Quando a cota acaba, o comparativo espera ela voltar e repete a pergunta: com os 8 mil tokens por minuto da Groq, a conta dá cerca de 20 minutos por modelo no conjunto inteiro. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
 
 ```bash
 uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b"

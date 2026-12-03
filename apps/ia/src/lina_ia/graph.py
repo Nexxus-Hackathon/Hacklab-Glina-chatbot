@@ -13,7 +13,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -73,6 +73,7 @@ class UnderstandOutcome:
     model: str | None
     latency_ms: float
     attempts: int
+    tried: list[ProviderAttempt] = field(default_factory=list)
 
 
 def drop_nulls(payload: object) -> object:
@@ -298,6 +299,7 @@ def run_understanding(
     usage = final_state.get("usage", TokenUsage())
     provider = final_state.get("provider_name")
     model = final_state.get("model_name")
+    tried = list(final_state.get("tried", []))
 
     def failed(reason: FailureReason) -> UnderstandOutcome:
         return UnderstandOutcome(
@@ -307,6 +309,7 @@ def run_understanding(
             model=model,
             latency_ms=latency_ms,
             attempts=attempts,
+            tried=tried,
         )
 
     failure_reason = final_state.get("failure_reason")
@@ -344,4 +347,5 @@ def run_understanding(
         model=model,
         latency_ms=latency_ms,
         attempts=attempts,
+        tried=tried,
     )

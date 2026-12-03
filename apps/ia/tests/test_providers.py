@@ -126,6 +126,20 @@ def test_orcamento_por_minuto_por_dia_e_tokens() -> None:
     assert tokens.try_reserve(600) is not None
 
 
+def test_orcamento_diz_quanto_esperar() -> None:
+    """wait_time: quanto falta para caber mais uma chamada (por minuto e por tokens)."""
+    now = [0.0]
+    budget = Budget(BudgetLimits(rpm=2, tpm=1000), clock=lambda: now[0])
+    assert budget.wait_time(100) == 0.0
+    budget.try_reserve(100)
+    now[0] = 10.0
+    budget.try_reserve(800)
+    assert budget.wait_time(100) == pytest.approx(50.0)  # RPM: a 1ª sai da janela em 60 s
+    now[0] = 61.0
+    assert budget.wait_time(500) == pytest.approx(9.0)  # TPM: os 800 tokens saem em 70 s
+    assert budget.wait_time(100) == 0.0
+
+
 def test_limites_por_variavel() -> None:
     """IA_BUDGET_<PROVEDOR> muda os limites; 0 desliga um deles."""
     base = BudgetLimits(rpm=30, rpd=1000, tpm=8000)
