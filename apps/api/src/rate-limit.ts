@@ -4,7 +4,7 @@
  * O widget pergunta pela mesma rota, então vale o mesmo limite.
  */
 
-/** Menor limite aceito: a demo precisa aguentar o placar (30 perguntas) e quem avalia testando o chat. */
+/** Menor limite aceito: a demo precisa aguentar o placar e quem avalia testando o chat. */
 export const ASK_LIMIT_MIN = 30;
 
 /** Uma janela de um minuto. */

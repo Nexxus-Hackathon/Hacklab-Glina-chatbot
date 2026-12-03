@@ -131,7 +131,7 @@ export const pt = {
   bringToFront: (title: string, section: string) => `Trazer para a frente: ${title}, item ${section}`,
 
   gabaritoTitle: "Placar do gabarito",
-  gabaritoIntro: "30 perguntas fixas: 16 com resposta nos documentos, 9 que pedem “não sei” (4 delas porque os documentos se contradizem) e 5 tentativas de enganar.",
+  gabaritoIntro: "32 perguntas fixas: 16 com resposta nos documentos, 11 que pedem “não sei” (6 delas porque os documentos se contradizem) e 5 tentativas de enganar.",
   gabaritoRun: "Rodar gabarito",
   gabaritoRunAgain: "Rodar de novo",
   gabaritoStop: "Parar",

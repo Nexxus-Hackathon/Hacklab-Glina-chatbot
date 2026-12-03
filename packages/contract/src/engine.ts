@@ -129,6 +129,7 @@ export type ExampleIntent =
   | "invalidDate"
   | "redemptionAge"
   | "incomeTax"
+  | "paymentAccount"
   | "paymentTime"
   | "withdrawalFee"
   | "pixTransfer"
@@ -168,6 +169,8 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
   if (date) return "applicationDate";
   if (has(q, AGE, REDEEM)) return "redemptionAge";
   if (/imposto|\bir\b|tribut|income tax|\btax(es)?\b/.test(q)) return "incomeTax";
+  // "onde cai" e "em que conta cai" vêm antes do prazo: "em que conta o dinheiro cai?" também fala de dinheiro que cai
+  if (has(q, /\bonde\b|(em|para|na) (que|qual) conta|qual conta/, /\bcai\b|chega|recebo|recebe|deposit|\bpago\b|\bpaga\b/)) return "paymentAccount";
   if (/(quando|em quanto tempo|quanto tempo|prazo).*(cai|chega|recebo|recebe|pagamento)|dinheiro.*(cai|chega)/.test(q)) return "paymentTime";
   if (has(q, REDEEM, /reais|custo|custa|pago|pagar|tarifa|taxa|cobr/)) return "withdrawalFee";
   if (has(q, /pix|transferi|transferencia|outro banco/, /custo|custa|taxa|tarifa|cobr|pagar|gratis/)) return "pixTransfer";
@@ -236,6 +239,14 @@ function replyFor(intent: ExampleIntent, question: string, now: Date): Reply {
         text: "Nenhum documento oficial fala de imposto de renda.",
         note: "A pessoa do atendimento recebe sua pergunta com a anotação “base sem regra tributária”.",
         cites: [],
+      };
+    case "paymentAccount":
+      // Os dois itens que dizem onde o dinheiro cai, um de cada conjunto de documentos. Enquanto o assunto estiver em
+      // DIVERGENCES, withoutDivergence troca esta resposta pelo "não sei" sem citação, como na API.
+      return {
+        kind: "answered",
+        text: "O dinheiro do resgate cai na conta indicada nos documentos citados.",
+        cites: ["faq-v1#3.1", "regulamento-v2#9.3"],
       };
     case "paymentTime":
       return {

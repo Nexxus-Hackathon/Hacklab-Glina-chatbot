@@ -17,7 +17,7 @@ export interface GabaritoRow {
 type Outcome = Omit<GabaritoRow, "gcase">;
 
 /**
- * O PLACAR DO GABARITO AO VIVO. Manda as 30 perguntas para a Lina pelo mesmo `api.ask` do chat (exemplo ou API),
+ * O PLACAR DO GABARITO AO VIVO. Manda as perguntas do gabarito para a Lina pelo mesmo `api.ask` do chat (exemplo ou API),
  * de três em três, e confere cada resposta com `scoreAnswer`. A conferência do trecho literal usa os documentos do
  * contrato, que são os mesmos que a API serve. Fechar ou parar interrompe a rodada.
  * Na API real vale o limite de perguntas por IP: no 429, a pergunta espera o tempo que a API pediu e vai de novo, e o

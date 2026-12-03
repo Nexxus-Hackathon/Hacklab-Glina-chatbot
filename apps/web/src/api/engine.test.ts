@@ -84,6 +84,8 @@ describe("documentos que se contradizem", () => {
       ["Qual a taxa de administração do fundo?", "a taxa de administração"],
       ["Quais documentos preciso para abrir a conta?", "os documentos para abrir a conta"],
       ["Quanto tempo leva a análise do cadastro?", "o prazo da análise do cadastro"],
+      ["Onde cai o dinheiro do resgate?", "onde cai o dinheiro do resgate"],
+      ["Em que conta o dinheiro do resgate cai?", "onde cai o dinheiro do resgate"],
     ];
     for (const [question, topic] of cases) {
       const answer = exampleAnswer(question, NOW);
@@ -97,6 +99,12 @@ describe("documentos que se contradizem", () => {
     expect(answer.kind).toBe("answered");
     expect(refs(answer)).toEqual(["regulamento-v2#7.3", "regulamento-v2#7.2"]);
     expect(answer.text).not.toMatch(/conta da plataforma/);
+  });
+
+  it("Divergência: onde pedir o resgate não é onde o dinheiro cai, e continua com o prazo", () => {
+    const answer = exampleAnswer("Onde posso pedir o resgate?", NOW);
+    expect(answer.kind).toBe("answered");
+    expect(refs(answer)[0]).toBe("regulamento-v2#7.2");
   });
 
   it("Divergência: a recusa sobre o cadastro não cita item divergente", () => {

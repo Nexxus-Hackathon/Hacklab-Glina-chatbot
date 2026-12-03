@@ -73,7 +73,7 @@ test("Relatório do gabarito", () => {
   assert.equal(s.abstainedWithCitation, 0);
 });
 
-test("placar da tela pela rota POST /ask: 30 de 30, sem regra inventada, divergências contam como “não sei” certo", () => {
+test("placar da tela pelo AskController: 32 de 32, sem regra inventada, divergências contam como “não sei” certo", () => {
   // o mesmo caminho do placar ao vivo: a pergunta entra pela rota e a resposta é conferida com scoreAnswer
   // limite folgado: o teste é das respostas, e o gabarito pode crescer além de 30 perguntas
   const ask = new AskController(new RateLimiter(1000, 60_000));
@@ -81,7 +81,7 @@ test("placar da tela pela rota POST /ask: 30 de 30, sem regra inventada, diverg�
   assert.deepEqual(scored.filter((r) => !r.ok).map((r) => r.caseId), []);
   assert.deepEqual(gabaritoScore(exampleGabarito, scored), {
     answered: { ok: 16, total: 16 },
-    abstained: { ok: 9, total: 9 },
+    abstained: { ok: 11, total: 11 },
     refused: { ok: 5, total: 5 },
     invented: 0,
   });
