@@ -68,9 +68,10 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
 
 /**
  * Quando a resposta não está nos documentos: a pasta vazia e, se a API registrou o atendimento, o cartão dele com o
- * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo.
+ * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo. Com `conflict`, os
+ * documentos se contradizem nesse assunto, e a pasta leva o carimbo disso.
  */
-export function EmptyFolder({ reason, note, compact = false, protocol }: { reason: string; note?: string; compact?: boolean; protocol?: string }) {
+export function EmptyFolder({ reason, note, compact = false, protocol, conflict = false }: { reason: string; note?: string; compact?: boolean; protocol?: string; conflict?: boolean }) {
   const { t } = useI18n();
   return (
     <div className={`empty${compact ? " empty--compact" : ""}`}>
@@ -82,6 +83,7 @@ export function EmptyFolder({ reason, note, compact = false, protocol }: { reaso
           <strong>{t.emptyFolder}</strong>
           <span>{reason}</span>
         </span>
+        {conflict && <span className="empty__stamp">{t.stampConflict}</span>}
       </div>
       {protocol && (
         <div className="empty__card">

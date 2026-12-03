@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -6,9 +6,12 @@ import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation } from "../hooks/useConversation";
 import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
+import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
+import { meshEnabled } from "../lib/rig";
+import { sceneOf } from "../lib/scene";
 import { speech } from "../lib/speech";
 import { spokenText } from "../lib/voice";
 import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
@@ -17,12 +20,17 @@ import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
 import { GabaritoCard, GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
+import type { LinaHandle } from "./Lina";
+import { LinaScene } from "./LinaScene";
 import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
+
+/** `VITE_LINA_MESH=on` desenha a Lina da mesa em malha (WebGL). Sem isso, ela é a pilha de camadas rígidas do kit. */
+const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
 
 /**
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
- * gabarito e o "Colocar no seu site" abrem por cima da mesa.
+ * gabarito e o "Colocar no seu site" abrem por cima da mesa. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
  */
 export function DeskView({
   conv,
@@ -42,6 +50,8 @@ export function DeskView({
 }) {
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
+  const linaHandle = useRef<LinaHandle>(null);
+  const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
   const poke = useLinaPoke();
   const [hover, setHover] = useState(false);
@@ -67,8 +77,11 @@ export function DeskView({
     limited: turn?.limited,
   });
   // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
-  const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : followed;
   const answer = turn?.status === "done" ? turn.answer : undefined;
+  const covered = Boolean(embed?.open) || gab.open;
+  const scene = useMemo(() => sceneOf({ phase, answer, gabarito: gab.status, poke: poke.mood, covered }), [phase, answer, gab.status, poke.mood, covered]);
+  // durante a cena, ela olha para o que está fazendo
+  const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : scene && sceneGaze ? sceneGaze : followed;
   const pile = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id).slice(-6);
 
   // a resposta sendo lida saiu da mesa (foi para a pilha): sem o botão dela à vista, a leitura para
@@ -102,6 +115,8 @@ export function DeskView({
           )}
           <div ref={linaRef}>
             <Lina
+              ref={linaHandle}
+              mesh={LINA_MESH}
               size={150}
               halo
               look={look}
@@ -170,7 +185,7 @@ export function DeskView({
 
             {answer && phase === "abstained" && (
               <div className="desk__answer" key={turn?.id}>
-                <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} />
+                <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} />
                 {turn && speaker.available && (
                   <div className="desk__listen">
                     <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
@@ -223,6 +238,7 @@ export function DeskView({
           </section>
           <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
+        <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
       <Footer onEmbed={embed?.show} />
     </div>
