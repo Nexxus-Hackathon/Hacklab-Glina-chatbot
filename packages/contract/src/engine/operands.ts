@@ -23,7 +23,15 @@ export interface Quantity {
  * é sempre decimal ("0,125").
  */
 export function parseNumeral(token: string): number | undefined {
-  const text = token.trim();
+  const value = readNumeral(token.trim());
+  // número grande demais não é valor de pergunta e quebraria as contas
+  return value !== undefined && Number.isFinite(value) && value <= MAX_NUMERAL ? value : undefined;
+}
+
+/** Até um quatrilhão: acima disso a conta em centavos perde precisão. */
+const MAX_NUMERAL = 1e15;
+
+function readNumeral(text: string): number | undefined {
   if (!/^\d[\d.,]*$/.test(text) || /[.,]$/.test(text) || /[.,]{2}/.test(text)) return undefined;
   const dots = (text.match(/\./g) ?? []).length;
   const commas = (text.match(/,/g) ?? []).length;

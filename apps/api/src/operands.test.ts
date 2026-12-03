@@ -79,6 +79,7 @@ test("Normalizador de operandos: algarismos com separador de milhar e decimal", 
     ["1.980,", undefined],
     ["1..980", undefined],
     ["1,980,5", undefined],
+    ["9".repeat(20), undefined],
   ];
   for (const [token, expected] of cases) assert.equal(parseNumeral(token), expected, token);
   assert.equal(parseNumberWords(["novecentos", "e", "noventa", "e", "nove"]), 999);
@@ -121,6 +122,7 @@ test("Conta de cotas: (valor - tarifa) / preço da cota, arredondada para baixo,
   assert.equal(quotaCalculation(1980, 10, 0.001), undefined);
   assert.equal(quotaCalculation(-1, 10, 10), undefined);
   assert.equal(quotaCalculation(Number.NaN, 10, 10), undefined);
+  assert.equal(quotaCalculation(1e300, 10, 10), undefined);
 });
 
 test("Conta de cotas: a pergunta traz o valor e o preço da cota em dólar", () => {

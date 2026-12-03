@@ -28,6 +28,9 @@ const reject = (problem: string): Finished => ({ ok: false, problem });
 /** Números iguais, sem tropeçar em 0,1 + 0,2. */
 const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
 
+/** Mais que 100 anos de aplicação não é pergunta de prazo: a conta de datas nem caberia no calendário. */
+export const MAX_OPERAND_DAYS = 36_500;
+
 /** Cada número que a IA tirou da pergunta tem trecho, o trecho está na pergunta e se lê como o mesmo número. */
 export function checkOperands(question: string, understood: IaUnderstandResponseOk): string | undefined {
   const operands = understood.operands ?? {};
@@ -42,6 +45,7 @@ export function checkOperands(question: string, understood: IaUnderstandResponse
     if (read === undefined) return `evidence for ${name} ("${proof.span}") does not read as ${name}.`;
     if (!same(read, proof.value) || !same(read, value)) return `operand ${name} = ${value} does not match its evidence "${proof.span}" (${read}).`;
   }
+  if (operands.days !== undefined && operands.days > MAX_OPERAND_DAYS) return `operand days = ${operands.days} is out of range (at most ${MAX_OPERAND_DAYS}).`;
   return undefined;
 }
 

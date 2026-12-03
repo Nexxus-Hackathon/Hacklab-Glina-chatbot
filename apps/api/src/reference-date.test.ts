@@ -87,6 +87,23 @@ test("Data de referência: em pergunta sobre aplicação, a data escrita continu
   assert.equal(answer.meta?.referenceDate, "2026-12-03");
   // "hoje" da pergunta é a data de referência
   assert.equal(ask("Apliquei em 10/03/2026, posso resgatar hoje?", { referenceDate: "2026-03-20" }).text, "Ainda não. Faltam 20 dias: pode pedir a partir de 09/04/2026.");
+  // "investi", "minha aplicação foi" e "a aplicação de" também contam quando a pessoa aplicou
+  for (const question of [
+    "Investi em 10/03/2026, posso resgatar hoje?",
+    "Minha aplicação foi em 15 de fevereiro de 2026, quando posso pedir o resgate?",
+    "Quando posso resgatar a aplicação de 15/02/2026?",
+  ]) {
+    assert.ok(ask(question).timeline, question);
+    assert.equal(ask(question).meta?.referenceDate, "2026-12-03", question);
+  }
+  // "aplicação mínima" e "investir" não contam a data de uma aplicação: a data é a da pergunta
+  for (const question of ["Qual o valor mínimo para investir em 15/02/2026?", "Em 15/02/2026, qual era a aplicação mínima?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(answer.meta?.referenceDate, "2026-02-15", question);
+    assert.deepEqual(answer.conflict?.sides.map((c) => `${c.documentId}#${c.section}`), ["regulamento-v1#2.1", "regulamento-v1#2.6"], question);
+  }
   // numa data em que a regra de transição (v2 7.4) ainda não valia, a conta não tem base: "não sei"
   const before = ask("Apliquei em 15/02/2026, posso resgatar hoje?", { referenceDate: "2026-02-20" });
   assert.equal(before.kind, "abstained");
@@ -222,7 +239,7 @@ test("Antes do prazo: com 60 dias de aplicação já pode pedir; 60 dias como pr
     assert.ok(answer.timeline, `${question}: idade da aplicação tem linha do tempo`);
   }
   // o 60 como prazo, no presente: não, era o da v1
-  for (const question of ["O resgate é em 60 dias?", "O prazo ainda é 60 dias?", "O prazo de resgate ainda é 60 dias?"]) {
+  for (const question of ["O resgate é em 60 dias?", "O prazo ainda é 60 dias?", "O prazo de resgate ainda é 60 dias?", "O prazo ainda é 60 dias, como antes?"]) {
     const answer = ask(question);
     assert.equal(answer.text, "Não. Eram 60 dias na versão v1, arquivada em 28/02/2026. Hoje o prazo é de 30 dias.", question);
     assert.equal(refs(answer)[0], "regulamento-v2#7.2", question);

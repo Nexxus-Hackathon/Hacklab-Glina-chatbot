@@ -173,6 +173,8 @@ const onDate = (ctx: Context): string => (ctx.date === ctx.today ? "Hoje" : `Em 
 
 /** Pergunta no passado sobre o prazo: "antes era 60 dias?", "não eram 60 dias?". Recebe o texto sem acento. */
 const PAST = /\b(era|eram|antes|valia|mudou|antigamente)\b/;
+/** Marca de presente, que vale mais que a de passado: "o prazo ainda é 60 dias, como antes?". */
+const PRESENT = /\b(ainda|continua|continuam|hoje|agora|atualmente)\b|\be (em|de)\b/;
 
 /**
  * O prazo citado é o da versão anterior. No presente ("o prazo ainda é 60 dias?"): "Não. Eram 60 dias na versão
@@ -185,7 +187,8 @@ function previousDeadline(ctx: Context, main: Located, min: number, question: st
   if (!change || old?.validUntil === undefined) return undefined;
   const now = `${onDate(ctx)} o prazo é de ${min} dias.`;
   const archived = `arquivada em ${formatDate(old.validUntil)}`;
-  if (PAST.test(normalize(question))) return { verdict: "yes", text: `Sim, na versão ${old.version}, ${archived}: eram ${change.previous}. ${now}` };
+  const q = normalize(question);
+  if (PAST.test(q) && !PRESENT.test(q)) return { verdict: "yes", text: `Sim, na versão ${old.version}, ${archived}: eram ${change.previous}. ${now}` };
   return { verdict: "no", text: `Não. Eram ${change.previous} na versão ${old.version}, ${archived}. ${now}` };
 }
 
@@ -343,7 +346,9 @@ export function decide(question: string, ctx: Context): Decision {
 
   // Data da aplicação na pergunta: a conta de datas, com a regra de transição do 7.4.
   if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
-  const date = parseApplicationDate(normalize(question), ctx.date);
+  // Só a pergunta que conta quando aplicou tem data de aplicação; nas outras, a data é a da pergunta (contextFor).
+  const q = normalize(question);
+  const date = mentionsApplication(q) ? parseApplicationDate(q, ctx.date) : null;
   if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
   if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
   if (hasVagueDate(normalize(question))) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };

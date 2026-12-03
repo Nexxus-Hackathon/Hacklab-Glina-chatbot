@@ -83,9 +83,16 @@ export function parseApplicationDate(question: string, today: string): { date: s
   return null;
 }
 
-/** A pergunta fala de aplicação ("apliquei", "minha aplicação"): a data escrita nela é a da aplicação. */
+/**
+ * A pergunta conta quando a pessoa aplicou ("apliquei", "investi", "minha aplicação foi", "a aplicação de 15/02"):
+ * a data escrita nela é a da aplicação. "Aplicação mínima" e "investir" não contam: ali a data é a da pergunta.
+ */
+const APPLICATION_EVENT =
+  /\b(apliquei|aplicamos|investi|investimos|applied|invested)\b|\bminha aplicacao\b|\baplicacao (foi|feita|realizada|de|do dia|no dia|em)\b/;
+
+/** A pergunta fala de uma aplicação feita numa data (recebe o texto sem acento). Mais estrita que a do motor de exemplo. */
 export function mentionsApplication(question: string): boolean {
-  return APPLICATION.test(question);
+  return APPLICATION_EVENT.test(question);
 }
 
 /**

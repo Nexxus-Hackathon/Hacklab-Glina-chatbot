@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { finish, prepare } from "@app/contract";
-import type { Answer, ExplainReason, IaUnderstandRequest, IaUnderstandResponseOk, Prepared, SourceDocument } from "@app/contract";
+import type { Answer, ExplainReason, Finished, IaUnderstandRequest, IaUnderstandResponseOk, Prepared, SourceDocument } from "@app/contract";
 import { CircuitBreaker } from "./breaker";
 import { IaError, abortable } from "./client";
 import type { IaClient, IaErrorKind } from "./client";
@@ -125,7 +125,7 @@ export class AskEngine {
         break;
       }
       this.breaker.success();
-      const finished = finish(prepared, outcome.response);
+      const finished = safeFinish(prepared, outcome.response);
       if (finished.ok) {
         delete trace.fallback;
         return { answer: finished.answer, reason: finished.reason, ia: trace };
@@ -165,6 +165,15 @@ export class AskEngine {
     } finally {
       clearTimeout(timer);
     }
+  }
+}
+
+/** A conferência e a montagem nunca derrubam a pergunta: o que lançar erro conta como resposta recusada. */
+function safeFinish(prepared: Prepared, response: IaUnderstandResponseOk): Finished {
+  try {
+    return finish(prepared, response);
+  } catch (error) {
+    return { ok: false, problem: `the answer could not be assembled (${error instanceof Error ? error.name : "error"}).` };
   }
 }
 

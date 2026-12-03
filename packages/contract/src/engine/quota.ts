@@ -19,7 +19,7 @@ const plainNumber = (value: number): string => String(value);
 export function quotaCalculation(amountUsd: number, feeUsd: number, quotaPrice: number): Calculation | undefined {
   if (![amountUsd, feeUsd, quotaPrice].every((n) => Number.isFinite(n) && n >= 0)) return undefined;
   const cents = (value: number): number => Math.round(value * 100);
-  if (cents(quotaPrice) <= 0) return undefined;
+  if (cents(quotaPrice) <= 0 || ![amountUsd, feeUsd, quotaPrice].every((n) => Number.isSafeInteger(cents(n)))) return undefined;
   const result = Math.max(0, Math.floor((cents(amountUsd) - cents(feeUsd)) / cents(quotaPrice)));
   return { expression: `(${plainNumber(amountUsd)} - ${plainNumber(feeUsd)}) / ${plainNumber(quotaPrice)}`, result, unit: "cotas" };
 }
