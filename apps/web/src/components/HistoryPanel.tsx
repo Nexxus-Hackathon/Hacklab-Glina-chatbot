@@ -1,13 +1,14 @@
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import type { Turn } from "../hooks/useConversation";
+import { formatAsked } from "../lib/format";
 
 /**
  * TODAS AS PERGUNTAS ANTERIORES, da mais nova para a mais antiga, por cima da mesa. Cada linha traz o tipo da
- * resposta e a pergunta inteira; clicar traz a resposta de volta para a mesa. Esc fecha.
+ * resposta, a pergunta inteira e quando ela foi feita; clicar traz a resposta de volta para a mesa. Esc fecha.
  */
 export function HistoryPanel({ turns, onPick, onClose }: { turns: Turn[]; onPick: (id: string) => void; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const heading = useRef<HTMLHeadingElement>(null);
 
   // abre com o foco no título; ao fechar, o foco volta para o botão que abriu
@@ -47,6 +48,11 @@ export function HistoryPanel({ turns, onPick, onClose }: { turns: Turn[]; onPick
               <button type="button" className={`history__item history__item--${kind}`} aria-label={t.bringBack(turn.question)} onClick={() => onPick(turn.id)}>
                 <span className="history__tag">{t.pileTag[kind]}</span>
                 <span className="history__question">{turn.question}</span>
+                {turn.answer && (
+                  <time className="history__when" dateTime={turn.answer.createdAt}>
+                    {formatAsked(turn.answer.createdAt, lang)}
+                  </time>
+                )}
               </button>
             </li>
           );
