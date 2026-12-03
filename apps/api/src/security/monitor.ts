@@ -11,7 +11,8 @@ import type { SecurityAlert, SecurityAlertType, SecurityEvent, SecurityEventType
  *
  * - scan: SECURITY_SCAN_THRESHOLD respostas 404 na janela (padrão 20);
  * - brute_force: SECURITY_BRUTE_FORCE_THRESHOLD respostas 400 e 429 somadas na janela (padrão 20);
- * - injection: SECURITY_INJECTION_THRESHOLD pedidos com padrão suspeito na janela (padrão 5).
+ * - injection: SECURITY_INJECTION_THRESHOLD pedidos com injeção de SQL ou path traversal na janela (padrão 5). Caminho
+ *   de varredura sozinho (como /wp-login.php) fica registrado mas não conta aqui: o 404 dele já conta para scan.
  *
  * A janela é SECURITY_WINDOW_MS (padrão 60000). Depois do alerta, os eventos do mesmo tipo daquele IP continuam
  * contados, mas não saem um por linha até a janela passar: quem martela a API não enche o log.
@@ -70,12 +71,18 @@ const ALERT_OF: Partial<Record<SecurityEventType, SecurityAlertType>> = {
   suspicious: "injection",
 };
 
+/** Que alerta o evento alimenta. Suspeito só de caminho de varredura não alimenta nenhum. */
+function alertOf(event: Pick<SecurityEvent, "event" | "patterns">): SecurityAlertType | undefined {
+  if (event.event === "suspicious" && !(event.patterns ?? []).some((p) => p !== "scan-path")) return undefined;
+  return ALERT_OF[event.event];
+}
+
 /** O que quem registra informa; o monitor completa a hora e o IP truncado. */
 export type SecurityEventInput = Omit<SecurityEvent, "at" | "ip">;
 
 interface IpState {
   /** Hora e tipo dos eventos dentro da janela. */
-  recent: { at: number; event: SecurityEventType }[];
+  recent: { at: number; event: SecurityEventType; alert?: SecurityAlertType }[];
   /** Até quando cada tipo de alerta fica calado depois de disparar. */
   quietUntil: Partial<Record<SecurityAlertType, number>>;
   blockedUntil: number;
@@ -104,15 +111,15 @@ export class SecurityMonitor {
 
     const state = this.state(ip);
     state.recent = state.recent.filter((hit) => hit.at > now - this.config.windowMs);
-    state.recent.push({ at: now, event: event.event });
+    const kind = alertOf(event);
+    state.recent.push({ at: now, event: event.event, alert: kind });
 
-    const kind = ALERT_OF[event.event];
     const quiet = kind !== undefined && (state.quietUntil[kind] ?? 0) > now;
     if (!quiet) this.sink({ type: "security_event", ...event });
     if (kind === undefined || quiet) return undefined;
 
     const threshold = this.threshold(kind);
-    const counted = state.recent.filter((hit) => ALERT_OF[hit.event] === kind).length;
+    const counted = state.recent.filter((hit) => hit.alert === kind).length;
     if (counted < threshold) return undefined;
 
     state.quietUntil[kind] = now + this.config.windowMs;

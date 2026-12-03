@@ -175,6 +175,18 @@ test("Força bruta: 400 e 429 somados passam do limiar e geram brute_force; outr
   assert.deepEqual(alert?.counts, { bad_request: 3, rate_limited: 3 });
 });
 
+test("Injeção: muitos pedidos com SQL geram alerta injection; caminho de varredura sozinho não", () => {
+  const { monitor } = monitorWith({ injectionThreshold: 5 });
+  for (const path of ["/.env", "/wp-login.php", "/admin", "/.git/config", "/phpmyadmin", "/cgi-bin/x"]) {
+    assert.equal(monitor.record({ event: "suspicious", path, patterns: ["scan-path"], where: "url" }, "192.0.2.9"), undefined);
+  }
+  for (let i = 0; i < 4; i += 1) assert.equal(monitor.record({ event: "suspicious", patterns: ["sql-injection"], where: "body" }, "192.0.2.9"), undefined);
+  const alert = monitor.record({ event: "suspicious", patterns: ["scan-path", "path-traversal"], where: "url" }, "192.0.2.9");
+  assert.equal(alert?.alert, "injection");
+  assert.equal(alert?.counts.suspicious, 11, "a contagem mostra tudo o que o IP fez na janela");
+  assert.equal(monitor.snapshot().events.length, 11, "os de varredura ficam guardados");
+});
+
 test("Bloqueio: desligado por padrão; com SECURITY_BLOCK=1 o IP do alerta fica bloqueado pelo tempo dado", () => {
   assert.equal(securityConfigFrom({}).block, false);
   assert.equal(securityConfigFrom({ SECURITY_BLOCK: "1" }).block, true);
