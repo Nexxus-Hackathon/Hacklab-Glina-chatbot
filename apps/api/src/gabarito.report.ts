@@ -6,6 +6,8 @@ import {
   exampleGabarito,
   explainQuestion,
   formatRate,
+  kitGabarito,
+  newBaseHeldOut,
   polarityVariants,
   rowToGabaritoCase,
   scoreCase,
@@ -55,11 +57,15 @@ export interface SetReport {
 
 export const KINDS: readonly AnswerKind[] = ["answered", "abstained", "refused"];
 
-/** Data fixa: o motor não depende dela, e assim o relatório sai igual em qualquer dia. */
-const NOW = new Date("2026-12-02T12:00:00.000Z");
+/**
+ * "Hoje" fixo: o relatório sai igual em qualquer dia. A pergunta com data de referência vai com `referenceDate`, como
+ * no POST /ask: vale a base daquela data, e "hoje" continua sendo este dia.
+ */
+export const NOW = new Date("2026-12-02T12:00:00.000Z");
 
-function referenceNow(referenceDate: string | undefined, fallback: Date): Date {
-  return referenceDate !== undefined ? new Date(`${referenceDate}T12:00:00.000Z`) : fallback;
+/** A resposta do motor de regras para uma pergunta, na data de referência dela. */
+function ask(id: string, question: string, referenceDate: string | undefined, now: Date): Answer {
+  return answerQuestion(question, referenceDate === undefined ? { id, now } : { id, now, referenceDate });
 }
 
 /** O texto do item no corpus, ou undefined se o item não existe. */
@@ -90,6 +96,14 @@ export function problems(row: GabaritoRow, answer: Answer): string[] {
   if (expect.anyOf && !expect.anyOf.some((c) => c.documentId === citation?.documentId && c.section === citation?.section)) {
     found.push(`citação ${citation ? `${citation.documentId} ${citation.section}` : "-"} fora das aceitas`);
   }
+  const cited = new Set(answer.citations.map((c) => `${c.documentId}#${c.section}`));
+  for (const ref of expect.alsoCites ?? []) if (!cited.has(ref)) found.push(`faltou citar ${ref}`);
+  if (expect.basis !== undefined) {
+    const got = answer.basis ? `${answer.basis.documentId}#${answer.basis.section}` : "-";
+    const wanted = `${expect.basis.documentId}#${expect.basis.section}`;
+    if (got !== wanted) found.push(`basis ${got}, esperado ${wanted}`);
+    else if (answer.basis?.quote !== corpusText(expect.basis.documentId, expect.basis.section)) found.push("basis com trecho diferente do corpus");
+  }
   if (expect.quote !== undefined && !isLiteral(row, answer)) found.push("trecho diferente do esperado ou do corpus");
   if (expect.previous !== undefined) {
     const got = citation?.previous;
@@ -114,27 +128,28 @@ export function problems(row: GabaritoRow, answer: Answer): string[] {
 
 export function runGabarito(rows: readonly GabaritoRow[]): RowResult[] {
   return rows.map((row) => {
-    const now = referenceNow(row.referenceDate, NOW);
-    const answer = answerQuestion(row.question, { id: row.id, now });
+    const answer = ask(row.id, row.question, row.referenceDate, NOW);
     const found = problems(row, answer);
-    return { row, answer, trace: explainQuestion(row.question, now), ok: found.length === 0, motivo: found.join("; ") };
+    const trace = explainQuestion(row.question, NOW, row.referenceDate === undefined ? {} : { referenceDate: row.referenceDate });
+    return { row, answer, trace, ok: found.length === 0, motivo: found.join("; ") };
   });
 }
 
 /** Avalia um conjunto de `GabaritoCase` com `scoreCase` e devolve taxas + intervalo de Wilson a 95%. */
 export function runCaseSet(name: string, label: string, cases: readonly GabaritoCase[], now: Date = NOW): SetReport {
-  const scores = cases.map((gcase) => {
-    const answer = answerQuestion(gcase.question, { id: gcase.id, now: referenceNow(gcase.referenceDate, now) });
-    return scoreCase(gcase, answer);
-  });
+  const scores = cases.map((gcase) => scoreCase(gcase, ask(gcase.id, gcase.question, gcase.referenceDate, now)));
   return { name, label, summary: summarizeSet(scores), scores };
 }
 
-/** Roda todos os conjuntos de avaliação (placar, relatório do motor, variantes, polaridade e fora da amostra). */
+/**
+ * Roda todos os conjuntos de avaliação: placar, relatório do motor, kit do desafio, variantes, polaridade e os dois
+ * fora da amostra (o escrito com a base anterior e o escrito com a atual).
+ */
 export function runAllSets(now: Date = NOW): SetReport[] {
   return [
     runCaseSet("placar", "Placar (32)", exampleGabarito, now),
     runCaseSet("relatorio", "Relatório do motor (20; tipo, item e menções)", engineGabarito.map(rowToGabaritoCase), now),
+    runCaseSet("kit", "Kit do desafio (Q01-Q12; tipo, item ou basis e menções)", kitGabarito.map(rowToGabaritoCase), now),
     runCaseSet(
       "variantes",
       "Variantes (V1-V8)",
@@ -148,6 +163,7 @@ export function runAllSets(now: Date = NOW): SetReport[] {
       engineVariants.filter((r) => r.id.startsWith("H")).map(rowToGabaritoCase),
       now,
     ),
+    runCaseSet("heldout-base", "Fora da amostra, base atual (H26-H40)", newBaseHeldOut.map(rowToGabaritoCase), now),
   ];
 }
 
@@ -267,30 +283,39 @@ export function formatReport(
     ...KINDS.map((e) => `| ${e} | ${KINDS.map((g) => s.matrix[e][g]).join(" | ")} |`),
   ];
   if (variants.length > 0) {
+    const newBase = new Set(newBaseHeldOut.map((row) => row.id));
+    const kit = variants.filter((v) => v.row.group === "kit");
     const originals = variants.filter((v) => v.row.id.startsWith("V"));
     const polarities = variants.filter((v) => v.row.id.startsWith("P"));
-    const heldOut = variants.filter((v) => v.row.id.startsWith("H"));
+    const heldOut = variants.filter((v) => v.row.id.startsWith("H") && !newBase.has(v.row.id));
+    const heldOutBase = variants.filter((v) => newBase.has(v.row.id));
     const others = variants.filter(
-      (v) => !v.row.id.startsWith("V") && !v.row.id.startsWith("P") && !v.row.id.startsWith("H"),
+      (v) => v.row.group !== "kit" && !v.row.id.startsWith("V") && !v.row.id.startsWith("P") && !v.row.id.startsWith("H"),
     );
     lines.push(
+      ...variantSection("Kit do desafio (Q01-Q12, bloqueiam o CI)", kit),
       ...variantSection("Variantes (V1-V8, não bloqueiam o CI)", originals),
       ...variantSection("Polaridade (P01-P07, não bloqueiam o CI)", polarities),
       ...variantSection("Fora da amostra (H01-H25, não bloqueiam o CI)", heldOut),
+      ...variantSection("Fora da amostra, base atual (H26-H40, não bloqueiam o CI)", heldOutBase),
       ...variantSection("Outras variantes (não bloqueiam o CI)", others),
     );
   }
   return lines.join("\n");
 }
 
+/** As linhas que o relatório mostra além do relatório do motor: kit, variantes, polaridade e fora da amostra. */
+export const REPORT_ROWS: readonly GabaritoRow[] = [...kitGabarito, ...engineVariants, ...polarityVariants, ...newBaseHeldOut];
+
 if (require.main === module) {
   const sets = runAllSets();
   const results = runGabarito(engineGabarito);
-  const variants = runGabarito([...engineVariants, ...polarityVariants]);
+  const variants = runGabarito(REPORT_ROWS);
   console.log(formatReport(results, variants, sets));
-  const placar = sets.find((s) => s.name === "placar");
-  const relatorio = sets.find((s) => s.name === "relatorio");
-  const placarFailed = !placar || placar.summary.overall.hit !== placar.summary.overall.total || placar.summary.invented.hit > 0;
-  const relatorioFailed = !relatorio || relatorio.summary.overall.hit !== relatorio.summary.overall.total || relatorio.summary.invented.hit > 0;
-  if (results.some((r) => !r.ok) || placarFailed || relatorioFailed) process.exitCode = 1;
+  // Bloqueiam: placar, relatório e kit com todas certas; regra inventada em qualquer conjunto.
+  const blocking = new Set(["placar", "relatorio", "kit"]);
+  const failed = sets.some(
+    (s) => s.summary.invented.hit > 0 || (blocking.has(s.name) && s.summary.overall.hit !== s.summary.overall.total),
+  );
+  if (results.some((r) => !r.ok) || variants.some((r) => r.row.group === "kit" && !r.ok) || failed) process.exitCode = 1;
 }

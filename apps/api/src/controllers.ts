@@ -111,7 +111,7 @@ export class AskController {
       // O "não sei" vai para uma pessoa e registra o atendimento. A data que não existe e a data vaga pedem para
       // escrever de novo e ficam só no log.
       if (reason !== "invalid-date" && reason !== "vague-date") {
-        const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
+        const motivo = reason === "divergent" ? "documentos divergentes" : reason === "gap" ? "regra ausente na base" : "fora dos documentos";
         answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
       } else {
         // sem a pergunta em texto: o motivo e o mesmo HMAC da linha da resposta
