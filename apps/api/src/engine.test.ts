@@ -252,3 +252,54 @@ test("Resgate com N dias: a conta vem com a linha do tempo contada de hoje", () 
     { label: "Dinheiro na conta até", date: "2026-12-18" },
   ]);
 });
+
+test("Antes do prazo", () => {
+  for (const question of [
+    "Posso pedir resgate antes de 30 dias?",
+    "Posso pedir resgate antes dos 30 dias?",
+    "Dá pra resgatar com menos de 30 dias?",
+    "Posso pedir resgate menos de 30 dias?",
+    "Posso pedir resgate antes de 20 dias?",
+    "Can I redeem before 30 days?",
+    "Can I redeem in less than 30 days?",
+    "Can I redeem under 30 days?",
+  ]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.match(answer.text, /^Não\./, `${question} → ${answer.text}`);
+    assert.match(answer.text, /30 dias/, `${question} → ${answer.text}`);
+    assert.equal(refs(answer)[0], "regulamento-v2#7.2", question);
+    assert.equal("timeline" in answer, false, `${question} não deve ter linha do tempo`);
+  }
+
+  for (const question of ["Posso pedir resgate antes de 45 dias?", "Can I redeem before 45 days?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.match(answer.text, /^Sim\./, `${question} → ${answer.text}`);
+    assert.match(answer.text, /30 dias/, `${question} → ${answer.text}`);
+    assert.equal(refs(answer)[0], "regulamento-v2#7.2", question);
+    assert.equal("timeline" in answer, false, `${question} não deve ter linha do tempo`);
+  }
+
+  // Pares de polaridade pela idade da aplicação ("com N dias" / "N dias depois").
+  assert.equal(ask("Posso pedir o resgate com 20 dias?").text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
+  assert.equal(ask("Posso pedir o resgate 20 dias depois?").text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
+  for (const question of [
+    "Posso pedir o resgate com 30 dias?",
+    "Posso pedir o resgate com 31 dias?",
+    "Posso pedir o resgate 30 dias depois?",
+    "Posso pedir o resgate 31 dias depois?",
+  ]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.match(answer.text, /^Sim\./, `${question} → ${answer.text}`);
+    assert.equal(refs(answer)[0], "regulamento-v2#7.2", question);
+    assert.ok(answer.timeline, `${question} deve trazer linha do tempo`);
+  }
+
+  // Caso especial da versão antiga continua respondendo com o prazo de 60 dias da v1.
+  assert.equal(
+    ask("O resgate é em 60 dias?").text,
+    "Não. Eram 60 dias na versão v1, arquivada em 28/02/2026. Hoje o prazo é de 30 dias.",
+  );
+});

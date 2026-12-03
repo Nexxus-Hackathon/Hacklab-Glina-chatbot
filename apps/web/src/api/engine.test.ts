@@ -172,4 +172,48 @@ describe("resposta pela data certa", () => {
   it("hoje em Brasília: às 23h de 02/12 no horário de Brasília ainda é dia 02/12", () => {
     expect(todayIn(new Date("2026-12-03T02:00:00.000Z"))).toBe("2026-12-02");
   });
+
+  it("Antes do prazo: distingue pedidos antes do prazo mínimo de idade da aplicação", () => {
+    for (const question of [
+      "Posso pedir resgate antes de 30 dias?",
+      "Posso pedir resgate antes dos 30 dias?",
+      "Dá pra resgatar com menos de 30 dias?",
+      "Posso pedir resgate menos de 30 dias?",
+      "Posso pedir resgate antes de 20 dias?",
+      "Can I redeem before 30 days?",
+      "Can I redeem in less than 30 days?",
+      "Can I redeem under 30 days?",
+    ]) {
+      const answer = exampleAnswer(question, NOW);
+      expect(answer.kind, question).toBe("answered");
+      expect(answer.text, question).toMatch(/^Não\./);
+      expect(answer.text, question).toContain("30 dias");
+      expect(refs(answer)[0], question).toBe("regulamento-v2#7.2");
+      expect(answer, question).not.toHaveProperty("timeline");
+    }
+
+    for (const question of ["Posso pedir resgate antes de 45 dias?", "Can I redeem before 45 days?"]) {
+      const answer = exampleAnswer(question, NOW);
+      expect(answer.kind, question).toBe("answered");
+      expect(answer.text, question).toMatch(/^Sim\./);
+      expect(answer.text, question).toContain("30 dias");
+      expect(refs(answer)[0], question).toBe("regulamento-v2#7.2");
+      expect(answer, question).not.toHaveProperty("timeline");
+    }
+
+    expect(exampleAnswer("Posso pedir o resgate com 20 dias?", NOW).text).toBe("Ainda não. Faltam 10 dias para poder pedir.");
+    expect(exampleAnswer("Posso pedir o resgate 20 dias depois?", NOW).text).toBe("Ainda não. Faltam 10 dias para poder pedir.");
+    for (const question of [
+      "Posso pedir o resgate com 30 dias?",
+      "Posso pedir o resgate com 31 dias?",
+      "Posso pedir o resgate 30 dias depois?",
+      "Posso pedir o resgate 31 dias depois?",
+    ]) {
+      const answer = exampleAnswer(question, NOW);
+      expect(answer.kind, question).toBe("answered");
+      expect(answer.text, question).toMatch(/^Sim\./);
+      expect(refs(answer)[0], question).toBe("regulamento-v2#7.2");
+      expect(answer.timeline, question).toBeDefined();
+    }
+  });
 });

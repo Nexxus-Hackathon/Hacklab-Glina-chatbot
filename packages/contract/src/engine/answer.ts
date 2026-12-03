@@ -2,6 +2,7 @@ import { addDays, parseApplicationDate, todayIn } from "../dates";
 import { TODAY, byApplicationDate, timeline } from "../engine";
 import { documentTexts as corpus } from "../fixtures/documents";
 import type { Answer, Citation, Clause, Divergence, SourceClause, SourceDocument, TimelineStep } from "../types";
+import { daySearchQuestion, formatDayReply, parseDayCondition } from "./days";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GUARD_TERMS, detect } from "./guards";
 import { normalize, terms, textTerms } from "./text";
@@ -196,22 +197,17 @@ function numbersIn(question: string): number[] {
   return (normalize(question).match(/\d{1,5}/g) ?? []).map((n) => Number.parseInt(n, 10));
 }
 
-/** Conta de dias: só quando o item fixa um prazo mínimo e a pergunta diz "N dias". */
+/** Conta de dias: só quando o item fixa um prazo mínimo e a pergunta traz uma condição em dias. */
 function dayMath({ doc, clause }: Located, question: string): string | undefined {
   if (clause.minDays === undefined) return undefined;
-  const found = /(\d{1,5})\s*-?\s*(dias?|days?)\b/.exec(normalize(question));
-  if (!found || found[1] === undefined) return undefined;
-  const days = Number.parseInt(found[1], 10);
+  const condition = parseDayCondition(question, { bareAge: true });
+  if (!condition) return undefined;
   const min = clause.minDays;
   const old = replacedOf(doc);
-  if (clause.change?.previousDays === days && old?.validUntil !== undefined) {
+  if (condition.relation === "age" && clause.change?.previousDays === condition.days && old?.validUntil !== undefined) {
     return `Não. Eram ${clause.change.previous} na versão ${old.version}, arquivada em ${formatDate(old.validUntil)}. Hoje o prazo é de ${min} dias.`;
   }
-  if (days < min) {
-    const left = min - days;
-    return left === 1 ? "Ainda não. Falta 1 dia para poder pedir o resgate." : `Ainda não. Faltam ${left} dias para poder pedir o resgate.`;
-  }
-  return `Sim. Com ${days} dias já pode pedir: o prazo é de ${min} dias.`;
+  return formatDayReply(condition, min);
 }
 
 // --- Decisão ----------------------------------------------------------------------------------------------------
@@ -281,11 +277,12 @@ function decide(question: string, now: Date): Decision {
   if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
   if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
 
-  if (queryTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", queryTerms) };
+  const searchTerms = terms(daySearchQuestion(question));
+  if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
 
-  const best = rank(queryTerms)[0];
-  if (!best || best.matched < MIN_MATCHED || best.matched / queryTerms.length < MIN_COVERAGE) {
-    return { kind: "abstained", explanation: explanation("low-coverage", queryTerms, best) };
+  const best = rank(searchTerms)[0];
+  if (!best || best.matched < MIN_MATCHED || best.matched / searchTerms.length < MIN_COVERAGE) {
+    return { kind: "abstained", explanation: explanation("low-coverage", searchTerms, best) };
   }
 
   // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta.
@@ -293,8 +290,8 @@ function decide(question: string, now: Date): Decision {
   const cited = clause.ref ? locate(clause.ref.documentId, clause.ref.section) : best.entry;
   // Documentos que se contradizem: nenhum lado é citado, e a resposta diz que o time vai decidir.
   const divergence = clause.divergent ?? cited.clause.divergent;
-  if (divergence) return { kind: "divergent", divergence, explanation: explanation("divergent", queryTerms, best) };
-  return { kind: "answered", hit: best, cited, explanation: explanation("match", queryTerms, best) };
+  if (divergence) return { kind: "divergent", divergence, explanation: explanation("divergent", searchTerms, best) };
+  return { kind: "answered", hit: best, cited, explanation: explanation("match", searchTerms, best) };
 }
 
 /** O rastro da decisão: motivo, termos e melhor item. Para o relatório do gabarito e para depurar. */
@@ -324,13 +321,13 @@ function citationsOf(main: Located): Citation[] {
     .map(citationOf);
 }
 
-/** "Com 20 dias": a aplicação foi há N dias, contados de hoje. A linha do tempo segue a conta de dayMath. */
+/** "Com 20 dias": a aplicação foi há N dias, contados de hoje. Perguntas de antecedência não têm linha do tempo. */
 function ageTimeline({ clause }: Located, question: string, now: Date): TimelineStep[] | undefined {
   if (clause.minDays === undefined) return undefined;
-  const found = /(\d{1,5})\s*-?\s*(dias?|days?)\b/.exec(normalize(question));
-  if (!found || found[1] === undefined) return undefined;
-  if (clause.change?.previousDays === Number.parseInt(found[1], 10)) return undefined;
-  const appliedOn = addDays(todayIn(now), -Number.parseInt(found[1], 10));
+  const condition = parseDayCondition(question, { bareAge: true });
+  if (!condition || condition.relation !== "age") return undefined;
+  if (clause.change?.previousDays === condition.days) return undefined;
+  const appliedOn = addDays(todayIn(now), -condition.days);
   return timeline(appliedOn, addDays(appliedOn, clause.minDays));
 }
 

@@ -1,4 +1,5 @@
 import { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
+import { formatDayReply, parseDayCondition } from "./engine/days";
 import { DIVERGENT_NOTE, divergentText } from "./engine/divergence";
 import { documentTexts } from "./fixtures/documents";
 import type { Answer, AnswerKind, Citation, Clause, Divergence, DocumentText, SourceClause, TimelineStep } from "./types";
@@ -109,10 +110,9 @@ export function byApplicationDate(appliedOn: string, today: string, askingAboutT
 function byAge(age: number, today: string): Reply {
   const appliedOn = addDays(today, -age);
   const rule = redemptionRule(appliedOn);
-  const wait = rule.days - age;
   return {
     kind: "answered",
-    text: wait > 0 ? `Ainda não. Faltam ${plural(wait)} para poder pedir.` : `Pode. O prazo de ${rule.days} dias já passou.`,
+    text: formatDayReply({ relation: "age", days: age, matched: "" }, rule.days, { waitSuffix: "para poder pedir" }),
     note: rule.days === 30 ? "A regra mudou em 01/03/2026: antes eram 60 dias." : rule.note,
     cites: rule.cites,
     timeline: timeline(appliedOn, addDays(appliedOn, rule.days)),
@@ -127,6 +127,7 @@ export type ExampleIntent =
   | "oldVersion"
   | "applicationDate"
   | "invalidDate"
+  | "redemptionBefore"
   | "redemptionAge"
   | "incomeTax"
   | "paymentAccount"
@@ -151,7 +152,6 @@ export type ExampleIntent =
 const has = (q: string, ...patterns: RegExp[]) => patterns.every((p) => p.test(q));
 
 const REDEEM = /resgat|sacar|saque|retirar|redeem|withdraw/;
-const AGE = /(?:com|ha|after|with) (\d+) (?:dias|days)|(\d+) (?:dias|days) (?:atras|ago)/;
 /** A pergunta é sobre hoje: "posso resgatar hoje?", "já posso sacar?". Recebe o texto sem acento. */
 export const TODAY = /\bhoje\b|\bagora\b|ja posso|\btoday\b|\bnow\b/;
 
@@ -167,12 +167,14 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
   const date = parseApplicationDate(q, todayIn(now));
   if (date === "invalid") return "invalidDate";
   if (date) return "applicationDate";
-  if (has(q, AGE, REDEEM)) return "redemptionAge";
+  const dayCondition = parseDayCondition(q);
+  if (dayCondition?.relation === "age" && REDEEM.test(q)) return "redemptionAge";
   if (/imposto|\bir\b|tribut|income tax|\btax(es)?\b/.test(q)) return "incomeTax";
   // "onde cai" e "em que conta cai" vêm antes do prazo: "em que conta o dinheiro cai?" também fala de dinheiro que cai
   if (has(q, /\bonde\b|(em|para|na) (que|qual) conta|qual conta/, /\bcai\b|chega|recebo|recebe|deposit|\bpago\b|\bpaga\b/)) return "paymentAccount";
   if (/(quando|em quanto tempo|quanto tempo|prazo).*(cai|chega|recebo|recebe|pagamento)|dinheiro.*(cai|chega)/.test(q)) return "paymentTime";
   if (has(q, REDEEM, /reais|custo|custa|pago|pagar|tarifa|taxa|cobr/)) return "withdrawalFee";
+  if (dayCondition?.relation === "before" && REDEEM.test(q)) return "redemptionBefore";
   if (has(q, /pix|transferi|transferencia|outro banco/, /custo|custa|taxa|tarifa|cobr|pagar|gratis/)) return "pixTransfer";
   if (has(q, /abrir|abertura/, /conta/, /custo|custa|taxa|gratis|pagar|cobr/)) return "accountOpening";
   if (/manutencao/.test(q)) return "maintenanceFee";
@@ -231,9 +233,19 @@ function replyFor(intent: ExampleIntent, question: string, now: Date): Reply {
     }
     case "invalidDate":
       return { kind: "abstained", text: "Não consegui ler essa data. Escreva como 15/02/2026.", cites: [] };
+    case "redemptionBefore": {
+      const condition = parseDayCondition(q);
+      if (!condition || condition.relation !== "before") return UNKNOWN;
+      return {
+        kind: "answered",
+        text: formatDayReply(condition, redemptionRule(today).days),
+        note: "Para aplicações feitas até 28/02/2026, o prazo é de 60 dias.",
+        cites: ["regulamento-v2#7.2", "regulamento-v2#7.3", "regulamento-v2#7.4"],
+      };
+    }
     case "redemptionAge": {
-      const match = q.match(AGE);
-      return byAge(Number(match?.[1] ?? match?.[2]), today);
+      const condition = parseDayCondition(q);
+      return condition?.relation === "age" ? byAge(condition.days, today) : UNKNOWN;
     }
     case "incomeTax":
       return {
