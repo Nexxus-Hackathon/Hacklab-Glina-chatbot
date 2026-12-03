@@ -1,8 +1,20 @@
-import { useEffect } from "react";
-import type { CSSProperties } from "react";
+import { useEffect, useImperativeHandle, useRef, useState } from "react";
+import type { CSSProperties, Ref } from "react";
 import { poseOf } from "../lib/lina";
 import type { Look, Pose } from "../lib/lina";
+import { POSES, RIG } from "../lib/rig";
+import type { MarkId } from "../lib/rig";
 import type { Gaze } from "../hooks/useGaze";
+import { LinaMesh, meshSupported } from "./LinaMesh";
+import type { LinaMeshHandle } from "./LinaMesh";
+
+/** O que as cenas da mesa perguntam à Lina. Posições em px da janela. */
+export interface LinaHandle {
+  /** Onde está um ponto marcado da pose de agora (ponta do dedo, palma...), ou null se a pose não tem esse ponto. */
+  point: (id: MarkId) => { x: number; y: number } | null;
+  /** O quadro dela na tela. */
+  box: () => DOMRect | null;
+}
 
 interface LinaProps {
   /** Lado do quadro em px, sem o brilho em volta. Até 64 px (sem brilho), aparece só o rosto, num círculo. */
@@ -22,27 +34,14 @@ interface LinaProps {
   shakeKey?: number;
   /** Rosto pulsando enquanto procura. */
   pulsing?: boolean;
+  /** Desenha a Lina grande em malha (WebGL), onde o navegador deixa e o sistema não pede menos movimento. */
+  mesh?: boolean;
+  ref?: Ref<LinaHandle>;
 }
 
-const POSES: Pose[] = ["ola", "prancheta", "pensando", "explicando", "cofrinho", "comparando", "bracos-cruzados", "alerta", "comemorando"];
-
-/** Escala de cada pose para a cabeça ficar do mesmo tamanho: "braços cruzados" vem num enquadramento mais fechado. */
-const POSE_FIT: Partial<Record<Pose, number>> = { "bracos-cruzados": 0.8 };
+const calm = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const art = (file: string) => `${import.meta.env.BASE_URL}lina/${file}.webp`;
-
-/** As camadas de cada pose, de trás para a frente, e o tamanho do desenho. Cada parte anima em styles.css (.rig--pose). */
-const RIG: Record<Pose, { w: number; h: number; layers: string[] }> = {
-  ola: { w: 1024, h: 1536, layers: ["tail", "base", "hand", "blink"] },
-  prancheta: { w: 1024, h: 1536, layers: ["tail", "base", "hand"] },
-  pensando: { w: 1024, h: 1536, layers: ["tail", "base", "hand", "blink"] },
-  explicando: { w: 1024, h: 1536, layers: ["tail", "base", "forearm", "blink"] },
-  cofrinho: { w: 1024, h: 1536, layers: ["tail", "base", "piggy", "blink"] },
-  comparando: { w: 1024, h: 1536, layers: ["tail", "base", "arm-left", "arm-right", "blink"] },
-  "bracos-cruzados": { w: 600, h: 830, layers: ["tail", "foot", "base", "blink"] },
-  alerta: { w: 1024, h: 1536, layers: ["tail", "base", "hand", "blink"] },
-  comemorando: { w: 1024, h: 1536, layers: ["tail", "arm-left", "arm-right", "base", "blink"] },
-};
 const layer = (pose: Pose, name: string) => art(`rig/${pose}/${name}`);
 
 /** Baixa as poses uma vez, logo na primeira Lina: trocar de pose não espera a rede. */
@@ -61,15 +60,35 @@ const replay = (base: string, n: number) => (n ? `${base}--${n % 2 ? "a" : "b"}`
  * A LINA, a mascote da Glina (kit oficial do Hacklab, em public/lina/). Cada humor tem a sua pose, e a cor do humor
  * fica no brilho atrás dela; a personagem nunca é recolorida nem esticada. O corpo inteiro pula, treme ou balança
  * conforme `look`, e se inclina na direção do mouse. Pequena, vira o rosto num círculo com o anel na cor do humor.
- * Toda animação para quando o sistema pede menos movimento (styles.css).
+ * Toda animação para quando o sistema pede menos movimento (styles.css). Com `mesh`, a Lina grande é desenhada por
+ * LinaMesh.tsx, sem o brilho; as cenas da mesa acham a ponta do dedo e as palmas pelo `ref`, nos dois desenhos.
  */
-export function Lina({ size, look, label, gaze = { x: 0, y: 0 }, halo = false, onPoke, onHover, presses = 0, shakeKey = 0, pulsing = false }: LinaProps) {
+export function Lina({ size, look, label, gaze = { x: 0, y: 0 }, halo = false, onPoke, onHover, presses = 0, shakeKey = 0, pulsing = false, mesh = false, ref }: LinaProps) {
   useEffect(preloadPoses, []);
   const small = !halo && size <= 64;
   const pad = halo ? Math.round(size * 0.24) : 0;
   const pose = poseOf(look);
+  const [lost, setLost] = useState(false);
+  const [meshed] = useState(() => mesh && !small && meshSupported() && !calm());
+  const drawn = meshed && !lost;
+  const rootRef = useRef<HTMLElement>(null);
+  const meshRef = useRef<LinaMeshHandle>(null);
+  useImperativeHandle(
+    ref,
+    () => ({
+      point: (id) => {
+        if (meshRef.current) return meshRef.current.point(id);
+        const mark = rootRef.current?.querySelector(`[data-mark="${id}"]`);
+        if (!mark) return null;
+        const at = mark.getBoundingClientRect();
+        return { x: at.left, y: at.top };
+      },
+      box: () => rootRef.current?.getBoundingClientRect() ?? null,
+    }),
+    [],
+  );
   const motion = look.motion === "shake" ? `lina__motion--${shakeKey % 2 ? "shake-a" : "shake-b"}` : `lina__motion--${look.motion}`;
-  const rootStyle = { "--lina": `${size}px`, "--pad": `${pad}px`, "--fit": POSE_FIT[pose] ?? 1 } as CSSProperties;
+  const rootStyle = { "--lina": `${size}px`, "--pad": `${pad}px`, "--fit": RIG[pose].fit } as CSSProperties;
 
   const body = small ? (
     <span className={`lina__motion ${motion}`} aria-hidden="true">
@@ -78,6 +97,8 @@ export function Lina({ size, look, label, gaze = { x: 0, y: 0 }, halo = false, o
         <img className="lina__face-img lina__face-blink" src={art("rosto-blink")} alt="" draggable={false} />
       </span>
     </span>
+  ) : drawn ? (
+    <LinaMesh ref={meshRef} pose={pose} motion={look.motion} gaze={gaze} presses={presses} motionKey={shakeKey} src={layer} onLost={() => setLost(true)} />
   ) : (
     <>
       {halo && <span className="lina__halo" aria-hidden="true" />}
@@ -90,6 +111,12 @@ export function Lina({ size, look, label, gaze = { x: 0, y: 0 }, halo = false, o
               {RIG[pose].layers.map((name) => (
                 <img key={name} className={`rig__${name}`} src={layer(pose, name)} alt="" draggable={false} />
               ))}
+              {/* os pontos que as cenas procuram: cada um anda junto com a parte que o carrega */}
+              {Object.entries(RIG[pose].marks).map(([id, mark]) => (
+                <span key={id} className={`rig__${mark.layer} rig__mark`}>
+                  <i data-mark={id} style={{ left: `${mark.at[0]}%`, top: `${mark.at[1]}%` }} />
+                </span>
+              ))}
             </span>
           </span>
         </span>
@@ -97,16 +124,17 @@ export function Lina({ size, look, label, gaze = { x: 0, y: 0 }, halo = false, o
     </>
   );
 
-  const className = `lina lina--mood-${look.mood} lina--${look.tone}${small ? " lina--face" : " lina--figure"}${halo ? " lina--halo" : ""}${pulsing ? " lina--pulsing" : ""}`;
+  const className = `lina lina--mood-${look.mood} lina--${look.tone}${small ? " lina--face" : " lina--figure"}${halo ? " lina--halo" : ""}${drawn ? " lina--mesh" : ""}${pulsing ? " lina--pulsing" : ""}`;
   if (!onPoke) {
     return (
-      <span className={className} style={rootStyle} role="img" aria-label={label}>
+      <span ref={rootRef} className={className} style={rootStyle} role="img" aria-label={label}>
         {body}
       </span>
     );
   }
   return (
     <button
+      ref={rootRef as Ref<HTMLButtonElement>}
       type="button"
       className={`${className} lina--button`}
       style={rootStyle}
