@@ -50,13 +50,19 @@ services:
     profiles: ["ia"]
     image: ghcr.io/astral-sh/uv:0.12.7-python3.12-trixie-slim
     working_dir: /app
-    command: sh -c "uv sync && uv run uvicorn lina_ia.app:app --host 0.0.0.0 --port 8000 --reload"
+    command: sh -c "uv sync && uv run uvicorn --factory lina_ia.app:create_app --host 0.0.0.0 --port 8000 --reload"
     environment:
+      IA_PROVIDERS: ${IA_PROVIDERS:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      IA_EMBEDDINGS: ${IA_EMBEDDINGS:-on}
+      # O modelo de embeddings é baixado na primeira subida e fica no volume do .venv.
+      FASTEMBED_CACHE_PATH: /app/.venv/.fastembed-cache
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
+      ORT_DISABLE_TELEMETRY: "1"
       UV_LINK_MODE: copy
       UV_PYTHON_DOWNLOADS: never
     volumes:

@@ -89,11 +89,18 @@ services:
       context: apps/ia
       dockerfile: Dockerfile
     environment:
+      # Ordem dos provedores, como "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b". Vazio: Groq e
+      # Cloudflare, cada um só com as chaves. A Anthropic só entra quando aparece aqui.
+      IA_PROVIDERS: ${IA_PROVIDERS:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # off = busca só com BM25, sem o modelo de embeddings.
+      IA_EMBEDDINGS: ${IA_EMBEDDINGS:-on}
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
+      ORT_DISABLE_TELEMETRY: "1"
     mem_limit: 1g
     cpus: 1
     healthcheck:
@@ -101,7 +108,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 15s
+      # Ao subir, carrega o modelo de embeddings e calcula os vetores dos itens.
+      start_period: 30s
     restart: unless-stopped
 
 volumes:
