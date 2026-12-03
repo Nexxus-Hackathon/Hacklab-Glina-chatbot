@@ -1,5 +1,5 @@
 /**
- * DATAS DO MOTOR DE EXEMPLO. Toda data é texto AAAA-MM-DD e toda conta é feita em UTC, para dar o mesmo resultado no
+ * DATAS DOS DOIS MOTORES. Toda data é texto AAAA-MM-DD e toda conta é feita em UTC, para dar o mesmo resultado no
  * navegador e no servidor, em qualquer fuso.
  */
 
@@ -81,4 +81,34 @@ export function parseApplicationDate(question: string, today: string): { date: s
     return date ? { date } : "invalid";
   }
   return null;
+}
+
+/** A pergunta fala de aplicação ("apliquei", "minha aplicação"): a data escrita nela é a da aplicação. */
+export function mentionsApplication(question: string): boolean {
+  return APPLICATION.test(question);
+}
+
+/**
+ * A data escrita numa pergunta que não fala de aplicação (já em minúsculas e sem acento), sempre com o ano:
+ * "2026-09-15", "15/09/2026" (ou "15/09/26") e "15 de setembro de 2026". É a data em que a pergunta deve ser
+ * respondida. Devolve "invalid" quando a data não existe, como 31/02/2026, e null quando não há data com ano.
+ */
+export function parseQuestionDate(question: string): { date: string } | "invalid" | null {
+  const iso = question.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
+  const numeric = question.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/);
+  const written = question.match(new RegExp(`\\b(\\d{1,2}) de (${MONTHS.join("|")}) de (\\d{4})\\b`));
+  let parts: [number, number, number] | undefined;
+  if (iso) parts = [Number(iso[3]), Number(iso[2]), Number(iso[1])];
+  else if (numeric) parts = [Number(numeric[1]), Number(numeric[2]), Number(numeric[3].length === 2 ? `20${numeric[3]}` : numeric[3])];
+  else if (written) parts = [Number(written[1]), MONTHS.indexOf(written[2]) + 1, Number(written[3])];
+  if (!parts) return null;
+  const date = validDate(...parts);
+  return date ? { date } : "invalid";
+}
+
+/** Datas sem dia certo: "ontem", "mês passado". A resposta pede a data exata. Recebe o texto sem acento. */
+const VAGUE_DATE = /\b(ontem|anteontem|mes passado|semana passada|yesterday|last (week|month))\b/;
+
+export function hasVagueDate(question: string): boolean {
+  return VAGUE_DATE.test(question);
 }

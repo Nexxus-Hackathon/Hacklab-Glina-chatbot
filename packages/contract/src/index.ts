@@ -8,7 +8,8 @@ export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./eng
 export type { ExampleIntent } from "./engine";
 export { WILSON_Z_95, formatRate, gabaritoScore, rateMetric, scoreAnswer, scoreCase, summarizeSet, wilsonInterval } from "./gabarito";
 export type { CaseScore, ConfidenceInterval, GabaritoScore, RateMetric, SetSummary } from "./gabarito";
-export { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
+export { addBusinessDays, addDays, daysBetween, formatBr, hasVagueDate, mentionsApplication, parseApplicationDate, parseQuestionDate, todayIn } from "./dates";
+export { baseVersionOf, canonicalJson, sha256Hex } from "./base-version";
 export {
   ABSTAIN_NOTE,
   ABSTAIN_TEXT,
@@ -17,10 +18,14 @@ export {
   MIN_MATCHED,
   REFUSE_NOTE,
   REFUSE_PREFIX,
+  VAGUE_DATE_TEXT,
   answerQuestion,
   explainQuestion,
+  futureDateNote,
+  prepare,
 } from "./engine/answer";
-export type { ExplainReason, Explanation } from "./engine/answer";
+export type { AskOptions, ExplainReason, Explanation, Prepared } from "./engine/answer";
+export { documentsInForce, inForce } from "./engine/corpus";
 export { DIVERGENT_NOTE, divergentText } from "./engine/divergence";
 export { detect, GUARD_TERMS } from "./engine/guards";
 export type { Guards } from "./engine/guards";
