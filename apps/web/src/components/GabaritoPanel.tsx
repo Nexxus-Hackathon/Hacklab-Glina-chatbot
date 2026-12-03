@@ -55,7 +55,7 @@ const kindLabel = (t: ReturnType<typeof useI18n>["t"], kind: AnswerKind | "error
   kind === "error" ? t.gabaritoKind.error : t.gabaritoKind[kind];
 
 /**
- * O PAINEL DO PLACAR: os números subindo enquanto o gabarito roda e a lista das 30 perguntas, com o que se esperava
+ * O PAINEL DO PLACAR: os números subindo enquanto o gabarito roda e a lista das 32 perguntas, com o que se esperava
  * e o que veio. As que erraram ficam em vermelho. Esc fecha.
  */
 export function GabaritoPanel({ gab }: { gab: Gabarito }) {
