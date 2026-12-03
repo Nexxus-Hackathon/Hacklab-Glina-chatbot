@@ -6,7 +6,7 @@ export { gabarito as exampleGabarito, engineGabarito, engineVariants, polarityVa
 export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";
 export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./engine";
 export type { ExampleIntent } from "./engine";
-export { WILSON_Z_95, formatRate, gabaritoScore, quoteMatchesClause, rateMetric, scoreAnswer, scoreCase, summarizeSet, wilsonInterval } from "./gabarito";
+export { WILSON_Z_95, formatRate, gabaritoScore, rateMetric, scoreAnswer, scoreCase, summarizeSet, wilsonInterval } from "./gabarito";
 export type { CaseScore, ConfidenceInterval, GabaritoScore, RateMetric, SetSummary } from "./gabarito";
 export { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
 export {

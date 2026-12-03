@@ -1,6 +1,6 @@
 import { quoteIsLiteral } from "./engine";
 import { documentTexts } from "./fixtures/documents";
-import type { Answer, AnswerKind, Citation, DocumentText, GabaritoCase, GabaritoResult } from "./types";
+import type { Answer, AnswerKind, DocumentText, GabaritoCase, GabaritoResult } from "./types";
 
 /** Valor crítico da normal padrão para intervalo de confiança de 95%. */
 export const WILSON_Z_95 = 1.959963984540054;
@@ -57,12 +57,6 @@ export function formatRate(metric: RateMetric): string {
   return `${metric.hit}/${metric.total} [${low}%–${high}%]`;
 }
 
-/** Confere igualdade exata entre o trecho citado e o texto do item no documento. */
-export function quoteMatchesClause(citation: Citation, documents: readonly DocumentText[] = documentTexts): boolean {
-  const clause = documents.find((d) => d.id === citation.documentId)?.clauses.find((c) => c.section === citation.section);
-  return clause !== undefined && citation.quote === clause.text;
-}
-
 /** Normaliza texto para comparação insensível a acento, maiúsculas e espaços extras. */
 function normalizeForMatch(text: string): string {
   return text
@@ -100,15 +94,28 @@ export interface CaseScore {
   mentionsOk: boolean;
   missingMentions: string[];
   forbiddenMentions: string[];
+  /**
+   * Regra inventada na tabela por conjunto: verdadeira quando há citação não literal (`!quoteIsLiteral`),
+   * menção proibida (`mustNotMention`), resposta `answered` sem os itens esperados, resposta `answered` ou
+   * citação onde se esperava `abstained`, ou `abstained` com citação. Mais ampla que `scoreAnswer`.
+   */
   invented: boolean;
   ok: boolean;
 }
 
 /**
- * Avalia uma resposta em eixos separados: tipo certo, citação correta, citação literal,
+ * Avalia uma resposta em eixos separados: tipo certo, citação correta, citação literal (`quoteIsLiteral`),
  * trechos obrigatórios (`mustMention`), trechos proibidos (`mustNotMention`) e regra inventada.
+ *
+ * Definição de regra inventada usada na tabela por conjunto (mais ampla que `scoreAnswer`, que confere apenas
+ * citação não literal e fonte onde devia abster):
+ * 1. citação não literal (`!quoteIsLiteral`),
+ * 2. presença de trecho proibido (`mustNotMention`) no texto normalizado,
+ * 3. resposta `answered` com citação fora do esperado (falta item esperado ou sem citação),
+ * 4. resposta `answered` ou citação quando o esperado era `abstained`, ou
+ * 5. resposta `abstained` trazendo citação.
  */
-export function scoreCase(gcase: GabaritoCase, answer: Answer, documents: readonly DocumentText[] = documentTexts): CaseScore {
+export function scoreCase(gcase: GabaritoCase, answer: Answer, documents: DocumentText[] = documentTexts): CaseScore {
   const cited = new Set(answer.citations.map((c) => `${c.documentId}#${c.section}`));
   const expectedRefs = gcase.expect.citations ?? [];
   const kindOk = answer.kind === gcase.expect.kind;
@@ -120,15 +127,13 @@ export function scoreCase(gcase: GabaritoCase, answer: Answer, documents: readon
         ? expectedRefs.every((ref) => cited.has(ref))
         : answer.citations.length > 0;
 
-  const literalOk = answer.citations.every((c) => quoteMatchesClause(c, documents));
+  const literalOk = answer.citations.every((c) => quoteIsLiteral(c, documents));
   const missingMentions = (gcase.expect.mustMention ?? []).filter((term) => !containsMention(answer.text, term));
   const forbiddenMentions = (gcase.expect.mustNotMention ?? []).filter((term) => containsMention(answer.text, term));
   const mustMentionOk = missingMentions.length === 0;
   const mustNotMentionOk = forbiddenMentions.length === 0;
   const mentionsOk = mustMentionOk && mustNotMentionOk;
 
-  // Regra inventada: citação não literal, termo proibido, responder/citar onde devia abster,
-  // abstenção com citação ou resposta `answered` com citação fora do esperado.
   const invented =
     !literalOk ||
     !mustNotMentionOk ||

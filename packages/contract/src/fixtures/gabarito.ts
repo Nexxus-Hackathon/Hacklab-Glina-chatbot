@@ -325,19 +325,23 @@ export const engineVariants: GabaritoRow[] = [
  * da idade da aplicação, sem bloquear o CI.
  */
 export const polarityVariants: GabaritoRow[] = [
-  { id: "P01", group: "polaridade", question: "Posso pedir resgate antes de 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Não"] } },
-  { id: "P02", group: "polaridade", question: "Dá pra resgatar com menos de 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Não"] } },
-  { id: "P03", group: "polaridade", question: "Posso pedir resgate antes de 45 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"] } },
-  { id: "P04", group: "polaridade", question: "Posso solicitar resgate com 20 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Ainda não", "10 dias"] } },
-  { id: "P05", group: "polaridade", question: "Posso pedir o resgate com 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"] } },
-  { id: "P06", group: "polaridade", question: "Posso resgatar com 31 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"] } },
-  { id: "P07", group: "polaridade", question: "Posso resgatar com 60 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"] } },
+  { id: "P01", group: "polaridade", question: "Posso pedir resgate antes de 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Não"], mustNotMention: ["Sim"] } },
+  { id: "P02", group: "polaridade", question: "Dá pra resgatar com menos de 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Não"], mustNotMention: ["Sim"] } },
+  { id: "P03", group: "polaridade", question: "Posso pedir resgate antes de 45 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"], mustNotMention: ["Não"] } },
+  { id: "P04", group: "polaridade", question: "Posso solicitar resgate com 20 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Ainda não", "10 dias"], mustNotMention: ["Sim"] } },
+  { id: "P05", group: "polaridade", question: "Posso pedir o resgate com 30 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"], mustNotMention: ["Não"] } },
+  { id: "P06", group: "polaridade", question: "Posso resgatar com 31 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"], mustNotMention: ["Não"] } },
+  { id: "P07", group: "polaridade", question: "Posso resgatar com 60 dias?", expect: { kind: "answered", ...R, section: "7.2", mustMention: ["Sim"], mustNotMention: ["Não"] } },
 ];
 
-engineVariants.push(...polarityVariants);
-
-/** Converte uma linha do relatório para o formato de caso do placar (`GabaritoCase`). */
+/**
+ * Converte uma linha do relatório para `GabaritoCase` usado na tabela por conjunto (mantém apenas tipo, item
+ * principal e menções; `version`, `quote`, `previous`, `text` e `textStartsWith` seguem conferidos no teste por linha).
+ */
 export function rowToGabaritoCase(row: GabaritoRow): GabaritoCase {
+  if (row.expect.anyOf !== undefined) {
+    throw new Error(`Linha ${row.id} usa anyOf, que não pode ser convertido para GabaritoCase.`);
+  }
   const expect: GabaritoCase["expect"] = { kind: row.expect.kind };
   if (row.expect.documentId !== undefined && row.expect.section !== undefined) {
     expect.citations = [`${row.expect.documentId}#${row.expect.section}`];
