@@ -5,6 +5,7 @@ import sys
 from collections.abc import Iterable
 from dataclasses import dataclass
 from importlib import metadata
+from typing import Protocol
 
 # Exceções declaradas: dependências transitivas MPL-2.0 usadas sem modificação.
 ALLOWED_MPL_EXCEPTIONS: dict[str, str] = {
@@ -143,6 +144,36 @@ def evaluate_packages(packages: Iterable[tuple[str, str]]) -> LicenseReport:
     )
 
 
+class _Distribution(Protocol):
+    """O que a auditoria usa de `importlib.metadata.Distribution`."""
+
+    @property
+    def metadata(self) -> metadata.PackageMetadata: ...
+
+    def read_text(self, filename: str) -> str | None: ...
+
+
+# Só o começo do arquivo: o título e o primeiro parágrafo dizem a licença.
+_LICENSE_FILE_PREVIEW = 1500
+
+
+def license_file_text(dist: _Distribution) -> str:
+    """Texto do arquivo de licença do pacote, para quando os metadados não dizem a licença.
+
+    Alguns pacotes (como o py_rust_stemmers, que vem com o fastembed) trazem a licença só no arquivo
+    `License-File`, com os campos `License` e `License-Expression` vazios.
+    """
+    for name in dist.metadata.get_all("License-File") or []:
+        for candidate in (f"licenses/{name}", name):
+            try:
+                text = dist.read_text(candidate)
+            except (OSError, UnicodeDecodeError):
+                text = None
+            if text and text.strip():
+                return " ".join(text[:_LICENSE_FILE_PREVIEW].split())
+    return ""
+
+
 def collect_installed_packages() -> list[tuple[str, str]]:
     """Coleta nome e licença de todas as distribuições instaladas no ambiente atual."""
     collected: dict[str, tuple[str, str]] = {}
@@ -151,7 +182,7 @@ def collect_installed_packages() -> list[tuple[str, str]]:
         if not name:
             continue
         key = normalize_package_name(name)
-        license_text = extract_license_text(dist.metadata)
+        license_text = extract_license_text(dist.metadata) or license_file_text(dist)
         # Evita duplicatas quando a mesma distribuição aparece em mais de um caminho.
         if key not in collected or (not collected[key][1] and license_text):
             collected[key] = (name, license_text)

@@ -1,6 +1,8 @@
 """Testes unitários do verificador de licenças em Python puro."""
 
-from scripts.check_licenses import evaluate_packages
+from email.message import Message
+
+from scripts.check_licenses import classify_license, evaluate_packages, license_file_text
 
 
 def test_accepts_permissive_licenses_and_declared_mpl_exceptions() -> None:
@@ -43,3 +45,35 @@ def test_rejects_copyleft_and_unknown_licenses() -> None:
 
     assert not report.ok
     assert {v.name for v in report.violations} == {name for name, _ in packages}
+
+
+class _FakeDistribution:
+    """Distribuição sem licença nos metadados, só no arquivo `License-File`."""
+
+    def __init__(self, files: dict[str, str]) -> None:
+        message = Message()
+        for name in files:
+            message["License-File"] = name.removeprefix("licenses/")
+        self.metadata = message
+        self._files = files
+
+    def read_text(self, filename: str) -> str | None:
+        return self._files.get(filename)
+
+
+def test_license_file_used_when_metadata_is_empty() -> None:
+    """Sem License nem License-Expression, o texto do arquivo de licença decide (MIT aceito)."""
+    mit = "MIT License\n\nCopyright (c) 2024 qdrant\n\nPermission is hereby granted, free of charge"
+    dist = _FakeDistribution({"licenses/LICENSE": mit})
+    text = license_file_text(dist)
+    assert text.startswith("MIT License")
+    assert classify_license("py_rust_stemmers", text)[0] == "ok"
+
+
+def test_license_file_with_copyleft_is_rejected() -> None:
+    """O arquivo de licença também é auditado: GPL no arquivo reprova."""
+    gpl = "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007"
+    dist = _FakeDistribution({"LICENSE": gpl})
+    text = license_file_text(dist)
+    assert classify_license("pacote", text)[0] == "violation"
+    assert license_file_text(_FakeDistribution({})) == ""
