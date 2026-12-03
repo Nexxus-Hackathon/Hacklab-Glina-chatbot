@@ -18,6 +18,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-/api}
         # off = sem voz, o padrão da demo pública · browser = voz do navegador · api = rotas /api/voice/* (respondem 501 até ligar um serviço de voz)
         VITE_VOICE_MODE: ${VITE_VOICE_MODE:-off}
+        VITE_LINA_MESH: ${VITE_LINA_MESH:-off}
     ports:
       - "${WEB_PORT:-8080}:80"
     depends_on:
