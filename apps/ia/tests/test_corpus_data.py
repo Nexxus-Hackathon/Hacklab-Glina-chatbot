@@ -50,10 +50,14 @@ def test_corpus_json_sem_resumo_simples() -> None:
 def test_versao_vigente_troca_no_dia_da_nova_versao() -> None:
     """Mesma regra de vigência da API: no dia da troca vale a versão nova."""
     corpus = load_corpus()
-    assert "regulamento-v1#7.2" in corpus.in_force_ids("2026-02-28")
-    assert "regulamento-v2#7.2" not in corpus.in_force_ids("2026-02-28")
-    assert "regulamento-v2#7.2" in corpus.in_force_ids("2026-03-01")
-    assert "regulamento-v1#7.2" not in corpus.in_force_ids("2026-03-01")
+    assert "regulamento-v1#7.2" in corpus.in_force_ids("2026-09-30")
+    assert "regulamento-v2#7.2" not in corpus.in_force_ids("2026-09-30")
+    assert "faq-v1#4.1" not in corpus.in_force_ids("2026-09-30")
+    assert "regulamento-v2#7.2" in corpus.in_force_ids("2026-10-01")
+    assert "faq-v1#4.1" in corpus.in_force_ids("2026-10-01")
+    assert "regulamento-v1#7.2" not in corpus.in_force_ids("2026-10-01")
+    # antes do cenário, nada vale
+    assert corpus.in_force_ids("2025-12-31") == []
 
 
 def test_ids_do_exemplo_do_contrato_existem_no_corpus() -> None:

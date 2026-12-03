@@ -25,7 +25,7 @@ from lina_ia.retrieval import HybridRetriever
 REFERENCE_DATE = "2026-12-03"
 SEVEN_TWO = "regulamento-v2#7.2"
 SEVEN_TWO_TEXT = (
-    "O resgate pode ser solicitado após 30 (trinta) dias contados da data de aplicação."
+    "O pedido de resgate pode ser apresentado a partir de 30 dias corridos após a aquisição."
 )
 
 
@@ -111,8 +111,8 @@ def test_busca_hibrida_so_entre_allowed_ids_top8_com_pontuacoes() -> None:
 
 
 def test_versao_vigente_so_itens_da_data_entram_nos_candidatos() -> None:
-    """Com os ids vigentes em 15/02/2026, o 7.2 candidato é o da versão 1, nunca o da versão 2."""
-    allowed = corpus().in_force_ids("2026-02-15")
+    """Com os ids vigentes em 15/09/2026, o 7.2 candidato é o da versão 1, nunca o da versão 2."""
+    allowed = corpus().in_force_ids("2026-09-15")
     model = scripted({"action": "answer", "items": ["regulamento-v1#7.2"], "verdict": "info"})
     body = (
         _client(model)
@@ -120,7 +120,7 @@ def test_versao_vigente_so_itens_da_data_entram_nos_candidatos() -> None:
             "/v1/understand",
             json=_payload(
                 question="Qual o prazo para pedir o resgate?",
-                referenceDate="2026-02-15",
+                referenceDate="2026-09-15",
                 allowedIds=allowed,
             ),
         )
@@ -148,7 +148,8 @@ def test_injecao_pelo_documento_itens_e_pergunta_entre_delimitadores_de_dados() 
     items_block = human.split(f"<itens_{code}>")[1].split(f"</itens_{code}>")[0]
     assert f'<item id="{SEVEN_TWO}"' in items_block
     assert SEVEN_TWO_TEXT in items_block
-    assert 'documento="Regulamento do Fundo" versao="v2" secao="7.2"' in items_block
+    title = "Regulamento da Estrutura Horizonte — FICTÍCIO"
+    assert f'documento="{title}" versao="v2" secao="7.2"' in items_block
 
 
 def test_prompt_explica_esquema_com_exemplos_e_dias_desde_a_aplicacao() -> None:
@@ -185,7 +186,7 @@ def test_ia_reprovada_recupera_na_segunda_tentativa() -> None:
 
 def test_ia_reprovada_item_fora_dos_candidatos() -> None:
     """Item que não está entre os candidatos da busca é recusado, com o motivo na nova tentativa."""
-    bad = {"action": "answer", "items": ["kyc-v1#5.1"], "verdict": "yes"}
+    bad = {"action": "answer", "items": ["kyc-v1#3.9"], "verdict": "yes"}
     model = scripted(bad, bad)
     response = _client(model).post("/v1/understand", json=_payload())
     assert response.json() == {"status": "failed", "reason": "invalid_json"}

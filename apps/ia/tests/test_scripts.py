@@ -114,7 +114,7 @@ def test_comparativo_tira_recusas_e_conta_conflito_por_item() -> None:
     cases = bakeoff.selected_cases(evaluation)
     assert all(case.expected.kind != "refused" for case in cases)
     conflict = next(case for case in cases if case.id == "H17")
-    response_items = ["regulamento-v2#2.6"]
+    response_items = ["regulamento-v2#10.3"]
     result = bakeoff.score_case(
         conflict,
         corpus(),
@@ -125,7 +125,7 @@ def test_comparativo_tira_recusas_e_conta_conflito_por_item() -> None:
     )
     assert result.action_ok is True
     assert result.item_hit is True
-    assert "regulamento-v1#2.6" not in result.expected_items  # só os vigentes na data contam
+    assert "regulamento-v1#10.3" not in result.expected_items  # só os vigentes na data contam
 
 
 def _ok_response(action: str, items: list[str]) -> object:
