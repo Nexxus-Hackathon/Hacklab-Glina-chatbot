@@ -180,7 +180,7 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
 | `deploy.sh` para no `git pull` | Alguém editou arquivo dentro da pasta, na máquina | `git status` na máquina; desfaça a mudança. A máquina só recebe o que está no GitHub |
-| `deploy.sh` diz que a API não respondeu à pergunta de teste | O health passou, mas `/api/ask` deu erro (429, 500) ou outro `kind` | A resposta e o log aparecem na saída; `docker compose logs api` |
+| `deploy.sh` diz que a API não respondeu à pergunta de teste | O health passou, mas `/api/ask` deu erro (429, 500) ou outro `kind` | O código HTTP, a resposta e o log aparecem na saída; `docker compose logs api` |
 | Página abre, `/api` responde 502 | A API não subiu ou ainda está esperando o banco | `docker compose logs api` |
 | `health` mostra `"data":"memory"` e o banco devia estar ligado | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo. Para a demo, `memory` basta |
 | O microfone e o "Ouvir" aparecem na demo | `.env` antigo com `VITE_VOICE_MODE=browser` (a demo pública sai sem voz) | `VITE_VOICE_MODE=off` no `.env` e o deploy de novo |

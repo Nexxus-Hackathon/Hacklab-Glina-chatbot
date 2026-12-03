@@ -52,18 +52,26 @@ main() {
 # porque a API reinicia.
 confere_resposta() {
   local url="$1"
+  local code=""
   local body=""
+  # Código e corpo separados (como no smoke do docker.yml): sem --fail, o corpo de um 429 ou 500 não se perde.
+  local tmp
+  tmp="$(mktemp)"
   for attempt in $(seq 1 5); do
-    if body="$(curl --fail --silent --max-time 10 -X POST -H 'Content-Type: application/json' \
-        -d '{"question":"Qual o prazo para pedir o resgate?"}' "$url")" \
-      && grep -q '"kind":"answered"' <<<"$body"; then
+    code="$(curl --silent --max-time 10 --output "$tmp" --write-out '%{http_code}' -X POST \
+      -H 'Content-Type: application/json' -d '{"question":"Qual o prazo para pedir o resgate?"}' "$url" || true)"
+    body="$(head -c 500 "$tmp")"
+    if [ "$code" = 200 ] && grep -q '"kind":"answered"' <<<"$body"; then
       echo "A Lina respondeu à pergunta de teste."
+      rm -f "$tmp"
       return 0
     fi
     sleep 2
   done
+  rm -f "$tmp"
 
-  echo "A API subiu, mas não respondeu à pergunta de teste em $url. Última resposta: ${body:-(vazia)}"
+  echo "A API subiu, mas não respondeu à pergunta de teste em $url."
+  echo "Última resposta: HTTP ${code:-(sem resposta)} ${body:-(corpo vazio)}"
   echo "Últimas linhas do log:"
   docker compose logs --tail=80
   exit 1
