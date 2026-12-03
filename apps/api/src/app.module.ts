@@ -1,6 +1,11 @@
 import { Module } from "@nestjs/common";
+import { APP_INTERCEPTOR } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, ItemsController, VoiceController } from "./controllers";
 import { ITEMS_STORE, createItemsStore } from "./items.store";
+import { ROUTE_LIMITS, RouteLimits } from "./rate-limit";
+import { SecurityInterceptor, securityMiddleware } from "./security/http";
+import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { SUPPORT_DESK, SupportDesk } from "./support";
 
 @Module({
@@ -9,6 +14,22 @@ import { SUPPORT_DESK, SupportDesk } from "./support";
     { provide: ITEMS_STORE, useFactory: () => createItemsStore() },
     // um registro só para a API inteira: o "não sei" do /ask e o /handoff dão o mesmo protocolo para a mesma resposta
     { provide: SUPPORT_DESK, useFactory: () => new SupportDesk() },
+    // um monitor só: o status e a URL do middleware e a recusa do /ask contam na mesma janela do IP
+    { provide: SECURITY_MONITOR, useFactory: () => new SecurityMonitor() },
+    { provide: ROUTE_LIMITS, useFactory: () => new RouteLimits() },
+    { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
   ],
 })
 export class AppModule {}
+
+/** O que main.ts faz na aplicação antes de ouvir a porta. Separado para o teste subir a API do mesmo jeito. */
+export function configureApp(app: NestExpressApplication): void {
+  // Quantos proxies ficam na frente da API (na máquina da demo: Caddy e o nginx do front). Com o número certo, o
+  // IP de quem pergunta (usado nos limites e nos eventos de segurança) vem do X-Forwarded-For, e quem pergunta não
+  // consegue forjá-lo.
+  app.set("trust proxy", Number.parseInt(process.env.TRUST_PROXY ?? "0", 10) || false);
+  // antes das rotas: vale também para caminho que não existe (varredura)
+  app.use(securityMiddleware(app.get<SecurityMonitor>(SECURITY_MONITOR)));
+  app.setGlobalPrefix("api");
+  app.enableCors();
+}

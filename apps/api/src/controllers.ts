@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
+import { performance } from "node:perf_hooks";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
 import { answerQuestion, exampleDocuments, exampleItems, explainQuestion, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
 import type { Answer, ApiError, DocumentSummary, Handoff, Health, Item } from "@app/contract";
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
-import { ASK_WINDOW_MS, RateLimiter, askLimitFrom } from "./rate-limit";
-import { SUPPORT_DESK, SupportDesk, quoted } from "./support";
+import { ASK_WINDOW_MS, ROUTE_LIMITS, RateLimiter, RouteLimits, askLimitFrom } from "./rate-limit";
+import type { LimitedRoute } from "./rate-limit";
+import { answerRecord, questionHmac } from "./security/answer-log";
+import { ANSWER_LOG, stdoutSink } from "./security/log";
+import type { LogSink } from "./security/log";
+import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
+import { suspiciousInText } from "./security/patterns";
+import { SUPPORT_DESK, SupportDesk } from "./support";
 
 /**
  * ROTAS. Cada uma devolve o formato de packages/contract/src/types.ts.
@@ -44,12 +51,29 @@ export class DocumentsController {
  * há data, `timeline`. Aqui só entram o id e a hora, e o registro: a recusa grava a categoria (sem a pergunta) e o
  * "não sei" com encaminhamento registra o atendimento (support.ts), cujo protocolo volta na resposta, em `handoff`.
  * Antes de tudo, o limite por IP (rate-limit.ts): passou de ASK_RATE_LIMIT perguntas no minuto, responde 429.
+ * Cada resposta sai numa linha JSON (security/answer-log.ts), sem a pergunta; a recusa também vira evento de
+ * segurança (security/monitor.ts).
  */
 /** Token do limite de POST /ask. Sem ele no módulo, o controller cria o seu, com o limite do ambiente. */
 export const ASK_LIMITER = Symbol("ASK_LIMITER");
 
 /** A resposta do 429: frase direta, sem número, porque o front mostra a própria frase no idioma escolhido. */
 export const TOO_MANY_TEXT = "Muitas perguntas em pouco tempo. Espere um pouco e pergunte de novo.";
+
+/** O 429 das outras rotas: o mesmo formato, com uma frase que não fala em pergunta. */
+export const TOO_MANY_REQUESTS_TEXT = "Muitos pedidos em pouco tempo. Espere um pouco e tente de novo.";
+
+/** Responde 429 no formato do contrato, com `retryAfter` em segundos. */
+function tooMany(retryAfter: number, message: string): never {
+  const error: ApiError = { statusCode: HttpStatus.TOO_MANY_REQUESTS, message, retryAfter };
+  throw new HttpException(error, HttpStatus.TOO_MANY_REQUESTS);
+}
+
+/** Passa pelo limite da rota ou responde 429. */
+function limited(limits: RouteLimits, route: LimitedRoute, ip: string): void {
+  const retryAfter = limits.take(route, ip);
+  if (retryAfter > 0) tooMany(retryAfter, TOO_MANY_REQUESTS_TEXT);
+}
 
 @Controller("ask")
 export class AskController {
@@ -58,31 +82,38 @@ export class AskController {
   constructor(
     @Optional() @Inject(ASK_LIMITER) private readonly limiter: RateLimiter = new RateLimiter(askLimitFrom(process.env.ASK_RATE_LIMIT), ASK_WINDOW_MS),
     @Optional() @Inject(SUPPORT_DESK) private readonly desk: SupportDesk = new SupportDesk(),
+    @Optional() @Inject(SECURITY_MONITOR) private readonly monitor?: SecurityMonitor,
+    @Optional() @Inject(ANSWER_LOG) private readonly answerLog: LogSink = stdoutSink,
   ) {}
 
   @Post()
   @HttpCode(200)
   ask(@Body() body: unknown, @Ip() ip = "unknown"): Answer {
+    const started = performance.now();
     const retryAfter = this.limiter.take(ip);
-    if (retryAfter > 0) {
-      const error: ApiError = { statusCode: HttpStatus.TOO_MANY_REQUESTS, message: TOO_MANY_TEXT, retryAfter };
-      throw new HttpException(error, HttpStatus.TOO_MANY_REQUESTS);
-    }
+    if (retryAfter > 0) tooMany(retryAfter, TOO_MANY_TEXT);
     const { question } = valid(parseAsk(body));
     const now = new Date();
     const answer = answerQuestion(question, { id: randomUUID(), now });
-    if (answer.kind === "refused") this.logger.warn(`refused: ${explainQuestion(question, now).reason}`);
+    // O motor decide de novo para dar o motivo: answerQuestion não o devolve. Uma vez por pergunta, com a mesma hora.
+    const { reason } = explainQuestion(question, now);
+    if (answer.kind === "refused") {
+      this.logger.warn(`refused: ${reason}`);
+      this.monitor?.record({ event: "refused", method: "POST", path: "/api/ask", reason }, ip);
+    }
     if (answer.kind === "abstained") {
-      const reason = explainQuestion(question, now).reason;
       // Só o "não sei" que diz que a pergunta foi para uma pessoa (com `note`) registra o atendimento. A data que não
       // existe pede para escrever de novo e fica só no log.
       if (answer.note !== undefined) {
         const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
         answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
       } else {
-        this.logger.log(`abstained (data que não existe): ${quoted(question)}`);
+        // sem a pergunta em texto: o motivo e o mesmo HMAC da linha da resposta
+        this.logger.log(`abstained (data que não existe): reason=${reason} questionHmac=${questionHmac(question)}`);
       }
     }
+    const suspicious = suspiciousInText(question);
+    this.answerLog({ ...answerRecord({ answer, reason, now, latencyMs: performance.now() - started, ip, suspicious }) });
     return answer;
   }
 }
@@ -90,11 +121,15 @@ export class AskController {
 /** O joinha numa resposta. Fica registrado na API (support.ts); responde 204, sem corpo. */
 @Controller("feedback")
 export class FeedbackController {
-  constructor(@Inject(SUPPORT_DESK) private readonly desk: SupportDesk) {}
+  constructor(
+    @Inject(SUPPORT_DESK) private readonly desk: SupportDesk,
+    @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
+  ) {}
 
   @Post()
   @HttpCode(204)
-  feedback(@Body() body: unknown): void {
+  feedback(@Body() body: unknown, @Ip() ip = "unknown"): void {
+    limited(this.limits, "feedback", ip);
     this.desk.feedback(valid(parseFeedback(body)));
   }
 }
@@ -102,10 +137,14 @@ export class FeedbackController {
 /** "Falar com uma pessoa" numa resposta: registra o encaminhamento e devolve o protocolo (o mesmo, se já houver). */
 @Controller("handoff")
 export class HandoffController {
-  constructor(@Inject(SUPPORT_DESK) private readonly desk: SupportDesk) {}
+  constructor(
+    @Inject(SUPPORT_DESK) private readonly desk: SupportDesk,
+    @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
+  ) {}
 
   @Post()
-  handoff(@Body() body: unknown): Handoff {
+  handoff(@Body() body: unknown, @Ip() ip = "unknown"): Handoff {
+    limited(this.limits, "handoff", ip);
     return this.desk.handoff(valid(parseHandoff(body)), "pedido na tela").handoff;
   }
 }
@@ -124,10 +163,19 @@ function noVoiceService(): never {
  */
 @Controller("voice")
 export class VoiceController {
+  constructor(@Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits()) {}
+
   /** Corpo: o áudio da pergunta (audio/webm), com ?lang=pt|en. */
   @Post("transcribe")
   @HttpCode(200)
-  transcribe(@Query("lang") lang: unknown, @Headers("content-type") type?: string, @Headers("content-length") length?: string, @Headers("transfer-encoding") chunked?: string): never {
+  transcribe(
+    @Query("lang") lang: unknown,
+    @Headers("content-type") type?: string,
+    @Headers("content-length") length?: string,
+    @Headers("transfer-encoding") chunked?: string,
+    @Ip() ip = "unknown",
+  ): never {
+    limited(this.limits, "voice", ip);
     if (lang !== "pt" && lang !== "en") throw new BadRequestException('lang must be "pt" or "en".');
     const hasAudio = (type ?? "").toLowerCase().startsWith("audio/") && (Number(length) > 0 || Boolean(chunked));
     if (!hasAudio) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
@@ -137,7 +185,8 @@ export class VoiceController {
   /** Corpo: SpeakRequest. Com o serviço ligado, a resposta será o áudio (audio/mpeg). */
   @Post("speak")
   @HttpCode(200)
-  speak(@Body() body: unknown): never {
+  speak(@Body() body: unknown, @Ip() ip = "unknown"): never {
+    limited(this.limits, "voice", ip);
     valid(parseSpeak(body));
     noVoiceService();
   }
@@ -145,7 +194,10 @@ export class VoiceController {
 
 @Controller("items")
 export class ItemsController {
-  constructor(@Inject(ITEMS_STORE) private readonly store: ItemsStore) {}
+  constructor(
+    @Inject(ITEMS_STORE) private readonly store: ItemsStore,
+    @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
+  ) {}
 
   @Get()
   list(): Promise<Item[]> {
@@ -153,12 +205,14 @@ export class ItemsController {
   }
 
   @Post()
-  create(@Body() body: unknown): Promise<Item> {
+  create(@Body() body: unknown, @Ip() ip = "unknown"): Promise<Item> {
+    limited(this.limits, "items", ip);
     return this.store.create(valid(parseCreateItem(body)));
   }
 
   @Patch(":id")
-  async update(@Param("id") id: string, @Body() body: unknown): Promise<Item> {
+  async update(@Param("id") id: string, @Body() body: unknown, @Ip() ip = "unknown"): Promise<Item> {
+    limited(this.limits, "items", ip);
     const item = await this.store.setStatus(id, valid(parseUpdateItem(body)).status);
     if (!item) throw new NotFoundException(`Item ${id} not found.`);
     return item;
