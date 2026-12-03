@@ -181,13 +181,36 @@ test("Não sei: a IA diz que a base não cobre, e a Lina não cita nada e encami
     assert.ok(answer.handoff, question);
     assert.equal(answer.meta?.origin, "ai", question);
   }
-  // "Em quantas horas o dinheiro cai?" cai, pela busca, no assunto divergente "onde cai o dinheiro": é regra fechada,
-  // sem IA. Continua "não sei" sem citação, com os dois lados em conflict.
-  const hours = await controller.ask({ question: "Em quantas horas o dinheiro cai?" });
-  assert.equal(hours.kind, "abstained");
-  assert.deepEqual(hours.citations, []);
-  assert.ok(hours.handoff);
-  assert.equal(hours.meta?.origin, "rule");
+});
+
+test("Conflito: divergência marcada só é regra fechada quando a busca casa todos os termos; pergunta de outro assunto vai à IA", async () => {
+  const hoursQuestion = "Em quantas horas o dinheiro cai?";
+  // Com a IA desligada, o motor de regras responde como antes: a busca cai em "onde cai o dinheiro" (divergente).
+  const offline = await new AskEngine().answer(hoursQuestion, { id: "t", now: NOW });
+  assert.equal(offline.answer.kind, "abstained");
+  assert.equal(offline.answer.conflict?.topic, "onde cai o dinheiro do resgate");
+  assert.equal(offline.answer.meta?.origin, "rule");
+  // Com a IA ligada, a pergunta (que casa "dinheiro" e "cai", mas não "horas") vai à IA, que diz que a base não cobre.
+  const { fake, ask } = withFake({ mode: "ok", body: { action: "not_covered", items: [] } });
+  const hours = await ask(hoursQuestion);
+  assert.equal(fake.calls.length, 1);
+  assert.equal(hours.answer.kind, "abstained");
+  assert.deepEqual(hours.answer.citations, []);
+  assert.equal(hours.answer.conflict, undefined);
+  assert.equal(hours.answer.text, rule("Quanto vou pagar de imposto de renda?").text);
+  assert.equal(hours.answer.meta?.origin, "ai");
+  assert.equal(hours.reason, "not-covered");
+  // Se a IA escolher o item divergente, o código mostra o conflito, sem escolher lado.
+  const picked = await withFake({ mode: "ok", body: { action: "answer", items: ["faq-v1#3.1"], verdict: "info" } }).ask(hoursQuestion);
+  assert.equal(picked.answer.conflict?.topic, "onde cai o dinheiro do resgate");
+  assert.deepEqual(picked.answer.citations, []);
+  // A divergência que casa todos os termos continua regra fechada, sem chamar a IA.
+  for (const question of ["Qual o valor mínimo para investir?", "Onde cai o dinheiro do resgate?", "Quais documentos preciso enviar para abrir a conta?"]) {
+    const closed = await ask(question);
+    assert.equal(closed.answer.meta?.origin, "rule", question);
+    assert.ok(closed.answer.conflict, question);
+  }
+  assert.equal(fake.calls.length, 1);
 });
 
 test("Conflito: item divergente vira conflito com os dois lados; conflito em item não marcado é recusado", async () => {
@@ -427,6 +450,11 @@ test("Configuração: LLM_ENABLED desligado é o padrão e deixa a API como era;
   assert.equal(iaConfigFrom({ LLM_ENABLED: "true" }).enabled, true);
   assert.equal(iaConfigFrom({ LLM_ENABLED: "0" }).enabled, false);
   assert.equal(iaConfigFrom({ IA_URL: " http://localhost:8000 " }).url, "http://localhost:8000");
+  // o compose passa `${IA_URL:-}`: vazio vale como o padrão
+  assert.equal(iaConfigFrom({ IA_URL: "" }).url, "http://ia:8000");
+  assert.equal(iaConfigFrom({ IA_URL: "   " }).url, "http://ia:8000");
+  assert.deepEqual(iaConfigFrom({ IA_URL: "", LLM_ENABLED: "", IA_TIMEOUT_MS: "" }), { enabled: false, url: "http://ia:8000", budgetMs: 5000 });
+  assert.deepEqual(iaConfigFrom({ IA_URL: "", LLM_ENABLED: "1", IA_TIMEOUT_MS: "5000" }), { enabled: true, url: "http://ia:8000", budgetMs: 5000 });
   assert.equal(iaConfigFrom({ IA_TIMEOUT_MS: "9000" }).budgetMs, 5000);
   assert.equal(iaConfigFrom({ IA_TIMEOUT_MS: "10" }).budgetMs, 100);
   assert.equal(iaConfigFrom({ IA_TIMEOUT_MS: "abc" }).budgetMs, 5000);

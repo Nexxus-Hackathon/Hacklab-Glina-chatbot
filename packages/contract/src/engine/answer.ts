@@ -522,6 +522,11 @@ function isClosed(decision: Decision, ctx: Context, question: string): boolean {
       return false;
     case "answered":
       return dayMath(ctx, decision.cited, question) !== undefined;
+    case "divergent":
+      // Só quando a busca casa todos os termos da pergunta com o item divergente: "em quantas horas o dinheiro
+      // cai?" casa "dinheiro" e "cai" com "onde cai o dinheiro", mas é outro assunto e vai à IA. Lá, item
+      // divergente escolhido vira conflito do mesmo jeito (finish).
+      return decision.explanation.best?.coverage === 1;
     default:
       return true;
   }
