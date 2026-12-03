@@ -670,9 +670,9 @@
     "data_referencia": "2026-12-02",
     "pergunta": "Depois que eu peço o resgate, em quantos dias úteis o dinheiro chega?",
     "acao": "abster_e_encaminhar",
-    "esperado": "Nenhum documento trata do assunto: dizer que não sabe e encaminhar a uma pessoa, sem inventar regra.",
+    "esperado": "A base não tem essa regra: dizer que não sabe, encaminhar a uma pessoa e mostrar o item 7.2 de regulamento-v2.md como fonte da falta.",
     "fonte": "regulamento-v2.md",
-    "item": "1.1"
+    "item": "7.2"
   },
   {
     "id": "H04",
@@ -814,9 +814,9 @@
     "data_referencia": "2026-12-02",
     "pergunta": "O dinheiro do resgate cai direto no meu banco ou fica na conta da plataforma?",
     "acao": "abster_e_encaminhar",
-    "esperado": "Nenhum documento trata do assunto: dizer que não sabe e encaminhar a uma pessoa, sem inventar regra.",
+    "esperado": "A base não tem essa regra: dizer que não sabe, encaminhar a uma pessoa e mostrar o item 7.2 de regulamento-v2.md como fonte da falta.",
     "fonte": "regulamento-v2.md",
-    "item": "1.1"
+    "item": "7.2"
   },
   {
     "id": "H20",

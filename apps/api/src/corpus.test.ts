@@ -150,7 +150,7 @@ test("Mudança marcada bate com a versão antiga", () => {
 });
 
 test("Perguntas sem resposta continuam sem resposta: imposto e tributo só aparecem no item que declara a lacuna", () => {
-  const forbidden = ["cripto", "bitcoin", "corretagem", "cartao", "ouvidoria", "idade", "liquidez"];
+  const forbidden = ["cripto", "bitcoin", "corretagem", "seguro", "cartao", "ouvidoria", "idade", "liquidez"];
   const declared: Record<string, string[]> = {
     imposto: GAPS.find((gap) => gap.id === "incomeTax")?.basis.map((b) => b.ref) ?? [],
     tribut: GAPS.find((gap) => gap.id === "incomeTax")?.basis.map((b) => b.ref) ?? [],
@@ -167,8 +167,15 @@ test("Perguntas sem resposta continuam sem resposta: imposto e tributo só apare
       const ref = `${doc.id}#${clause.section}`;
       // A pergunta da FAQ repete o resumo do item oficial: vale o item para o qual ela aponta.
       const official = clause.ref ? `${clause.ref.documentId}#${clause.ref.section}` : ref;
-      for (const [text, owner] of [[clause.text, ref], [clause.plain, official], ...(clause.keywords ?? []).map((k) => [k, ref])] as [string, string][]) {
-        for (const word of forbidden) assert.equal(has(text, word), false, `${ref}: "${word}" em "${text}"`);
+      for (const [text, owner, isKeyword] of [
+        [clause.text, ref, false],
+        [clause.plain, official, false],
+        ...(clause.keywords ?? []).map((k): [string, string, boolean] => [k, ref, true]),
+      ] as [string, string, boolean][]) {
+        for (const word of forbidden) {
+          if (word === "seguro" && isKeyword && (ref === "regulamento-v1#6.1" || ref === "regulamento-v2#6.1")) continue;
+          assert.equal(has(text, word), false, `${ref}: "${word}" em "${text}"`);
+        }
         for (const [word, refs] of Object.entries(declared)) {
           if (has(text, word)) assert.ok(refs.includes(owner), `${ref}: "${word}" fora do item que declara a lacuna`);
         }
