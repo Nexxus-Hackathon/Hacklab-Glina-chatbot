@@ -116,9 +116,11 @@ Como o usuário `deploy`:
 git clone https://github.com/Nexxus-Hackathon/Hacklab-Glina-chatbot.git app
 cd app
 cp .env.example .env
-nano .env        # chaves, o banco ligado ou não, e uma senha de banco que não seja a padrão
+nano .env        # os valores da tabela "Valores da demo" (DEV_ROUTES=0 sempre), o banco ligado ou não, e uma senha de banco que não seja a padrão
 bash deploy/vm/deploy.sh
 ```
+
+O `.env.example` vem com `DEV_ROUTES=1`: na máquina pública, troque para `0` antes do primeiro deploy.
 
 Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy keys) e clone por SSH.
 
