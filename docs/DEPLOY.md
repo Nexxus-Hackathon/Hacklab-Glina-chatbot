@@ -31,6 +31,8 @@ Os passos 2 e 3 também rodam na máquina, com esse usuário: `ssh [PREENCHER: u
 
 Instala o Docker, o Caddy e cria o usuário `deploy` no grupo `docker`. Pode rodar de novo sem estragar nada. Se o apt da máquina não tiver o pacote do Caddy, o script avisa, mostra onde está a instalação manual e segue.
 
+No firewall do provedor (security group), libere só as portas 22, 80 e 443 e deixe a 8080 bloqueada. O front publica a 8080 em todas as interfaces, e as regras de iptables do Docker passam por cima do `ufw` da própria máquina: só o firewall do provedor fecha essa porta. Aberta, uma chamada direta a `http://[PREENCHER: IP da máquina]:8080/api/ask` passa por um proxy só (o nginx), e com `TRUST_PROXY=2` quem pergunta escolhe o próprio IP no `X-Forwarded-For` e escapa do limite por IP.
+
 **2. Clonar e subir** (como `deploy`, na máquina). Repositório privado: uma chave só de leitura em Settings > Deploy keys.
 
 ```bash
