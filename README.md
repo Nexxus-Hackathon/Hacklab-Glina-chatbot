@@ -126,18 +126,31 @@ São dois gabaritos, em [`packages/contract/src/fixtures/gabarito.ts`](packages/
 
 - **O placar** (32 perguntas): 16 com resposta, 11 que pedem "não sei" (5 fora dos documentos e 6 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 32 pelos dois motores e pelo `AskController` da API, com a mesma conferência da tela. O controller é chamado como método, em memória, com um limite de teste folgado (1000 por minuto): esse teste não passa por HTTP nem pelo limite real. A rota HTTP e o limite real são conferidos com a API no ar. No CI, o smoke do [`docker.yml`](.github/workflows/docker.yml) sobe o `docker compose`, pergunta pelo front, confere `answered`, `abstained` e `refused` e depois o 429 com `retryAfter`. À mão, com `docker compose -f docker-compose.dev.yml up` (limite padrão de 30), mandando perguntas a `POST /api/ask` até a 31ª do minuto receber 429; no `docker compose up` com o `.env.example` (32), é a 33ª. Divergência conta como "não sei" certo.
 - **Front × API** ([`apps/web/src/api/http.api.test.ts`](apps/web/src/api/http.api.test.ts)): sobe a API construída numa porta livre da própria máquina, em memória, e passa o cliente da tela (`http.ts`) por todas as rotas do contrato, inclusive os erros `400`, `429` e `501`. Leva menos de um segundo.
-- **O relatório do motor** (20 perguntas, mais 8 variantes e 25 perguntas fora da amostra): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). As variantes são paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada. As 25 fora da amostra (H01 a H25) foram escritas por quem não escreveu o motor, lendo só os documentos, sem olhar o código: medem a robustez real a outras formas de perguntar e não são critério do CI.
+- **O relatório do motor e os conjuntos de variação**:
+  - **Relatório do motor** (20 perguntas, G01 a G20): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). Qualquer falha aqui ou no placar de 32 quebra o CI (`apps/api/src/gabarito.test.ts`).
+  - **Variantes** (V1 a V8): paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada.
+  - **Polaridade** (P01 a P07): pares de prazo como "antes de 30 dias", "menos de 30 dias", "antes de 45 dias", "20 dias", "30 dias", "31 dias" e "60 dias", conferidos por `mustMention`.
+  - **Fora da amostra** (H01 a H25): escritas por quem não escreveu o motor, lendo só os documentos, sem olhar o código; medem a robustez real a outras formas de perguntar.
+  - Variantes, polaridade e fora da amostra aparecem apenas no relatório e não bloqueiam o CI.
 
-Para ver o relatório:
+Para ver o relatório completo (com `scoreCase` e intervalo de Wilson a 95% por conjunto):
 
 ```bash
 docker compose -f docker-compose.dev.yml run --rm dev npm run gabarito -w @app/api
 # ou, com Node 22+: npm run gabarito -w @app/api
 ```
 
-O `npm test` também passa as 20 perguntas do relatório (`apps/api/src/gabarito.test.ts`): qualquer linha errada quebra o CI. As variantes só aparecem no relatório e não bloqueiam o CI.
+Resultado atual por conjunto, como o comando imprime:
 
-Resultado atual, como o comando imprime:
+| conjunto | respondíveis | abstenção | recusa | citação | regra inventada |
+|---|---|---|---|---|---|
+| Placar (32) | 16/16 [80.6%–100.0%] | 11/11 [74.1%–100.0%] | 5/5 [56.6%–100.0%] | 32/32 [89.3%–100.0%] | 0/32 [0.0%–10.7%] |
+| Relatório do motor (20) | 11/11 [74.1%–100.0%] | 4/4 [51.0%–100.0%] | 5/5 [56.6%–100.0%] | 20/20 [83.9%–100.0%] | 0/20 [0.0%–16.1%] |
+| Variantes (V1-V8) | 2/2 [34.2%–100.0%] | 4/4 [51.0%–100.0%] | 2/2 [34.2%–100.0%] | 8/8 [67.6%–100.0%] | 0/8 [0.0%–32.4%] |
+| Polaridade (P01-P07) | 6/7 [48.7%–97.4%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 0/7 [0.0%–35.4%] |
+| Fora da amostra (H01-H25) | 2/12 [4.7%–44.8%] | 8/8 [67.6%–100.0%] | 0/5 [0.0%–43.4%] | 10/25 [23.4%–59.3%] | 0/25 [0.0%–13.3%] |
+
+Resumo e matriz das 20 perguntas do relatório do motor:
 
 | medida | valor |
 |---|---|
@@ -155,8 +168,16 @@ Resultado atual, como o comando imprime:
 | abstained | 0 | 4 | 0 |
 | refused | 0 | 0 | 5 |
 
-- Variantes originais: 8/8.
-- Held-out fora da amostra: 10/25. Com resposta: 2/12; "não sei": 8/8; recusas: 0/5. Os 15 erros saíram todos como "não sei": nenhuma resposta inventada.
+- Em Polaridade (P01–P07), o motor acerta 6/7 hoje (P07, "Posso resgatar com 60 dias?", ainda é tratado como regra antiga).
+- Em Fora da amostra (H01–H25), os 15 erros saíram todos como "não sei": zero regra inventada.
+
+Para avaliar uma API no ar por HTTP (espaçando as chamadas pelo limite por minuto, esperando em `429`, enviando `referenceDate` quando houver, medindo latência `p50`/`p95` e contando `meta.origin`):
+
+```bash
+npm run avaliacao -w @app/api -- --url http://127.0.0.1:3000/api [--set placar|relatorio|variantes|polaridade|heldout|todos] [--out caminho]
+```
+
+Por padrão, o comando grava o JSON e a tabela Markdown no diretório temporário do sistema (fora do repositório).
 
 ## Trabalho futuro: voz
 
