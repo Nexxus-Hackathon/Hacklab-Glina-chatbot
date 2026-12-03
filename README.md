@@ -114,6 +114,12 @@ Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/t
 
 **Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. Com o limite padrão, o placar (32 perguntas) para perto do fim, com o aviso de pausa no balão da Lina, até as primeiras perguntas saírem da janela de um minuto. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30; o `.env.example` já vem com 32, para o placar de 32 perguntas não parar no meio (o padrão do código continua 30). `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
 
+**Limite nas outras rotas.** Cada rota que grava ou chama serviço também tem um limite por IP e por minuto: `POST /api/feedback` (`FEEDBACK_RATE_LIMIT`, 60), `POST /api/handoff` (`HANDOFF_RATE_LIMIT`, 20), `POST` e `PATCH /api/items` (`ITEMS_RATE_LIMIT`, 30) e `POST /api/voice/*` (`VOICE_RATE_LIMIT`, 20). Passou dele, a resposta é `429` com `retryAfter`, no mesmo formato.
+
+**Registro de cada resposta.** Cada resposta de `POST /api/ask` vira uma linha JSON no log da API (`"type":"answer"`) com id, tipo, origem, itens citados, data de referência, latência, IP truncado (IPv4 /24, IPv6 /48), motivo da decisão e o HMAC-SHA256 da pergunta normalizada (`questionHmac`). A pergunta em texto não é gravada. A chave do HMAC vem de `LOG_HASH_KEY`; sem ela, a API sorteia uma ao subir, e os hashes só se comparam dentro da mesma execução.
+
+**Eventos de segurança.** A API registra (`"type":"security_event"`) 429, 400, 404, recusas por tentativa de manipulação e padrões suspeitos na URL, no corpo ou na pergunta: injeção de SQL, path traversal e caminhos de varredura como `/.env`, `/wp-login.php`, `/admin` e `/.git/`. Esses padrões só são registrados e o pedido segue normal, porque o banco usa consulta parametrizada e o motor não executa nada do que lê. Quando um IP passa de um limiar dentro da janela (`SECURITY_WINDOW_MS`, 60 s), sai um alerta (`"type":"security_alert"`): `scan` com muitos 404 (`SECURITY_SCAN_THRESHOLD`, 20), `brute_force` com muitos 400 e 429 somados (`SECURITY_BRUTE_FORCE_THRESHOLD`, 20) ou `injection` com muitos pedidos com SQL ou path traversal (`SECURITY_INJECTION_THRESHOLD`, 5). Para ver: `docker compose logs api | grep security_`. O bloqueio temporário do IP que gerou alerta (`SECURITY_BLOCK=1`, por `SECURITY_BLOCK_MS`, 10 minutos) vem desligado, porque numa sala muita gente sai pelo mesmo IP; só deve ser ligado com `TRUST_PROXY` certo.
+
 ## Base de testes
 
 São dois gabaritos, em [`packages/contract/src/fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts):
@@ -165,6 +171,7 @@ A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a respos
 - O joinha e os encaminhamentos ao atendimento ficam na memória da API, os últimos 1000 de cada, e numa linha de log com o protocolo e o motivo ("fora dos documentos", "documentos divergentes" ou "pedido na tela"). Somem quando a API reinicia, e ninguém é avisado de verdade: não há painel do atendimento.
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
 - O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as perguntas do minuto (30 no padrão do código, 32 com o `.env.example`, 120 na máquina da demo). A contagem zera quando a API reinicia.
+- As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
 - Os documentos são fictícios.
 
 ## Licenças de terceiros
