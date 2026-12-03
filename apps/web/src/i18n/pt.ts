@@ -113,6 +113,7 @@ export const pt = {
   emptyFolder: "Pasta vazia",
   handoffTag: "ENTREGUE A UMA PESSOA",
   handoffTitle: "Não vou chutar. Chamei o atendimento.",
+  handoffProtocol: (protocol: string) => `Protocolo ${protocol}`,
 
   pileTitle: "Perguntas anteriores",
   pileHint: "clique numa folha para trazer de volta",
@@ -124,7 +125,10 @@ export const pt = {
   useful: "Resposta útil",
   notUseful: "Resposta não ajudou",
   human: "Falar com uma pessoa",
+  humanCalling: "Chamando…",
   humanSent: "Atendente avisado",
+  humanSentProtocol: (protocol: string) => `protocolo ${protocol}`,
+  humanRetry: "Não consegui chamar agora. Tentar de novo",
 
   timelineLabel: "Linha do tempo",
   sheetsCount: (n: number) => `${n} FOLHAS`,

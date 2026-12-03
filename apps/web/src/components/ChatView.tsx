@@ -245,13 +245,13 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
       )}
       {answer?.kind === "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <EmptyFolder reason={answer.text} compact handoff={Boolean(answer.note)} />
+          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} />
         </section>
       )}
       {answer && (
         <Feedback
           value={conv.feedback[turn.id]}
-          sent={Boolean(conv.handedOff[turn.id]) || (answer.kind === "abstained" && Boolean(answer.note))}
+          handoff={conv.handoffOf(turn.id)}
           onRate={(v) => conv.rate(turn.id, v)}
           onHuman={() => conv.handOff(turn.id)}
         >

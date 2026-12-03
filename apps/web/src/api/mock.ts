@@ -1,4 +1,5 @@
-import { exampleAnswer, exampleDocuments, parseAsk } from "@app/contract";
+import { PROTOCOL_LENGTH, exampleAnswer, exampleDocuments, parseAsk, parseFeedback, parseHandoff, protocolFrom } from "@app/contract";
+import type { Handoff } from "@app/contract";
 import type { AppApi } from "./index";
 
 /**
@@ -12,6 +13,16 @@ const later = <T>(value: T, ms = 150): Promise<T> => new Promise((resolve) => se
 /** Quanto a Lina "procura" no exemplo: o bastante para ver as pastas se embaralhando. */
 export const MOCK_THINKING_MS = 1300;
 
+/** O atendimento do exemplo: um protocolo por resposta, guardado só nesta aba, como a API guarda na memória dela. */
+const handoffs = new Map<string, Handoff>();
+function handoffFor(answerId: string): Handoff {
+  const known = handoffs.get(answerId);
+  if (known) return known;
+  const handoff = { protocol: protocolFrom(crypto.getRandomValues(new Uint8Array(PROTOCOL_LENGTH))), createdAt: new Date().toISOString() };
+  handoffs.set(answerId, handoff);
+  return handoff;
+}
+
 export const mockApi: AppApi = {
   getHealth: () => later({ ok: true, data: "memory" }),
   getDocuments: () => later(exampleDocuments.map((doc) => ({ ...doc }))),
@@ -19,7 +30,22 @@ export const mockApi: AppApi = {
   ask: async (req) => {
     const parsed = parseAsk(req);
     if (typeof parsed === "string") throw new Error(parsed);
-    return later(exampleAnswer(parsed.question), MOCK_THINKING_MS);
+    const answer = exampleAnswer(parsed.question);
+    // como a API: o "não sei" que diz que a pergunta foi para uma pessoa já chega com o protocolo
+    if (answer.kind === "abstained" && answer.note) answer.handoff = handoffFor(answer.id);
+    return later(answer, MOCK_THINKING_MS);
+  },
+
+  feedback: async (req) => {
+    const parsed = parseFeedback(req);
+    if (typeof parsed === "string") throw new Error(parsed);
+    await later(undefined);
+  },
+
+  handoff: async (req) => {
+    const parsed = parseHandoff(req);
+    if (typeof parsed === "string") throw new Error(parsed);
+    return later(handoffFor(parsed.answerId), 400);
   },
 
   // O exemplo não tem serviço de voz, como a API sem serviço ligado (501): a tela avisa e a leitura usa a voz do navegador.

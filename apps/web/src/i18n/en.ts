@@ -105,6 +105,7 @@ export const en: Texts = {
   emptyFolder: "Empty folder",
   handoffTag: "HANDED TO A PERSON",
   handoffTitle: "I won't guess. I called the support team.",
+  handoffProtocol: (protocol: string) => `Ticket ${protocol}`,
 
   pileTitle: "Earlier questions",
   pileHint: "click a sheet to bring it back",
@@ -116,7 +117,10 @@ export const en: Texts = {
   useful: "Helpful answer",
   notUseful: "Not helpful",
   human: "Talk to a person",
+  humanCalling: "Calling…",
   humanSent: "Support notified",
+  humanSentProtocol: (protocol: string) => `ticket ${protocol}`,
+  humanRetry: "Couldn't reach support. Try again",
 
   timelineLabel: "Timeline",
   sheetsCount: (n) => `${n} SHEETS`,

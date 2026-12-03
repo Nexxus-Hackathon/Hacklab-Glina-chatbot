@@ -314,6 +314,13 @@ button { font: inherit; }
 .feedback--desk { margin-top: 4px; font-size: 14px; }
 .feedback--desk .feedback__icon { color: var(--ink-soft); }
 .feedback--desk .feedback__human { margin-left: 6px; padding: 0 16px; border-radius: 999px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
+/* avisado ou chamando: o botão vira um recado, sem cara de botão; falhou: âmbar, para tentar de novo */
+.feedback__human:disabled { cursor: default; }
+.feedback__human--sent { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.feedback__human--calling { color: var(--muted); cursor: progress; }
+.feedback__human--retry { color: var(--amber-ink); }
+/* o protocolo nunca quebra no meio: é para ler e ditar inteiro */
+.feedback__protocol, .empty__protocol { white-space: nowrap; }
 
 .retry {
   min-height: 44px;
@@ -470,6 +477,7 @@ button { font: inherit; }
 .empty__tag { color: var(--amber-ink); font-size: 12px; font-weight: 600; }
 .empty__title { font-family: var(--font-display); font-size: 22px; font-weight: 600; line-height: 1.25; }
 .empty__note { color: var(--ink-soft); font-size: 14px; }
+.empty__protocol { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
 .empty--compact { flex-direction: column; align-items: stretch; gap: 12px; padding-top: 0; }
 .empty--compact .empty__folder { flex: none; max-width: none; min-height: 0; flex-direction: row; justify-content: flex-start; gap: 12px; padding: 14px; text-align: left; transform: none; animation-name: sheet-in-small; }

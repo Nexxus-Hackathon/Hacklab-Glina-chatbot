@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { Answer, AnswerKind } from "@app/contract";
+import type { Answer, AnswerKind, FeedbackValue } from "@app/contract";
 import { api } from "../api";
 import { rateLimitWait } from "../lib/limit";
 import { refusedCount } from "../lib/lina";
+import { handoffState, revertVote, withVote } from "../lib/support";
+import type { HandoffState } from "../lib/support";
 import type { Phase } from "../lib/lina";
 
 /** Uma pergunta e o que aconteceu com ela. */
@@ -33,18 +35,21 @@ export const kindsOf = (turns: Turn[]): (AnswerKind | undefined)[] => turns.map(
 
 /**
  * A CONVERSA. Guarda as perguntas da visita (recarregar a página zera), manda cada uma para a API e lembra qual
- * resposta está no topo da mesa, o joinha e o pedido de atendimento. Uma pergunta por vez: enquanto a Lina procura,
- * um novo envio é ignorado.
+ * resposta está no topo da mesa, o joinha e o pedido de atendimento, que também vão para a API. Uma pergunta por vez:
+ * enquanto a Lina procura, um novo envio é ignorado.
  */
 export function useConversation() {
   const [mode, setMode] = useState<Mode>("normal");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<Record<string, "up" | "down">>({});
-  const [handedOff, setHandedOff] = useState<Record<string, true>>({});
+  const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>({});
+  const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>({});
   // Troca de modo no meio de uma busca: a resposta que chegar depois é de uma conversa que não existe mais
   const generation = useRef(0);
   const ask = useMutation({ mutationFn: api.ask });
+  // mutateAsync, e não mutate: cada voto e cada pedido de atendimento precisa do próprio resultado, mesmo em paralelo
+  const vote = useMutation({ mutationFn: api.feedback });
+  const callHuman = useMutation({ mutationFn: api.handoff });
 
   const pending = turns.some((turn) => turn.status === "pending");
 
@@ -97,10 +102,48 @@ export function useConversation() {
       setTurns([]);
       setSelectedId(null);
       setFeedback({});
-      setHandedOff({});
+      setHandoffs({});
     },
     [ask],
   );
+
+  /** O joinha: marca na hora e manda para a API. Se ela não registrar, o botão volta a como estava. */
+  const rate = useCallback(
+    (id: string, value: FeedbackValue) => {
+      const answer = turns.find((turn) => turn.id === id)?.answer;
+      const previous = feedback[id];
+      if (!answer || previous === value) return;
+      const gen = generation.current;
+      setFeedback((all) => withVote(all, id, value));
+      vote.mutateAsync({ answerId: answer.id, value }).catch(() => {
+        if (gen === generation.current) setFeedback((all) => revertVote(all, id, value, previous));
+      });
+    },
+    [turns, feedback, vote],
+  );
+
+  /** "Falar com uma pessoa": chamando, até a API devolver o protocolo ou falhar (aí dá para tentar de novo). */
+  const handOff = useCallback(
+    (id: string) => {
+      const answer = turns.find((turn) => turn.id === id)?.answer;
+      if (!answer) return;
+      const state = handoffState(handoffs[id], answer);
+      if (state.status === "pending" || state.status === "done") return;
+      const gen = generation.current;
+      const settle = (next: HandoffState) => {
+        if (gen === generation.current) setHandoffs((all) => ({ ...all, [id]: next }));
+      };
+      settle({ status: "pending" });
+      callHuman
+        .mutateAsync({ answerId: answer.id, question: answer.question })
+        .then((handoff) => settle({ status: "done", protocol: handoff.protocol }))
+        .catch(() => settle({ status: "error" }));
+    },
+    [turns, handoffs, callHuman],
+  );
+
+  /** O atendimento de uma resposta, já contando o encaminhamento que a API fez no "não sei". */
+  const handoffOf = useCallback((id: string) => handoffState(handoffs[id], turns.find((turn) => turn.id === id)?.answer), [handoffs, turns]);
 
   const selected = turns.find((turn) => turn.id === selectedId) ?? turns[turns.length - 1];
 
@@ -112,13 +155,13 @@ export function useConversation() {
     selected,
     score: refusedCount(kindsOf(turns)),
     feedback,
-    handedOff,
     send,
     retry,
     restart,
     select: setSelectedId,
-    rate: (id: string, value: "up" | "down") => setFeedback((all) => ({ ...all, [id]: value })),
-    handOff: (id: string) => setHandedOff((all) => ({ ...all, [id]: true })),
+    rate,
+    handOff,
+    handoffOf,
   };
 }
 
