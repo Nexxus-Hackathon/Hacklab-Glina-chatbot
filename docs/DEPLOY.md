@@ -15,9 +15,12 @@ O caminho inteiro, na ordem, para a máquina da demo. As seções seguintes expl
 | O quê | Valor |
 |---|---|
 | IP da máquina | `[PREENCHER: IP da máquina]` |
-| Domínio | `[PREENCHER: domínio do time]`, ou `[PREENCHER: IP].sslip.io` enquanto não houver domínio |
+| Domínio | `[PREENCHER: domínio do time]`, ou o IP com hífens no lugar dos pontos e `.sslip.io` no fim enquanto não houver domínio (`203.0.113.10` vira `203-0-113-10.sslip.io`) |
 | `ASK_RATE_LIMIT` no `.env` | `120`. O placar do gabarito manda 32 perguntas de uma vez, e quem está na mesma rede Wi-Fi sai pelo mesmo IP e divide o mesmo limite. Com o valor do `.env.example` (32), uma pergunta no chat no mesmo minuto já faz o placar pausar no palco |
-| `DEV_ROUTES` no `.env` | `0`. Tira do ar `POST /api/dev/seed` e `POST /api/dev/reset` (respondem 404): na máquina pública, qualquer visitante poderia apagar os itens |
+| `DEV_ROUTES` no `.env` | `0`. Tira do ar `POST /api/dev/seed` e `POST /api/dev/reset` (respondem 404): na máquina pública, qualquer visitante poderia apagar os itens. O `docker-compose.yml` liga as rotas quando a variável falta, então ela precisa estar no `.env` |
+| `TRUST_PROXY` no `.env` | `2`: o Caddy e o nginx do front ficam na frente da API |
+| `VITE_API_MODE` no `.env` | `http`: o front pergunta à API, não ao motor de exemplo do navegador |
+| `VITE_VOICE_MODE` no `.env` | `off`: a demo pública sai sem voz |
 | `health` esperado | `{"ok":true,"data":"memory"}`. Certo para a demo: a Lina não usa o banco, só os itens de exemplo usam |
 
 **1. Preparar a máquina** (uma vez, com um usuário que tenha sudo; muitos provedores não deixam entrar como root). O script não precisa do repositório: copie só ele.
@@ -40,13 +43,14 @@ sudo -iu deploy
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub   # colar em Settings > Deploy keys, sem escrita
 git clone git@github.com:Nexxus-Hackathon/Hacklab-Glina-chatbot.git app && cd app
 cp .env.example .env
-sed -i 's/^ASK_RATE_LIMIT=.*/ASK_RATE_LIMIT=120/; s/^DEV_ROUTES=.*/DEV_ROUTES=0/' .env
+sed -i 's/^ASK_RATE_LIMIT=.*/ASK_RATE_LIMIT=120/; s/^DEV_ROUTES=.*/DEV_ROUTES=0/; s/^TRUST_PROXY=.*/TRUST_PROXY=2/; s/^VITE_API_MODE=.*/VITE_API_MODE=http/; s/^VITE_VOICE_MODE=.*/VITE_VOICE_MODE=off/' .env
+grep -E '^(ASK_RATE_LIMIT|DEV_ROUTES|TRUST_PROXY|VITE_API_MODE|VITE_VOICE_MODE)=' .env   # confere as cinco linhas da tabela
 bash deploy/vm/deploy.sh
 ```
 
 O deploy termina com `No ar: {"ok":true,"data":"memory"}` e `A Lina respondeu à pergunta de teste.`
 
-**3. HTTPS** (de volta ao usuário com sudo: `exit` sai do `deploy`). Troque `[PREENCHER: domínio]` pelo domínio ou por `[PREENCHER: IP].sslip.io`, que aponta para o IP sem registrar nada.
+**3. HTTPS** (de volta ao usuário com sudo: `exit` sai do `deploy`). Troque `[PREENCHER: domínio]` pelo domínio ou pelo endereço do sslip.io da tabela (`203-0-113-10.sslip.io` para o IP `203.0.113.10`), que aponta para o IP sem registrar nada. O Caddy tira o certificado do sslip.io como de qualquer domínio, desde que as portas 80 e 443 estejam abertas.
 
 ```bash
 sed 's/exemplo.com, www.exemplo.com/[PREENCHER: domínio]/' /home/deploy/app/deploy/vm/Caddyfile | sudo tee /etc/caddy/Caddyfile
