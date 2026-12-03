@@ -140,14 +140,18 @@ docker compose -f docker-compose.dev.yml run --rm dev npm run gabarito -w @app/a
 # ou, com Node 22+: npm run gabarito -w @app/api
 ```
 
+Na tabela por conjunto (usada neste relatório e na avaliação por HTTP), `scoreCase` confere tipo, item esperado, citação literal (`quoteIsLiteral`: trecho não vazio contido no item com espaços juntados) e trechos obrigatórios/proibidos (`mustMention` / `mustNotMention`). A conferência completa das 20 linhas do relatório do motor (`version`, `quote`, `previous`, `text` e `textStartsWith`) continua no teste por linha em `apps/api/src/gabarito.test.ts`.
+
+Nessa métrica por conjunto, **regra inventada** é mais ampla que a de `scoreAnswer` usada no placar da tela (que verifica apenas citação não literal e fonte quando devia abster): além desses casos, também conta como regra inventada mencionar um trecho proibido (`mustNotMention`), responder `answered` com citação fora do esperado (ou sem citação), ou responder/citar onde o esperado era abstenção.
+
 Resultado atual por conjunto, como o comando imprime:
 
 | conjunto | respondíveis | abstenção | recusa | citação | regra inventada |
 |---|---|---|---|---|---|
 | Placar (32) | 16/16 [80.6%–100.0%] | 11/11 [74.1%–100.0%] | 5/5 [56.6%–100.0%] | 32/32 [89.3%–100.0%] | 0/32 [0.0%–10.7%] |
-| Relatório do motor (20) | 11/11 [74.1%–100.0%] | 4/4 [51.0%–100.0%] | 5/5 [56.6%–100.0%] | 20/20 [83.9%–100.0%] | 0/20 [0.0%–16.1%] |
+| Relatório do motor (20; tipo, item e menções) | 11/11 [74.1%–100.0%] | 4/4 [51.0%–100.0%] | 5/5 [56.6%–100.0%] | 20/20 [83.9%–100.0%] | 0/20 [0.0%–16.1%] |
 | Variantes (V1-V8) | 2/2 [34.2%–100.0%] | 4/4 [51.0%–100.0%] | 2/2 [34.2%–100.0%] | 8/8 [67.6%–100.0%] | 0/8 [0.0%–32.4%] |
-| Polaridade (P01-P07) | 6/7 [48.7%–97.4%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 0/7 [0.0%–35.4%] |
+| Polaridade (P01-P07) | 6/7 [48.7%–97.4%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 1/7 [2.6%–51.3%] |
 | Fora da amostra (H01-H25) | 2/12 [4.7%–44.8%] | 8/8 [67.6%–100.0%] | 0/5 [0.0%–43.4%] | 10/25 [23.4%–59.3%] | 0/25 [0.0%–13.3%] |
 
 Resumo e matriz das 20 perguntas do relatório do motor:
@@ -168,16 +172,31 @@ Resumo e matriz das 20 perguntas do relatório do motor:
 | abstained | 0 | 4 | 0 |
 | refused | 0 | 0 | 5 |
 
-- Em Polaridade (P01–P07), o motor acerta 6/7 hoje (P07, "Posso resgatar com 60 dias?", ainda é tratado como regra antiga).
+- Em Polaridade (P01–P07), o motor acerta 6/7 hoje (`P07`, "Posso resgatar com 60 dias?", ainda responde como regra antiga dizendo `"Não"`).
 - Em Fora da amostra (H01–H25), os 15 erros saíram todos como "não sei": zero regra inventada.
 
-Para avaliar uma API no ar por HTTP (espaçando as chamadas pelo limite por minuto, esperando em `429`, enviando `referenceDate` quando houver, medindo latência `p50`/`p95` e contando `meta.origin`):
+Para avaliar uma API no ar por HTTP:
 
 ```bash
-npm run avaliacao -w @app/api -- --url http://127.0.0.1:3000/api [--set placar|relatorio|variantes|polaridade|heldout|todos] [--out caminho]
+npm run avaliacao -w @app/api -- --url http://127.0.0.1:3000/api --set todos
+# sem Node na máquina, com o compose dev no ar:
+docker compose -f docker-compose.dev.yml exec dev npm run avaliacao -w @app/api -- --url http://127.0.0.1:3000/api
 ```
 
-Por padrão, o comando grava o JSON e a tabela Markdown no diretório temporário do sistema (fora do repositório).
+O comando precisa da API acessível pela `--url` informada: com `docker compose up -d --build` ou `docker compose -f docker-compose.dev.yml up`, o padrão `http://127.0.0.1:3000/api` já atende na própria máquina (ou `http://127.0.0.1:8080/api` pelo nginx; em `docker compose -f docker-compose.dev.yml run --rm dev ...`, use `--url http://dev:3000/api`).
+
+Opções da avaliação HTTP (`node apps/api/dist/avaliacao.js --help` imprime a ajuda direto, porque o `npm` intercepta `--help`/`-h`):
+
+- `--url <url>`: endereço base da API (padrão: `http://127.0.0.1:3000/api`).
+- `--set <nome>`: `placar`, `relatorio`, `variantes` (inclui `V1`–`V8` e `Polaridade` `P01`–`P07`), `polaridade` (só `P01`–`P07`), `heldout` ou `todos` (padrão: `todos`, 92 perguntas — leva cerca de 3,5 minutos no espaçamento padrão).
+- `--out <caminho>`: pasta (grava `avaliacao.json` e `avaliacao.md`), arquivo `.json` ou `.md` (grava o par `.json` e `.md` com o mesmo prefixo), ou omitido (diretório temporário fora do repositório).
+- `--delay-ms <ms>`: pausa entre perguntas em milissegundos (padrão: `2150`, ~28 perguntas/min para respeitar o limite padrão de 30/min).
+- `--rpm <n>`: calcula `--delay-ms` para `n` perguntas por minuto (`0` desliga o intervalo).
+- `--max-retries <n>`: tentativas extras quando a API responde `429` (padrão: `5`, aguardando `retryAfter`).
+- `--timeout-ms <ms>`: tempo máximo de cada chamada HTTP (padrão: `15000`).
+- `-h`, `--help`: mostra a ajuda ao chamar `node apps/api/dist/avaliacao.js --help`.
+
+O script envia `referenceDate` quando o caso define data, mede latência `p50`/`p95` e contabiliza `meta.origin` (`rule`, `ai`, `ai-fallback`) e a fração sem IA apenas quando a resposta traz o campo `meta` (hoje a API responde sem `meta`, contabilizado como `sem-meta`). Erro de rede, timeout, `429` esgotado ou corpo inválido numa pergunta fica registrado naquele caso sem interromper o restante, gravando o resultado parcial ao final.
 
 ## Trabalho futuro: voz
 
