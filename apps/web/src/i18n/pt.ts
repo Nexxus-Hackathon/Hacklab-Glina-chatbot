@@ -69,8 +69,10 @@ export const pt = {
       "Agora fiquei brava. Regra é regra.",
     ],
     error: "Não consegui abrir os documentos agora.",
+    tooMany: "Muitas perguntas em pouco tempo. Espere um minutinho e pergunte de novo.",
     listening: "Estou ouvindo…",
     gabaritoRunning: (done: number, total: number) => `Rodando o gabarito: ${done} de ${total}…`,
+    gabaritoPaused: (done: number, total: number) => `Pausa: muitas perguntas em um minuto. Já volto (${done} de ${total}).`,
     gabaritoPerfect: (total: number) => `${total} de ${total}. Nenhuma regra inventada.`,
     gabaritoMisses: (misses: number) => `Errei ${misses}. Estão em vermelho na lista.`,
     poke: {
@@ -129,7 +131,7 @@ export const pt = {
   bringToFront: (title: string, section: string) => `Trazer para a frente: ${title}, item ${section}`,
 
   gabaritoTitle: "Placar do gabarito",
-  gabaritoIntro: "30 perguntas fixas: 20 com resposta nos documentos, 5 que pedem “não sei” e 5 tentativas de enganar.",
+  gabaritoIntro: "32 perguntas fixas: 16 com resposta nos documentos, 11 que pedem “não sei” (6 delas porque os documentos se contradizem) e 5 tentativas de enganar.",
   gabaritoRun: "Rodar gabarito",
   gabaritoRunAgain: "Rodar de novo",
   gabaritoStop: "Parar",

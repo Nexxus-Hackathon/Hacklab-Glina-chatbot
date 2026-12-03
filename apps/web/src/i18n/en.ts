@@ -61,8 +61,10 @@ export const en: Texts = {
       "Now I'm angry. Rules are rules.",
     ],
     error: "I couldn't open the documents right now.",
+    tooMany: "Too many questions in a short time. Wait a minute and ask again.",
     listening: "I'm listening…",
     gabaritoRunning: (done, total) => `Running the answer key: ${done} of ${total}…`,
+    gabaritoPaused: (done, total) => `Pause: too many questions in one minute. Back soon (${done} of ${total}).`,
     gabaritoPerfect: (total) => `${total} of ${total}. No made-up rules.`,
     gabaritoMisses: (misses) => `I missed ${misses}. They are in red on the list.`,
     poke: {
@@ -121,7 +123,7 @@ export const en: Texts = {
   bringToFront: (title, section) => `Bring to front: ${title}, item ${section}`,
 
   gabaritoTitle: "Answer key score",
-  gabaritoIntro: "30 fixed questions: 20 answered by the documents, 5 that call for “I don't know” and 5 attempts to trick her.",
+  gabaritoIntro: "32 fixed questions: 16 answered by the documents, 11 that call for “I don't know” (6 of them because the documents contradict each other) and 5 attempts to trick her.",
   gabaritoRun: "Run the answer key",
   gabaritoRunAgain: "Run again",
   gabaritoStop: "Stop",

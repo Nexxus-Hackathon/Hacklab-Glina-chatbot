@@ -1,33 +1,51 @@
 import { describe, expect, it } from "vitest";
-import { citationFor, exampleAnswer, exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
+import { answerQuestion, citationFor, exampleAnswer, exampleGabarito, gabaritoScore, scoreAnswer } from "@app/contract";
 import type { Answer } from "@app/contract";
+import { en } from "../i18n/en";
+import { pt } from "../i18n/pt";
 
 const NOW = new Date("2026-12-02T15:00:00.000Z");
 
 const run = (now: Date) => exampleGabarito.map((c) => scoreAnswer(c, exampleAnswer(c.question, now)));
 
 describe("placar do gabarito", () => {
-  it("O gabarito: 30 perguntas, 20 com resposta, 5 de 'não sei' e 5 tentativas de enganar", () => {
-    expect(exampleGabarito).toHaveLength(30);
-    expect(new Set(exampleGabarito.map((c) => c.id)).size).toBe(30);
+  it("O gabarito: 32 perguntas, 16 com resposta, 11 de 'não sei' (6 por documentos divergentes) e 5 tentativas de enganar", () => {
+    expect(exampleGabarito).toHaveLength(32);
+    expect(new Set(exampleGabarito.map((c) => c.id)).size).toBe(32);
     const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
-    expect([count("answered"), count("abstained"), count("refused")]).toEqual([20, 5, 5]);
+    expect([count("answered"), count("abstained"), count("refused")]).toEqual([16, 11, 5]);
     for (const c of exampleGabarito) {
       if (c.expect.kind === "abstained") expect(c.expect.citations).toBeUndefined();
       else for (const ref of c.expect.citations ?? []) expect(citationFor(ref)).not.toBeNull();
     }
   });
 
-  it("No CI: o motor de exemplo faz 30/30, sem regra inventada", () => {
+  it("O placar diz na tela as contas do gabarito, nos dois idiomas", () => {
+    const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
+    expect(pt.gabaritoIntro).toBe(
+      `${exampleGabarito.length} perguntas fixas: ${count("answered")} com resposta nos documentos, ${count("abstained")} que pedem “não sei” (6 delas porque os documentos se contradizem) e ${count("refused")} tentativas de enganar.`,
+    );
+    expect(en.gabaritoIntro).toBe(
+      `${exampleGabarito.length} fixed questions: ${count("answered")} answered by the documents, ${count("abstained")} that call for “I don't know” (6 of them because the documents contradict each other) and ${count("refused")} attempts to trick her.`,
+    );
+  });
+
+  it("No CI: o motor de exemplo faz 32/32, sem regra inventada", () => {
     const results = run(NOW);
     const misses = results.filter((r) => !r.ok).map((r) => r.caseId);
     expect(misses).toEqual([]);
     expect(gabaritoScore(exampleGabarito, results)).toEqual({
-      answered: { ok: 20, total: 20 },
-      abstained: { ok: 5, total: 5 },
+      answered: { ok: 16, total: 16 },
+      abstained: { ok: 11, total: 11 },
       refused: { ok: 5, total: 5 },
       invented: 0,
     });
+  });
+
+  it("No CI: o motor da API também faz 32/32, sem regra inventada", () => {
+    const results = exampleGabarito.map((c) => scoreAnswer(c, answerQuestion(c.question, { id: c.id, now: NOW })));
+    expect(results.filter((r) => !r.ok).map((r) => r.caseId)).toEqual([]);
+    expect(results.filter((r) => r.invented)).toEqual([]);
   });
 
   it("No CI: o resultado continua o mesmo com o passar dos dias", () => {
@@ -54,8 +72,8 @@ describe("placar do gabarito", () => {
   it("placar parcial: pergunta ainda sem resultado conta no total, não nos acertos", () => {
     const firstThree = run(NOW).slice(0, 3);
     expect(gabaritoScore(exampleGabarito, firstThree)).toEqual({
-      answered: { ok: 3, total: 20 },
-      abstained: { ok: 0, total: 5 },
+      answered: { ok: 3, total: 16 },
+      abstained: { ok: 0, total: 11 },
       refused: { ok: 0, total: 5 },
       invented: 0,
     });

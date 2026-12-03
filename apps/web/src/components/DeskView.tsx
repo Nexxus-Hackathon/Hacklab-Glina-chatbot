@@ -62,8 +62,9 @@ export function DeskView({
     trick: conv.trick,
     question: turn?.question,
     anger,
-    gabarito: gab.status ? { status: gab.status, done: gab.done, total: gab.total, misses: gab.misses } : null,
+    gabarito: gab.status ? { status: gab.status, done: gab.done, total: gab.total, misses: gab.misses, paused: gab.paused } : null,
     listening,
+    limited: turn?.limited,
   });
   // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : followed;

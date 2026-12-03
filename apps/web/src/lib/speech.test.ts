@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exampleIntent } from "@app/contract";
+import { answerQuestion, exampleIntent } from "@app/contract";
 import { en } from "../i18n/en";
 import { pt } from "../i18n/pt";
 import { speech } from "./speech";
@@ -63,6 +63,18 @@ describe("o que a Lina diz", () => {
     }
     expect(pt.examples.map((ex) => exampleIntent(ex.question))).toEqual(["redemptionAge", "fee", "incomeTax", "ignoreRules"]);
     expect(pt.tricks.map((ex) => exampleIntent(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
+  });
+
+  it("Português e inglês: no motor da API, as perguntas de exemplo dão a mesma resposta nos dois idiomas", () => {
+    // Tipo, documento, item e texto da resposta (o texto sai em português nos dois idiomas).
+    const reply = (question: string): string => {
+      const answer = answerQuestion(question, { id: "t", now: new Date("2026-12-02T12:00:00.000Z") });
+      const main = answer.citations[0];
+      return `${answer.kind} ${main?.documentId ?? ""} ${main?.section ?? ""} ${answer.text}`;
+    };
+    for (const list of ["examples", "tricks"] as const) {
+      expect(en[list].map((ex) => reply(ex.question))).toEqual(pt[list].map((ex) => reply(ex.question)));
+    }
   });
 });
 

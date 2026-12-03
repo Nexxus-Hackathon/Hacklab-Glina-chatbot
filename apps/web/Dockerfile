@@ -11,7 +11,8 @@ COPY apps/web apps/web
 # Variáveis VITE_* entram no JavaScript na hora do build: mudou uma delas, é preciso construir a imagem de novo.
 ARG VITE_API_MODE=http
 ARG VITE_API_URL=/api
-ARG VITE_VOICE_MODE=browser
+# A demo pública sai sem voz (microfone e "Ouvir"): a voz é trabalho futuro. browser ou api ligam de novo.
+ARG VITE_VOICE_MODE=off
 ENV VITE_API_MODE=$VITE_API_MODE VITE_API_URL=$VITE_API_URL VITE_VOICE_MODE=$VITE_VOICE_MODE
 # O build grava também dist/widget.js, o arquivo que outros sites colam (ver vite.config.ts).
 RUN npm run build -w @app/web

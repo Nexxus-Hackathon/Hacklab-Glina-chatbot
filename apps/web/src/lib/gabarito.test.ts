@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GabaritoScore } from "@app/contract";
 import { en } from "../i18n/en";
 import { pt } from "../i18n/pt";
-import { chunk, gabaritoStatus, okCount } from "./gabarito";
+import { GABARITO_LIMIT_BUDGET_MS, GabaritoStopped, askUntilAllowed, chunk, gabaritoStatus, okCount } from "./gabarito";
 import { linaLook } from "./lina";
 import { speech } from "./speech";
 import type { SpeechInput } from "./speech";
@@ -50,5 +50,50 @@ describe("placar do gabarito na tela", () => {
   it("Português e inglês: as falas do placar existem nos dois idiomas", () => {
     expect(en.say.gabaritoPerfect(30)).not.toBe(pt.say.gabaritoPerfect(30));
     expect(en.gabaritoRows).toHaveProperty("invented");
+  });
+});
+
+describe("placar e o limite de perguntas da API", () => {
+  const limited = () => Object.assign(new Error("429"), { status: 429, retryAfter: 10 });
+
+  it("Limite no meio do placar: a pergunta espera quantas vezes for preciso e conta a resposta", async () => {
+    let calls = 0;
+    const waits: number[] = [];
+    const answer = await askUntilAllowed(
+      async () => {
+        calls += 1;
+        if (calls <= 5) throw limited();
+        return "resposta";
+      },
+      { sleep: async (ms) => void waits.push(ms), isCurrent: () => true, budgetMs: GABARITO_LIMIT_BUDGET_MS },
+    );
+    expect(answer).toBe("resposta");
+    expect(calls).toBe(6);
+    expect(waits).toEqual([10_000, 10_000, 10_000, 10_000, 10_000]);
+  });
+
+  it("Placar parado durante a espera: nenhuma pergunta sai depois", async () => {
+    let current = true;
+    let calls = 0;
+    const run = askUntilAllowed(
+      async () => {
+        calls += 1;
+        throw limited();
+      },
+      { sleep: async () => void (current = false), isCurrent: () => current, budgetMs: GABARITO_LIMIT_BUDGET_MS },
+    );
+    await expect(run).rejects.toBeInstanceOf(GabaritoStopped);
+    expect(calls).toBe(1);
+  });
+
+  it("Outro erro (API fora do ar) não espera; limite que não passa no tempo máximo vira erro", async () => {
+    const waits: number[] = [];
+    const sleep = async (ms: number) => void waits.push(ms);
+    const down = Object.assign(new Error("500"), { status: 500 });
+    await expect(askUntilAllowed(async () => Promise.reject(down), { sleep, isCurrent: () => true, budgetMs: 60_000 })).rejects.toBe(down);
+    expect(waits).toEqual([]);
+    await expect(askUntilAllowed(async () => Promise.reject(limited()), { sleep, isCurrent: () => true, budgetMs: 30_000 })).rejects.toMatchObject({ status: 429 });
+    expect(waits).toEqual([10_000, 10_000, 10_000]);
+    expect(GABARITO_LIMIT_BUDGET_MS).toBeGreaterThanOrEqual(120_000);
   });
 });

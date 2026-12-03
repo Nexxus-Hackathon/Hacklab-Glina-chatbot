@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Answer, AnswerKind } from "@app/contract";
 import { api } from "../api";
+import { rateLimitWait } from "../lib/limit";
 import { refusedCount } from "../lib/lina";
 import type { Phase } from "../lib/lina";
 
@@ -11,6 +12,8 @@ export interface Turn {
   question: string;
   status: "pending" | "done" | "error";
   answer?: Answer;
+  /** O erro foi o limite da API (429): a tela pede para esperar um pouco, em vez de dizer que algo quebrou. */
+  limited?: boolean;
 }
 
 export type Mode = "normal" | "trick";
@@ -53,7 +56,7 @@ export function useConversation() {
       };
       ask.mutate(
         { question },
-        { onSuccess: (answer) => settle({ status: "done", answer }), onError: () => settle({ status: "error" }) },
+        { onSuccess: (answer) => settle({ status: "done", answer }), onError: (error) => settle({ status: "error", limited: rateLimitWait(error) !== null }) },
       );
     },
     [ask],

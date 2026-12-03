@@ -43,6 +43,8 @@ Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy
 
 O Caddy tira o certificado sozinho. Sem domínio ainda, a aplicação responde por HTTP no IP da máquina. Com a Cloudflare na frente, veja os comentários do Caddyfile.
 
+O limite de perguntas por IP depende de a API achar o IP de quem pergunta. Com Caddy e nginx na frente, `TRUST_PROXY=2` (o padrão). Com a Cloudflare na frente do Caddy, o Caddy vê o IP da Cloudflare: sem configurar o Caddy para confiar nela (`trusted_proxies`) e somar um em `TRUST_PROXY`, os visitantes dividem o limite dos poucos IPs da Cloudflare.
+
 ## 3. Publicar
 
 Da máquina, na pasta `app`:
@@ -97,6 +99,7 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 | `deploy.sh` para no `git pull` | Alguém editou arquivo dentro da pasta, na máquina | `git status` na máquina; desfaça a mudança. A máquina só recebe o que está no GitHub |
 | Página abre, `/api` responde 502 | A API não subiu ou ainda está esperando o banco | `docker compose logs api` |
 | `health` mostra `"data":"memory"` | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo |
+| O microfone e o "Ouvir" aparecem na demo | `.env` antigo com `VITE_VOICE_MODE=browser` (a demo pública sai sem voz) | `VITE_VOICE_MODE=off` no `.env` e o deploy de novo |
 | Mudei o `.env` e nada mudou | As variáveis `VITE_*` entram no build; as outras, quando o container é recriado | `docker compose up -d --build` |
 | O Docker diz que a porta está em uso | Outra coisa na 8080 ou na 3000 | `WEB_PORT` e `API_PORT` no `.env` (e a porta no Caddyfile) |
 | Workflow falha com `Permission denied` | Chave errada no secret, ou a pública não está na máquina | Refaça o passo 4 |

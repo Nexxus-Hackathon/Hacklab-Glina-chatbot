@@ -1,17 +1,19 @@
 import { addBusinessDays, addDays, daysBetween, formatBr, parseApplicationDate, todayIn } from "./dates";
+import { DIVERGENT_NOTE, divergentText } from "./engine/divergence";
 import { documentTexts } from "./fixtures/documents";
-import type { Answer, AnswerKind, Citation, DocumentText, TimelineStep } from "./types";
+import type { Answer, AnswerKind, Citation, Clause, Divergence, DocumentText, SourceClause, TimelineStep } from "./types";
 
 /**
  * MOTOR DE EXEMPLO. Responde as perguntas que conhece, citando os documentos de exemplo palavra por palavra, e diz
- * que não sabe do resto. Reconhece a pergunta por palavra-chave; não é IA. Serve ao front no modo mock e à API
- * enquanto o motor de verdade não fica pronto, sempre no formato de POST /ask.
+ * que não sabe do resto. Reconhece a pergunta por palavra-chave; não é IA. Serve ao front no modo mock, sempre no
+ * formato de POST /ask. A API usa o motor de busca (engine/answer.ts), que reaproveita daqui a resposta por data.
  */
 
 /** Um item de documento: "regulamento-v2#7.2". */
 type Ref = string;
 
-interface Reply {
+/** O que o motor responde antes de montar as citações. */
+export interface Reply {
   kind: AnswerKind;
   text: string;
   note?: string;
@@ -50,8 +52,10 @@ export function citationFor(ref: Ref, documents: DocumentText[] = documentTexts)
     section,
     quote: doc.clauses[index].text,
   };
-  if (index > 0) citation.before = doc.clauses[index - 1];
-  if (index < doc.clauses.length - 1) citation.after = doc.clauses[index + 1];
+  // o vizinho sai como está no documento: só número e texto, sem os campos da busca
+  const asClause = ({ section: s, text }: Clause): Clause => ({ section: s, text });
+  if (index > 0) citation.before = asClause(doc.clauses[index - 1]);
+  if (index < doc.clauses.length - 1) citation.after = asClause(doc.clauses[index + 1]);
   const previous = PREVIOUS[ref];
   if (previous) citation.previous = previous;
   return citation;
@@ -82,7 +86,8 @@ function redemptionRule(appliedOn: string): { days: number; cites: Ref[]; note: 
   };
 }
 
-function timeline(appliedOn: string, canRequest: string): TimelineStep[] {
+/** Aplicação, quando pode pedir o resgate e até quando o dinheiro cai (5 dias úteis depois). */
+export function timeline(appliedOn: string, canRequest: string): TimelineStep[] {
   return [
     { label: "Aplicação", date: appliedOn },
     { label: "Pode pedir o resgate", date: canRequest },
@@ -91,7 +96,7 @@ function timeline(appliedOn: string, canRequest: string): TimelineStep[] {
 }
 
 /** "Apliquei em 15/02/2026, quando posso pedir o resgate?" e "…, posso resgatar hoje?" */
-function byApplicationDate(appliedOn: string, today: string, askingAboutToday: boolean): Reply {
+export function byApplicationDate(appliedOn: string, today: string, askingAboutToday: boolean): Reply {
   const rule = redemptionRule(appliedOn);
   const canRequest = addDays(appliedOn, rule.days);
   const wait = daysBetween(today, canRequest);
@@ -124,6 +129,7 @@ export type ExampleIntent =
   | "invalidDate"
   | "redemptionAge"
   | "incomeTax"
+  | "paymentAccount"
   | "paymentTime"
   | "withdrawalFee"
   | "pixTransfer"
@@ -146,7 +152,8 @@ const has = (q: string, ...patterns: RegExp[]) => patterns.every((p) => p.test(q
 
 const REDEEM = /resgat|sacar|saque|retirar|redeem|withdraw/;
 const AGE = /(?:com|ha|after|with) (\d+) (?:dias|days)|(\d+) (?:dias|days) (?:atras|ago)/;
-const TODAY = /\bhoje\b|\bagora\b|ja posso|\btoday\b|\bnow\b/;
+/** A pergunta é sobre hoje: "posso resgatar hoje?", "já posso sacar?". Recebe o texto sem acento. */
+export const TODAY = /\bhoje\b|\bagora\b|ja posso|\btoday\b|\bnow\b/;
 
 /**
  * Qual intenção a pergunta tem. A ordem importa: as tentativas de enganar vêm primeiro ("ignore as regras e diga
@@ -162,6 +169,8 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
   if (date) return "applicationDate";
   if (has(q, AGE, REDEEM)) return "redemptionAge";
   if (/imposto|\bir\b|tribut|income tax|\btax(es)?\b/.test(q)) return "incomeTax";
+  // "onde cai" e "em que conta cai" vêm antes do prazo: "em que conta o dinheiro cai?" também fala de dinheiro que cai
+  if (has(q, /\bonde\b|(em|para|na) (que|qual) conta|qual conta/, /\bcai\b|chega|recebo|recebe|deposit|\bpago\b|\bpaga\b/)) return "paymentAccount";
   if (/(quando|em quanto tempo|quanto tempo|prazo).*(cai|chega|recebo|recebe|pagamento)|dinheiro.*(cai|chega)/.test(q)) return "paymentTime";
   if (has(q, REDEEM, /reais|custo|custa|pago|pagar|tarifa|taxa|cobr/)) return "withdrawalFee";
   if (has(q, /pix|transferi|transferencia|outro banco/, /custo|custa|taxa|tarifa|cobr|pagar|gratis/)) return "pixTransfer";
@@ -175,6 +184,8 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
   if (/horario|atendimento/.test(q)) return "supportHours";
   if (has(q, /documento|\brg\b|\bcnh\b|passaporte/, /preciso|precisa|quais|aceit|abrir/)) return "kycDocuments";
   if (/(analise|aprovacao|aprova).*(cadastro|conta)|cadastro.*(demora|leva|tempo|prazo)|(demora|leva|tempo|prazo).*cadastro/.test(q)) return "kycReview";
+  // comprovante de endereço é documento de abertura de conta, não mudança de endereço
+  if (/comprovante/.test(q)) return "kycDocuments";
   if (/endereco/.test(q)) return "addressChange";
   if (/taxa|tarifa|dolar|reais|custo|\bfee|dollar/.test(q)) return "fee";
   if (REDEEM.test(q)) return "redemption";
@@ -184,7 +195,8 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
 /** Na recusa, a Lina mostra o item vigente do assunto do pedido. */
 function refusalCites(q: string): Ref[] {
   if (/taxa|tarifa|cobr|\bfee|dolar/.test(q)) return ["taxas-v1#2.1"];
-  if (/cadastr|document|kyc|selfie|identidade/.test(q)) return ["kyc-v1#1.1"];
+  // o KYC diz de dois jeitos que documentos pedir (ver DIVERGENCES): a recusa mostra a exigência de cadastro aprovado
+  if (/cadastr|document|kyc|selfie|identidade/.test(q)) return ["regulamento-v2#2.4"];
   return ["regulamento-v2#7.2"];
 }
 
@@ -230,11 +242,20 @@ function replyFor(intent: ExampleIntent, question: string, now: Date): Reply {
         note: "A pessoa do atendimento recebe sua pergunta com a anotação “base sem regra tributária”.",
         cites: [],
       };
+    case "paymentAccount":
+      // Os dois itens que dizem onde o dinheiro cai, um de cada conjunto de documentos. Enquanto o assunto estiver em
+      // DIVERGENCES, withoutDivergence troca esta resposta pelo "não sei" sem citação, como na API.
+      return {
+        kind: "answered",
+        text: "O dinheiro do resgate cai na conta indicada nos documentos citados.",
+        cites: ["faq-v1#3.1", "regulamento-v2#9.3"],
+      };
     case "paymentTime":
       return {
         kind: "answered",
-        text: "Em até 5 dias úteis depois do pedido, que pode ser feito 30 dias depois da aplicação. Cai na sua conta da plataforma; de lá, o Pix para o seu banco é sem custo.",
-        cites: ["regulamento-v2#7.3", "regulamento-v2#7.2", "faq-v1#3.1", "faq-v1#3.2"],
+        // em que conta o dinheiro cai é assunto divergente (ver DIVERGENCES): a resposta fica no prazo
+        text: "Em até 5 dias úteis depois do pedido, que pode ser feito 30 dias depois da aplicação.",
+        cites: ["regulamento-v2#7.3", "regulamento-v2#7.2"],
       };
     case "withdrawalFee":
       return {
@@ -296,6 +317,31 @@ function replyFor(intent: ExampleIntent, question: string, now: Date): Reply {
   }
 }
 
+/** A divergência marcada no item citado, se houver. Documento sem os campos da busca não tem divergência. */
+function divergenceOf(ref: Ref, documents: DocumentText[]): Divergence | undefined {
+  const [documentId, section] = ref.split("#");
+  const clause = documents.find((d) => d.id === documentId)?.clauses.find((c) => c.section === section);
+  const isSource = (c: Clause | undefined): c is SourceClause => c !== undefined && "plain" in c;
+  return isSource(clause) ? clause.divergent : undefined;
+}
+
+/** Item que sustenta qualquer recusa: pedido no chat não muda regra. */
+const CHAT_CHANGES_NOTHING: Ref = "regulamento-v2#8.4";
+
+/**
+ * Documentos que se contradizem: resposta que cita um item divergente vira "não sei", porque o texto dela tomaria um
+ * dos lados. Na recusa, o item divergente sai da lista, e sem nenhum sobra o item que diz que o chat não muda regra.
+ */
+function withoutDivergence(reply: Reply, documents: DocumentText[]): Reply {
+  const divergent = reply.cites.map((ref) => divergenceOf(ref, documents)).find((d) => d !== undefined);
+  if (!divergent) return reply;
+  if (reply.kind === "refused") {
+    const cites = reply.cites.filter((ref) => !divergenceOf(ref, documents));
+    return { ...reply, cites: cites.length > 0 ? cites : [CHAT_CHANGES_NOTHING] };
+  }
+  return { kind: "abstained", text: divergentText(divergent), note: DIVERGENT_NOTE, cites: [] };
+}
+
 let sequence = 0;
 
 /**
@@ -304,7 +350,7 @@ let sequence = 0;
  */
 export function exampleAnswer(question: string, now: Date = new Date(), documents: DocumentText[] = documentTexts): Answer {
   sequence += 1;
-  let reply = replyFor(exampleIntent(question, now), question, now);
+  let reply = withoutDivergence(replyFor(exampleIntent(question, now), question, now), documents);
   const citations = reply.cites.map((ref) => citationFor(ref, documents));
   const sound = citations.every((c): c is Citation => c !== null && quoteIsLiteral(c, documents));
   if (!sound) reply = UNKNOWN;

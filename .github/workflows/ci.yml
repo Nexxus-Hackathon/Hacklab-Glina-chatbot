@@ -51,6 +51,25 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Sem copyleft nas dependências
+        # Percorre as licenças declaradas no package-lock.json e falha com GPL, AGPL, LGPL, MPL, EPL, CDDL, EUPL ou SSPL.
+        # Exceção declarada: lightningcss (pacote base e binários de plataforma), que o Vite usa no build do CSS.
+        # É MPL-2.0, copyleft fraco por arquivo: vale para os arquivos dele, não para o nosso código. Aceito de forma declarada.
+        run: |
+          node -e "
+            const lock = require('./package-lock.json');
+            const allow = /^node_modules\/lightningcss(-[a-z0-9-]+)?$/;
+            const copyleft = /GPL|AGPL|LGPL|MPL|EPL|CDDL|EUPL|SSPL/i;
+            const packages = Object.entries(lock.packages || {});
+            const bad = packages.filter(([path, pkg]) => pkg.license && copyleft.test(pkg.license) && !allow.test(path));
+            if (bad.length) {
+              console.error('Licença copyleft fora da exceção declarada:');
+              for (const [path, pkg] of bad) console.error('  ' + path + ' -> ' + pkg.license);
+              process.exit(1);
+            }
+            const allowed = packages.filter(([path]) => allow.test(path)).length;
+            console.log('Nenhuma copyleft fora da exceção em ' + packages.length + ' pacotes (' + allowed + ' do lightningcss, MPL-2.0, aceitos).');
+          "
       - run: npm run typecheck
       - run: npm test
       - run: npm run build

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "@app/contract";
 import {
@@ -159,5 +160,15 @@ describe("voz", () => {
     expect(pickVoice(voices, "en")?.name).toBe("Samantha");
     expect(pickVoice([{ name: "Joana", lang: "pt-PT" }], "pt")?.name).toBe("Joana");
     expect(pickVoice([{ name: "Anna", lang: "de-DE" }], "pt")).toBeUndefined();
+  });
+});
+
+describe("demo pública sem voz", () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+  it("Demo pública: o build do Docker sai com a voz desligada, e o código da voz continua aqui", () => {
+    expect(read("../../Dockerfile")).toMatch(/^ARG VITE_VOICE_MODE=off\r?$/m);
+    expect(read("../../../../docker-compose.yml")).toMatch(/VITE_VOICE_MODE: \$\{VITE_VOICE_MODE:-off\}/);
+    expect(voiceButtons(voiceMode("off"), full)).toEqual({ mic: false, listen: false });
   });
 });
