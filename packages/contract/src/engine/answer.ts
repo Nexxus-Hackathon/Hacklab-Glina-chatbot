@@ -453,9 +453,26 @@ export function decide(question: string, ctx: Context): Decision {
   const searchTerms = terms(daySearchQuestion(question));
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
 
-  const best = rank(ctx.search, searchTerms)[0];
-  if (!best || best.matched < MIN_MATCHED || best.matched / searchTerms.length < MIN_COVERAGE) {
-    return { kind: "abstained", explanation: explanation("low-coverage", searchTerms, best) };
+  // Termos genéricos de compra/aquisição de cotas: casar só eles, deixando outro termo de fora, não basta;
+  // "aplicar US$ 70" sem a palavra "mínimo" também toca o valor mínimo divergente.
+  const PURCHASE_ONLY: ReadonlySet<string> = new Set(["aquisi", "compra", "cota"]);
+  const HAS_USD = /(?:us\$|u\$s|\$)\s*\d|\d\s*(?:dolares?|dollars?|usd)\b/;
+  const HAS_BRL = /\br\$\s*\d|\d\s*reais\b/;
+  let effectiveTerms = searchTerms;
+  if (searchTerms.every((term) => PURCHASE_ONLY.has(term))) {
+    if (HAS_USD.test(q)) effectiveTerms = [...searchTerms, "dolar"];
+    else if (HAS_BRL.test(q)) return { kind: "abstained", explanation: explanation("low-coverage", searchTerms) };
+  }
+
+  const best = rank(ctx.search, effectiveTerms)[0];
+  if (!best || best.matched < MIN_MATCHED || best.matched / effectiveTerms.length < MIN_COVERAGE) {
+    return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  }
+  if (
+    best.matched < effectiveTerms.length &&
+    effectiveTerms.filter((term) => best.entry.tf.has(term)).every((term) => PURCHASE_ONLY.has(term))
+  ) {
+    return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
   }
 
   // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta (e que vale na data).

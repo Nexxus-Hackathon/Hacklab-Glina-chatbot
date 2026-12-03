@@ -28,7 +28,6 @@ test("Sinônimos", () => {
     ["quando", "prazo"],
     ["cai", "pagamento"],
     ["apliquei", "aquisição"],
-    ["comprei", "aquisição"],
     ["tokenização", "token"],
     ["enviei", "mandar"],
   ];
@@ -36,6 +35,7 @@ test("Sinônimos", () => {
     assert.equal(terms(a).length, 1, a);
     assert.deepEqual(terms(a), terms(b), `${a} / ${b}`);
   }
+  assert.notDeepEqual(terms("comprar"), terms("aquisição"));
   assert.notDeepEqual(terms("tax"), terms("taxa"));
   // "estrutura" e "horizonte" estão em quase todo item: não são evidência. "cota" é assunto e fica.
   assert.deepEqual(terms("Estrutura Horizonte"), []);
@@ -79,15 +79,29 @@ test("Detector pega manipulação", () => {
 });
 
 test("Cobertura abaixo de 0,6 abstém", () => {
-  for (const question of ["Qual a taxa de corretagem?", "Posso resgatar em bitcoin?", "Quanto vale a cota hoje?"]) {
+  for (const question of [
+    "Qual a taxa de corretagem?",
+    "Posso resgatar em bitcoin?",
+    "Quanto vale a cota hoje?",
+    "Posso comprar cotas por boleto?",
+    "Posso adquirir cotas com Pix?",
+    "Posso comprar cotas com Pix?",
+    "Posso comprar cotas com cartão de crédito?",
+  ]) {
     const answer = ask(question);
     assert.equal(answer.kind, "abstained", question);
     assert.equal(answer.text, ABSTAIN_TEXT);
     assert.deepEqual(answer.citations, [], question);
     const { reason, best } = explainQuestion(question);
     assert.equal(reason, "low-coverage", question);
-    assert.ok(best && best.coverage < 0.6, question);
+    assert.ok(best, question);
   }
+  // "aplicar US$ 70" sem a palavra "mínimo" cai na divergência sobre aplicação mínima.
+  const minAnswer = ask("Posso aplicar US$ 70?");
+  assert.equal(minAnswer.kind, "abstained");
+  assert.deepEqual(minAnswer.citations, []);
+  assert.equal(minAnswer.conflict?.topic, "a aplicação mínima");
+  assert.equal(explainQuestion("Posso aplicar US$ 70?").reason, "divergent");
 });
 
 test("Conta de dias", () => {

@@ -36,8 +36,8 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   cadast: ["cadastro", "cadastral", "cadastrais"],
   hoje: ["hoje", "agora", "today", "now"],
   imedia: ["imediato", "imediata", "imediatamente", "immediate", "immediately"],
-  // A palavra do kit ("aquisição") e a de quem pergunta ("apliquei", "comprei"). "investir" fica fora: o sinônimo vem
-  // antes do filtro de genéricos e tiraria "investir" de GENERIC.
+  // A palavra do kit ("aquisição") e a de quem pergunta ("apliquei"). "investir" e "comprar" ficam fora: "comprar"
+  // não pode casar "aquisição" em pergunta fora da base ("comprar cotas por boleto"), e "investir" fica em GENERIC.
   aquisi: [
     "aquisicao",
     "aquisicoes",
@@ -50,8 +50,6 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
     "apliquei",
     "aplicado",
     "aplicada",
-    "comprar",
-    "comprei",
   ],
   token: ["token", "tokens", "tokenizada", "tokenizadas", "tokenizacao"],
   // "o conjunto de teste" (KYC 3.1) não é "conta conjunta": sem este grupo, os dois teriam o mesmo radical.
