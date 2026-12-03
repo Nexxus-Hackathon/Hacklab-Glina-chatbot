@@ -113,6 +113,8 @@ export const en: Texts = {
   pileTitle: "Earlier questions",
   pileHint: "click a sheet to bring it back",
   pileTag: { answered: "IN FORCE", refused: "RULE KEPT", abstained: "EMPTY FOLDER" },
+  pileAll: (count) => `See all (${count})`,
+  historyClose: "Close earlier questions",
   bringBack: (question) => `Bring back: ${question}`,
 
   badge: { answered: "With source", abstained: "Handed to a person" },

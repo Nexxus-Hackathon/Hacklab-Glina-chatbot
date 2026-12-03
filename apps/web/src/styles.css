@@ -672,6 +672,7 @@ button { font: inherit; }
   flex: 1;
   min-height: 0;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   border-radius: 28px;
   background-color: var(--desk);
@@ -691,7 +692,9 @@ button { font: inherit; }
 .plain__text { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.25; }
 .plain__note { color: var(--ink-soft); font-size: 14px; }
 
-.pile { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+/* As perguntas anteriores ficam presas no pé da mesa, fora da parte que rola. Em janela baixa viram uma linha de
+   etiquetas, para sobrar altura para a resposta. */
+.pile { flex: none; display: flex; flex-direction: column; gap: 12px; padding: 4px 32px 22px; }
 .pile__title { color: var(--ink-soft); font-size: 13px; }
 .pile__sheets { display: flex; flex-wrap: wrap; row-gap: 14px; padding-left: 26px; }
 .pile__sheet {
@@ -725,6 +728,41 @@ button { font: inherit; }
   line-height: 1.3;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
+}
+/* "Ver todas": em janela alta só aparece quando há mais perguntas do que folhas no pé da mesa. */
+.pile__all { display: none; align-self: flex-start; min-height: 36px; padding: 0 14px; border: 1px solid rgba(60, 45, 20, 0.35); border-radius: 999px; background: rgba(255, 253, 247, 0.55); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.pile__all--more { display: inline-flex; align-items: center; }
+.pile__all:is(:hover, :focus-visible) { background: var(--paper); }
+
+.history { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 22px 24px; overflow: hidden; border-radius: 18px; background: var(--paper); box-shadow: var(--shadow-paper); animation: fade-up 0.3s ease-out both; }
+.history__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.history__title { font-family: var(--font-display); font-size: 22px; }
+.history__title:focus { outline: none; }
+.history__count { color: var(--muted); font-family: var(--font); font-size: 14px; font-weight: 400; }
+.history__close { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
+.history__close svg { width: 20px; height: 20px; }
+.history__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.history__item { width: 100%; min-height: 44px; display: flex; align-items: baseline; gap: 14px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 15px; text-align: left; cursor: pointer; }
+.history__item:is(:hover, :focus-visible) { background: var(--folder); }
+.history__tag { flex: none; width: 118px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; }
+.history__item--answered .history__tag { color: var(--green-ink); }
+.history__item--refused .history__tag { color: var(--red-ink); }
+.history__item--abstained .history__tag { color: var(--amber-ink); }
+
+@media (max-height: 880px) {
+  .pile { flex-direction: row; align-items: center; gap: 14px; padding: 10px 32px 14px; box-shadow: 0 -1px 0 rgba(60, 45, 20, 0.12); }
+  .pile__title { flex: none; }
+  .pile__hint { display: none; }
+  .pile__sheets { flex: 1; min-width: 0; flex-wrap: nowrap; gap: 8px; padding: 4px 0; overflow-x: auto; scrollbar-width: none; }
+  .pile__sheets::-webkit-scrollbar { display: none; }
+  .pile__sheet { flex: none; width: auto; max-width: 320px; min-height: 36px; margin-left: 0; flex-direction: row; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 4px 12px 5px 5px; box-shadow: 0 3px 8px rgba(60, 45, 20, 0.18); transform: none !important; }
+  .pile__sheet:is(:hover, :focus-visible) { transform: translateY(-2px) !important; box-shadow: 0 6px 12px rgba(60, 45, 20, 0.24); }
+  .pile__tag { flex: none; font-size: 10px; }
+  .pile__question { display: block; overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+  /* em janela baixa ficam só as três últimas na linha; o resto está em "Ver todas" */
+  .pile__sheets { flex: 0 1 auto; }
+  .pile__sheet:nth-last-child(n + 4) { display: none; }
+  .pile__all { display: inline-flex; align-items: center; align-self: center; flex: none; }
 }
 
 /* ---------------------------------------------------------------------------------------------------------------

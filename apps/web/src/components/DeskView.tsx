@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -20,6 +20,7 @@ import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
 import { GabaritoCard, GabaritoPanel } from "./GabaritoPanel";
+import { HistoryPanel } from "./HistoryPanel";
 import { Lina } from "./Lina";
 import type { LinaHandle } from "./Lina";
 import { LinaScene } from "./LinaScene";
@@ -38,7 +39,7 @@ const windowHeight = () => window.innerHeight;
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
  * gabarito e o "Colocar no seu site" abrem por cima da mesa. A página tem a altura da janela e não rola: resposta
- * comprida rola dentro da mesa, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
+ * comprida rola dentro da mesa, com as perguntas anteriores sempre à vista no pé dela, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
  */
 export function DeskView({
   conv,
@@ -60,6 +61,7 @@ export function DeskView({
   const linaRef = useRef<HTMLDivElement>(null);
   const linaHandle = useRef<LinaHandle>(null);
   const linaSize = deskLinaSize(useSyncExternalStore(onResize, windowHeight));
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
   const poke = useLinaPoke();
@@ -87,11 +89,29 @@ export function DeskView({
   });
   // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
   const answer = turn?.status === "done" ? turn.answer : undefined;
-  const covered = Boolean(embed?.open) || gab.open;
+  const covered = Boolean(embed?.open) || gab.open || historyOpen;
   const scene = useMemo(() => sceneOf({ phase, answer, gabarito: gab.status, poke: poke.mood, covered }), [phase, answer, gab.status, poke.mood, covered]);
   // durante a cena, ela olha para o que está fazendo
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : scene && sceneGaze ? sceneGaze : followed;
-  const pile = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id).slice(-6);
+  // no pé da mesa ficam as últimas; passando disso, "Ver todas" abre a lista inteira por cima da mesa
+  const earlier = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id);
+  const pile = earlier.slice(-6);
+  const { send: sendQuestion, select } = conv;
+  const send = useCallback(
+    (question: string) => {
+      setHistoryOpen(false);
+      return sendQuestion(question);
+    },
+    [sendQuestion],
+  );
+  const pick = useCallback(
+    (id: string) => {
+      setHistoryOpen(false);
+      select(id);
+    },
+    [select],
+  );
+  const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   // a resposta sendo lida saiu da mesa (foi para a pilha): sem o botão dela à vista, a leitura para
   const { speakingId, stop: stopSpeaking } = speaker;
@@ -107,7 +127,7 @@ export function DeskView({
           <span className="brand">{t.appName}</span>
           {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">· {t.deskSubtitle}</span>}
         </div>
-        <Pills examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={conv.send} />
+        <Pills examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
       </header>
 
       <main className="desk-page__main">
@@ -203,52 +223,63 @@ export function DeskView({
                   )}
                 </div>
               )}
-
-              {pile.length > 0 && (
-                <div className="pile">
-                  <p className="pile__title">
-                    <strong>{t.pileTitle}</strong> · {t.pileHint}
-                  </p>
-                  <div className="pile__sheets">
-                    {pile.map((old, i) => {
-                      const kind = old.answer?.kind ?? "abstained";
-                      const sheets = old.answer?.citations.length ?? 0;
-                      return (
-                        <button
-                          key={old.id}
-                          type="button"
-                          className={`pile__sheet pile__sheet--${kind}`}
-                          style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
-                          aria-label={t.bringBack(old.question)}
-                          onClick={() => conv.select(old.id)}
-                        >
-                          <span className="pile__tag">
-                            {t.pileTag[kind]}
-                            {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
-                          </span>
-                          <span className="pile__question">{old.question}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
             </div>
+
+            {pile.length > 0 && (
+              <div className="pile">
+                <p className="pile__title">
+                  <strong>{t.pileTitle}</strong>
+                  <span className="pile__hint"> · {t.pileHint}</span>
+                </p>
+                <div className="pile__sheets">
+                  {pile.map((old, i) => {
+                    const kind = old.answer?.kind ?? "abstained";
+                    const sheets = old.answer?.citations.length ?? 0;
+                    return (
+                      <button
+                        key={old.id}
+                        type="button"
+                        className={`pile__sheet pile__sheet--${kind}`}
+                        style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
+                        aria-label={t.bringBack(old.question)}
+                        onClick={() => conv.select(old.id)}
+                      >
+                        <span className="pile__tag">
+                          {t.pileTag[kind]}
+                          {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
+                        </span>
+                        <span className="pile__question">{old.question}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {earlier.length > 3 && (
+                  <button type="button" className={`pile__all${earlier.length > pile.length ? " pile__all--more" : ""}`} onClick={() => setHistoryOpen(true)}>
+                    {t.pileAll(earlier.length)}
+                  </button>
+                )}
+              </div>
+            )}
 
             {embed?.open ? (
               <div className="desk__overlay">
                 <EmbedPanel onClose={embed.close} />
               </div>
             ) : (
-              gab.open && (
+              gab.open ? (
                 <div className="desk__overlay">
                   <GabaritoPanel gab={gab} />
                 </div>
+              ) : (
+                historyOpen && (
+                  <div className="desk__overlay">
+                    <HistoryPanel turns={earlier} onPick={pick} onClose={closeHistory} />
+                  </div>
+                )
               )
             )}
           </section>
-          <AskForm id="ask-desk" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
+          <AskForm id="ask-desk" onSend={send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>

@@ -121,6 +121,8 @@ export const pt = {
   pileTitle: "Perguntas anteriores",
   pileHint: "clique numa folha para trazer de volta",
   pileTag: { answered: "VIGENTE", refused: "REGRA MANTIDA", abstained: "PASTA VAZIA" },
+  pileAll: (count: number) => `Ver todas (${count})`,
+  historyClose: "Fechar as perguntas anteriores",
   bringBack: (question: string) => `Trazer de volta: ${question}`,
 
   badge: { answered: "Com fonte", abstained: "Encaminhado a uma pessoa" },
