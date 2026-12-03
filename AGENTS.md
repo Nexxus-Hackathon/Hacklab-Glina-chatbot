@@ -14,6 +14,7 @@ docker compose up -d --build                      # sobe tudo: front em :8080, A
 docker compose -f docker-compose.dev.yml up       # desenvolvimento com recarga automática: front em :5173, API em :3000/api
 docker compose -f docker-compose.dev.yml run --rm dev npm run typecheck
 docker compose -f docker-compose.dev.yml run --rm dev npm test     # testes do front e da API
+docker compose -f docker-compose.dev.yml run --rm ia uv run pytest # testes do serviço de IA (Python)
 docker compose logs -f api                        # ver o que a API está fazendo
 docker compose down                               # derruba tudo
 ```
@@ -33,7 +34,7 @@ Antes de dizer que uma mudança está pronta: conferir tipos, rodar os testes e 
 ```
 packages/contract   Formato dos dados (types.ts), validação (validate.ts), contrato interno com o serviço de IA (ia.ts), documentos fictícios e gabaritos (fixtures/), o motor da API (engine/: vigência por data e busca BM25 em corpus.ts, decisão e regras fechadas em answer.ts, conferência da IA em finish.ts, números da pergunta em operands.ts, conta de cotas em quota.ts, detectores e divergências), a versão da base (base-version.ts), o motor de exemplo do navegador (engine.ts, dates.ts) e o placar do gabarito (gabarito.ts)
 apps/api            NestJS. Responde no formato do contrato, com limite de perguntas por IP (rate-limit.ts). O motor do /ask com ou sem IA em ia/ (engine.ts, cliente HTTP, IA de mentira dos testes e circuit breaker). Joinha e atendimento em memória (support.ts). Dados em memória ou no PostgreSQL (items.store.ts)
-apps/ia             Python (FastAPI + LangGraph), opcional. Entende a pergunta (itens, cobertura e números) para a API conferir; não escreve resposta. Ver apps/ia/README.md
+apps/ia             Python (FastAPI + LangGraph), opcional. Busca híbrida (BM25 e embeddings) no corpus exportado pela API (data/corpus.json), entende a pergunta (itens, cobertura e números) para a API conferir e reescreve o alerta de incidente (/v1/incident); não escreve resposta. Ver apps/ia/README.md
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
 docs/               Deploy e capturas de tela do README
@@ -106,6 +107,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - Toda dependência de fora (API de terceiros, modelo de IA) tem tempo máximo e uma resposta reserva.
 - Commits pequenos, mensagem em português dizendo o que mudou. O trabalho entra por branch e pull request; ninguém empurra direto na `main`.
 - Chaves e senhas nunca no repositório. Variável `VITE_*` vai para o navegador: não colocar segredo nela.
+- Python (`apps/ia`): tipado, `ruff` (linha de 100), teste sem rede (embedder e modelos falsos), chave de provedor só no serviço `ia`.
 - A linha `Co-Authored-By` em commit feito com agente fica a critério de quem pede: cada um configura no próprio agente, e o agente não põe nem tira a linha por conta própria. Quem pediu a mudança revisa e responde por ela. O uso de IA é declarado no `README.md`, para o projeto inteiro.
 
 ## Como o repositório funciona
@@ -121,6 +123,8 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - A IA nunca escreve texto da resposta: `finish` (`engine/finish.ts`) confere ids, trechos e números (`engine/operands.ts`) e o veredito contra a conta do código, e monta a resposta com frases fixas, `plain` e conta. Reprovada, uma nova tentativa com o motivo; sem resposta que sirva, motor de regras com `meta.origin = "ai-fallback"`. Campo novo que a IA devolva precisa de conferência em `finish` e de caso em `apps/api/src/ia.test.ts`.
 - Os testes da IA usam `FakeIa` (roteiro e modos de falha) e `RuleBackedIa`; com `RuleBackedIa`, o caminho completo tem de dar as mesmas respostas do motor de regras (teste "RuleBackedIa" em `ia.test.ts`). Nenhum teste chama rede. Teste que cria o `AskController` usa `askController()` de `apps/api/src/testing.ts`, que injeta o motor sem IA: nenhum teste herda `LLM_ENABLED` do ambiente.
 - Item escolhido pela IA precisa estar entre os vigentes na data e entre os candidatos da busca que o serviço devolveu (`retrieval`). Quando o item principal não está entre os 20 primeiros do BM25 da API, sai um aviso no log, sem a pergunta. O circuit breaker (`ia/breaker.ts`) conta só falha de infraestrutura (rede, HTTP 5xx, prazo da primeira chamada) e, depois de aberto, deixa passar uma pergunta de teste por vez.
+- Mudou texto de `documents.ts` ou o gabarito: rode `npm run corpus:export -w @app/api` e versione `apps/ia/data/`. O `npm test` falha enquanto `corpus.json` ou `eval-dev.json` estiverem diferentes do que o export gera.
+- O serviço `ia` sobe por `uvicorn --factory lina_ia.app:create_app`. Provedores em `IA_PROVIDERS` (vazio: Groq e Cloudflare, só com chave; Anthropic só quando nomeada), orçamento por provedor em `IA_BUDGET_<PROVEDOR>`, busca densa desligável com `IA_EMBEDDINGS=off`. Telemetria do LangSmith e do ONNX Runtime desligada (`ORT_DISABLE_TELEMETRY=1`). O comparativo de modelos é `apps/ia/scripts/bakeoff.py` e a medição da busca, `apps/ia/scripts/measure_retrieval.py` (ver `apps/ia/README.md`).
 - `baseVersion` é o SHA-256 do JSON canônico dos documentos inteiros (`base-version.ts`): mudou uma letra de `documents.ts`, muda a versão. A lista de documentos não deve ser alterada depois de usada (o índice e a versão ficam em cache por lista).
 - Eventos de segurança ficam em `apps/api/src/security/`. O middleware (`http.ts`) recusa IP bloqueado, olha a URL e, quando a resposta termina, transforma 400, 404, 429 e 500 em evento, inclusive fora de `/api`. O interceptor olha o corpo. O `SecurityMonitor` (`monitor.ts`) conta por IP numa janela deslizante e solta `security_alert`; só ele vê o IP inteiro, e no log sai a rede truncada (`ip.ts`). `summarizeSecurity` (`summary.ts`) é o resumo da última hora que o alerta de incidente lê.
 - Alertas: `SECURITY_WINDOW_MS` (60000), `SECURITY_SCAN_THRESHOLD` (20), `SECURITY_BRUTE_FORCE_THRESHOLD` (20) e `SECURITY_INJECTION_THRESHOLD` (5). `SECURITY_BLOCK=1` bloqueia por `SECURITY_BLOCK_MS` (600000) o IP que gerou alerta; vem desligado e só deve ser ligado com `TRUST_PROXY` certo, senão todo pedido parece vir do proxy. Testando com `curl` na própria máquina, os 404 e 400 contam para os alertas do seu IP; reiniciar a API zera tudo.

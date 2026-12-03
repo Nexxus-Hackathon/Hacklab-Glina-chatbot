@@ -1,0 +1,424 @@
+"""Comparativo de modelos no conjunto de desenvolvimento, direto no grafo (sem passar pela API).
+
+Para cada modelo da lista, roda cada pergunta do `data/eval-dev.json` que chegaria à IA (as recusas
+ficam de fora: a API recusa antes) e mede:
+
+- JSON válido: a resposta passou no contrato e na conferência deste serviço;
+- item certo: algum dos `items` é um item esperado (ou pergunta da FAQ que aponta para ele);
+- ação certa: answer, not_covered ou conflict como o gabarito pede (em conflito, também vale
+  "answer" com um item do assunto divergente: a API transforma em conflito do mesmo jeito);
+- veredito certo: só nas perguntas em que o gabarito diz sim, não ou ainda não;
+- latência p50 e p95, tokens de entrada e saída e custo estimado.
+
+As taxas contam só as perguntas em que o modelo respondeu. Sem resposta (cota, prazo ou provedor
+fora) vai numa coluna à parte. Quando a cota do provedor acaba (orçamento local ou 429), o
+comparativo espera ela voltar e repete a pergunta, em vez de contar a falta de cota como erro do
+modelo.
+
+Só roda de verdade com as chaves no ambiente (GROQ_API_KEY, CF_ACCOUNT_ID e CF_API_TOKEN,
+ANTHROPIC_API_KEY). De apps/ia:
+
+    uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,groq:qwen/qwen3-32b"
+    uv run python scripts/bakeoff.py --prices precos.json --out /tmp/comparativo
+
+Preços (US$ por milhão de tokens) por arquivo JSON (`--prices`) ou pela variável `IA_PRICES`:
+{"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}. Modelo sem preço sai com custo "—".
+
+A saída (Markdown e JSON) vai para fora do repositório: por padrão, a pasta temporária do sistema.
+"""
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+
+from lina_ia.corpus import Corpus, load_corpus
+from lina_ia.evaluation import EVAL_SETS, EvalCase, EvalDev, allowed_ids, load_eval_dev, percentile
+from lina_ia.graph import build_understanding_graph, run_understanding
+from lina_ia.providers import (
+    Provider,
+    ProviderChain,
+    ProviderSpec,
+    build_provider,
+    parse_provider_chain,
+    provider_chain_from_env,
+)
+from lina_ia.retrieval import HybridRetriever, load_embedder
+from lina_ia.schemas import ProviderAttempt, UnderstandOkResponse, UnderstandRequest
+
+# Preço publicado pela Anthropic para o Claude Haiku 5.5 (prompts de até 100 mil tokens).
+DEFAULT_PRICES: dict[str, tuple[float, float]] = {"anthropic:claude-haiku-5-5": (0.10, 0.50)}
+DEFAULT_DEADLINE_MS = 5000
+# ~28 pedidos por minuto: abaixo dos 30 RPM do plano gratuito da Groq.
+DEFAULT_DELAY_MS = 2150
+# Sem cota: quantas vezes esperar e repetir a mesma pergunta, e a espera mais longa aceita (acima
+# disso, a cota do dia acabou e a pergunta fica sem resposta).
+MAX_QUOTA_WAITS = 6
+MAX_QUOTA_WAIT_S = 120.0
+# Espera depois de um 429 do provedor, quando o orçamento local ainda tinha folga.
+RATE_LIMITED_WAIT_S = 10.0
+# Tokens de uma chamada típica (prompt com 8 candidatos e a resposta), para calcular a espera.
+TYPICAL_CALL_TOKENS = 2500
+
+
+@dataclass(frozen=True)
+class Price:
+    input: float
+    output: float
+
+
+@dataclass
+class CaseResult:
+    """O resultado de uma pergunta num modelo."""
+
+    id: str
+    set: str
+    status: str
+    reason: str | None
+    action: str | None
+    items: list[str]
+    verdict: str | None
+    expected_action: str | None
+    expected_items: list[str]
+    expected_verdict: str | None
+    # Algum provedor respondeu (resposta aceita ou JSON recusado). Falso em cota, prazo ou falha.
+    answered: bool
+    json_valid: bool | None
+    item_hit: bool | None
+    action_ok: bool | None
+    verdict_ok: bool | None
+    latency_ms: float
+    input_tokens: int
+    output_tokens: int
+    tried: list[dict[str, str]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Rate:
+    hits: int
+    total: int
+
+    @property
+    def value(self) -> float | None:
+        return self.hits / self.total if self.total else None
+
+
+@dataclass
+class ModelSummary:
+    model: str
+    cases: int
+    answered: int
+    # Perguntas sem resposta, por motivo (quota, timeout, all_providers_failed).
+    unanswered: dict[str, int]
+    json_valid: Rate
+    item_hit: Rate
+    action_ok: Rate
+    verdict_ok: Rate
+    p50_ms: float
+    p95_ms: float
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float | None
+
+
+def load_prices(path: Path | None, env: Mapping[str, str]) -> dict[str, Price]:
+    """A tabela de preços: a padrão, por cima a de `IA_PRICES` e por cima a do arquivo."""
+    prices = {label: Price(*values) for label, values in DEFAULT_PRICES.items()}
+    sources = [env.get("IA_PRICES", "").strip()]
+    if path is not None:
+        sources.append(path.read_text(encoding="utf-8"))
+    for raw in sources:
+        if not raw:
+            continue
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("a tabela de preços deve ser um objeto JSON")
+        for label, value in data.items():
+            prices[label] = Price(float(value["input"]), float(value["output"]))
+    return prices
+
+
+def selected_cases(
+    evaluation: EvalDev, sets: Sequence[str] | None = None, limit: int | None = None
+) -> list[EvalCase]:
+    """As perguntas que chegariam à IA (sem recusas), dos conjuntos pedidos."""
+    wanted = set(sets or EVAL_SETS)
+    cases = [
+        case for case in evaluation.cases if case.set in wanted and case.expected.action is not None
+    ]
+    return cases[:limit] if limit else cases
+
+
+def score_case(
+    case: EvalCase,
+    corpus: Corpus,
+    response: object,
+    latency_ms: float,
+    input_tokens: int,
+    output_tokens: int,
+    tried: Sequence[ProviderAttempt] = (),
+) -> CaseResult:
+    expected = case.expected
+    relevant = expected.relevant(allowed_ids(corpus, case))
+    ok = isinstance(response, UnderstandOkResponse)
+    reason = None if ok else getattr(response, "reason", None)
+    # Só conta para as taxas quando um modelo respondeu: JSON recusado é erro do modelo; cota, prazo
+    # e provedor fora não são.
+    answered = ok or reason == "invalid_json"
+    items = list(response.items) if ok else []
+    action = response.action if ok else None
+    verdict = response.verdict if ok else None
+
+    action_ok: bool | None = None
+    if answered and expected.action is not None:
+        action_ok = action == expected.action
+        if expected.action == "conflict" and action == "answer" and items:
+            action_ok = items[0] in relevant
+    item_hit = bool(set(items) & set(relevant)) if answered and relevant else None
+    verdict_ok = verdict == expected.verdict if answered and expected.verdict is not None else None
+    return CaseResult(
+        id=case.id,
+        set=case.set,
+        status="ok" if ok else "failed",
+        reason=reason,
+        action=action,
+        items=items,
+        verdict=verdict,
+        expected_action=expected.action,
+        expected_items=relevant,
+        expected_verdict=expected.verdict,
+        answered=answered,
+        json_valid=ok if answered else None,
+        item_hit=item_hit,
+        action_ok=action_ok,
+        verdict_ok=verdict_ok,
+        latency_ms=latency_ms,
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        tried=[{"name": t.name, "status": t.status} for t in tried],
+    )
+
+
+def quota_wait(chain: ProviderChain, tried: Sequence[ProviderAttempt]) -> float:
+    """Quanto esperar antes de repetir uma pergunta que ficou sem cota."""
+    statuses = {attempt.status for attempt in tried}
+    wait = max(
+        (provider.budget.wait_time(TYPICAL_CALL_TOKENS) for provider in chain.providers),
+        default=0.0,
+    )
+    if "rate_limited" in statuses:
+        wait = max(wait, RATE_LIMITED_WAIT_S)
+    return max(wait, 1.0)
+
+
+def run_model(
+    chain: ProviderChain,
+    corpus: Corpus,
+    retriever: HybridRetriever,
+    cases: Sequence[EvalCase],
+    *,
+    deadline_ms: int = DEFAULT_DEADLINE_MS,
+    delay_s: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[CaseResult]:
+    """Roda as perguntas num modelo (uma cadeia de um provedor só), uma por vez."""
+    graph = build_understanding_graph(retriever, corpus, chain)
+    results: list[CaseResult] = []
+    for index, case in enumerate(cases):
+        if index and delay_s > 0:
+            sleep(delay_s)
+        request = UnderstandRequest.model_validate(
+            {
+                "requestId": f"bakeoff-{case.set}-{case.id}",
+                "question": case.question,
+                "referenceDate": case.reference_date,
+                "baseVersion": corpus.base_version,
+                "allowedIds": allowed_ids(corpus, case),
+                "deadlineMs": deadline_ms,
+                "attempt": 1,
+            }
+        )
+        outcome = run_understanding(graph, request)
+        for _ in range(MAX_QUOTA_WAITS):
+            if getattr(outcome.response, "reason", None) != "quota":
+                break
+            wait = quota_wait(chain, outcome.tried)
+            if wait > MAX_QUOTA_WAIT_S:
+                break
+            print(f"  {case.id}: sem cota, esperando {wait:.0f} s", file=sys.stderr)
+            sleep(wait)
+            outcome = run_understanding(graph, request)
+        results.append(
+            score_case(
+                case,
+                corpus,
+                outcome.response,
+                outcome.latency_ms,
+                outcome.usage.input,
+                outcome.usage.output,
+                outcome.tried,
+            )
+        )
+    return results
+
+
+def _rate(values: Sequence[bool | None]) -> Rate:
+    counted = [v for v in values if v is not None]
+    return Rate(hits=sum(1 for v in counted if v), total=len(counted))
+
+
+def summarize(model: str, results: Sequence[CaseResult], price: Price | None) -> ModelSummary:
+    latencies = [r.latency_ms for r in results]
+    input_tokens = sum(r.input_tokens for r in results)
+    output_tokens = sum(r.output_tokens for r in results)
+    cost = (
+        (input_tokens * price.input + output_tokens * price.output) / 1_000_000
+        if price is not None
+        else None
+    )
+    unanswered: dict[str, int] = {}
+    for r in results:
+        if not r.answered:
+            key = r.reason or "failed"
+            unanswered[key] = unanswered.get(key, 0) + 1
+    return ModelSummary(
+        model=model,
+        cases=len(results),
+        answered=sum(1 for r in results if r.answered),
+        unanswered=unanswered,
+        json_valid=_rate([r.json_valid for r in results]),
+        item_hit=_rate([r.item_hit for r in results]),
+        action_ok=_rate([r.action_ok for r in results]),
+        verdict_ok=_rate([r.verdict_ok for r in results]),
+        p50_ms=percentile(latencies, 0.5),
+        p95_ms=percentile(latencies, 0.95),
+        input_tokens=input_tokens,
+        output_tokens=output_tokens,
+        cost_usd=cost,
+    )
+
+
+def _cell(rate: Rate) -> str:
+    value = rate.value
+    return "—" if value is None else f"{value * 100:.0f}% ({rate.hits}/{rate.total})"
+
+
+def to_markdown(summaries: Sequence[ModelSummary], header: str) -> str:
+    lines = [
+        header,
+        "",
+        "| Modelo | Perguntas | Sem resposta | JSON válido | Item certo | Ação certa "
+        "| Veredito certo | p50 | p95 | Tokens (entrada/saída) | Custo estimado |",
+        "|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for s in summaries:
+        cost = "—" if s.cost_usd is None else f"US$ {s.cost_usd:.4f}"
+        missing = ", ".join(f"{n} {why}" for why, n in sorted(s.unanswered.items())) or "0"
+        lines.append(
+            f"| {s.model} | {s.cases} | {missing} | {_cell(s.json_valid)} | {_cell(s.item_hit)} | "
+            f"{_cell(s.action_ok)} | {_cell(s.verdict_ok)} | "
+            f"{s.p50_ms:.0f} ms | {s.p95_ms:.0f} ms | "
+            f"{s.input_tokens}/{s.output_tokens} | {cost} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def write_report(
+    out: Path,
+    summaries: Sequence[ModelSummary],
+    results: Mapping[str, Sequence[CaseResult]],
+    header: str,
+) -> tuple[Path, Path]:
+    out.mkdir(parents=True, exist_ok=True)
+    markdown = out / "comparativo.md"
+    raw = out / "comparativo.json"
+    markdown.write_text(to_markdown(summaries, header), encoding="utf-8")
+    payload = {
+        "header": header,
+        "summaries": [
+            {
+                **asdict(s),
+                "json_valid": asdict(s.json_valid),
+                "item_hit": asdict(s.item_hit),
+                "action_ok": asdict(s.action_ok),
+                "verdict_ok": asdict(s.verdict_ok),
+            }
+            for s in summaries
+        ],
+        "results": {model: [asdict(r) for r in rows] for model, rows in results.items()},
+    }
+    raw.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return markdown, raw
+
+
+def default_out_dir() -> Path:
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return Path(tempfile.gettempdir()) / "glina-comparativo" / stamp
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    env: Mapping[str, str] | None = None,
+    provider_factory: Callable[[ProviderSpec, Mapping[str, str]], Provider] = build_provider,
+) -> int:
+    source = os.environ if env is None else env
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--models", help="lista como IA_PROVIDERS (padrão: IA_PROVIDERS ou a cadeia padrão)"
+    )
+    parser.add_argument("--sets", help=f"conjuntos separados por vírgula ({', '.join(EVAL_SETS)})")
+    parser.add_argument("--limit", type=int, help="no máximo N perguntas (para um teste rápido)")
+    parser.add_argument("--prices", type=Path, help="arquivo JSON com os preços por modelo")
+    parser.add_argument("--out", type=Path, help="pasta da saída (padrão: pasta temporária)")
+    parser.add_argument("--deadline-ms", type=int, default=DEFAULT_DEADLINE_MS)
+    parser.add_argument("--delay-ms", type=int, default=DEFAULT_DELAY_MS)
+    args = parser.parse_args(argv)
+
+    specs = parse_provider_chain(args.models) if args.models else provider_chain_from_env(source)
+    if not specs:
+        print(
+            "Nenhum modelo: passe --models ou configure IA_PROVIDERS e as chaves.", file=sys.stderr
+        )
+        return 2
+    prices = load_prices(args.prices, source)
+    corpus = load_corpus()
+    evaluation = load_eval_dev()
+    sets = [s.strip() for s in args.sets.split(",")] if args.sets else None
+    cases = selected_cases(evaluation, sets, args.limit)
+    embedder, why = load_embedder(source)
+    retriever = HybridRetriever(corpus, embedder)
+
+    summaries: list[ModelSummary] = []
+    all_results: dict[str, list[CaseResult]] = {}
+    for spec in specs:
+        provider = provider_factory(spec, source)
+        print(f"{spec.label}: {len(cases)} perguntas...", file=sys.stderr)
+        rows = run_model(
+            ProviderChain([provider]),
+            corpus,
+            retriever,
+            cases,
+            deadline_ms=args.deadline_ms,
+            delay_s=args.delay_ms / 1000,
+        )
+        all_results[spec.label] = rows
+        summaries.append(summarize(spec.label, rows, prices.get(spec.label)))
+
+    header = (
+        f"Comparativo no conjunto de desenvolvimento ({len(cases)} perguntas que chegam à IA; "
+        f"busca: {why}; prazo {args.deadline_ms} ms; base {corpus.base_version[:12]})."
+    )
+    markdown, raw = write_report(args.out or default_out_dir(), summaries, all_results, header)
+    print(to_markdown(summaries, header))
+    print(f"Gravado em {markdown} e {raw}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

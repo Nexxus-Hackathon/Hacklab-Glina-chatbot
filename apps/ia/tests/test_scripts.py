@@ -1,0 +1,231 @@
+"""Scripts de medição: comparativo de modelos (com provedor falso) e recall da busca. Sem rede."""
+
+import json
+import re
+from collections.abc import Iterator, Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
+from pydantic import Field
+from scripts import bakeoff, measure_retrieval
+from tests.helpers import FakeEmbedder, RecordingFakeChatModel, ai, corpus, provider
+
+from lina_ia.evaluation import load_eval_dev, percentile, ranking_metrics
+from lina_ia.providers import Budget, BudgetLimits, Provider, ProviderChain, ProviderSpec
+from lina_ia.retrieval import HybridRetriever
+
+
+class OracleChatModel(RecordingFakeChatModel):
+    """Modelo falso que responde o que o gabarito espera, entre os candidatos do prompt."""
+
+    messages: Iterator[AIMessage] = Field(default_factory=lambda: iter([]))
+    expected: dict[str, Any] = Field(default_factory=dict)
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        self.recorded_batches.append(list(messages))
+        human = str(messages[1].content)
+        match = re.search(r"<pergunta_[0-9a-f]+>\n(.*?)\n</pergunta_", human, re.S)
+        assert match is not None
+        case = self.expected[match.group(1)]
+        candidates = re.findall(r'<item id="([^"]+)"', human)
+        chosen = [item for item in candidates if item in case["relevant"]][:1]
+        if not chosen:
+            payload: dict[str, Any] = {"action": "not_covered", "items": [], "verdict": "info"}
+        else:
+            payload = {
+                "action": case["action"],
+                "items": chosen,
+                "verdict": case["verdict"] or "info",
+            }
+        message = ai(payload, input_tokens=1000, output_tokens=100)
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def _oracle() -> OracleChatModel:
+    base = corpus()
+    expected = {
+        case.question: {
+            "action": case.expected.action,
+            "verdict": case.expected.verdict,
+            "relevant": case.expected.relevant(base.in_force_ids(case.reference_date)),
+        }
+        for case in load_eval_dev().cases
+    }
+    return OracleChatModel(expected=expected)
+
+
+def test_comparativo_mede_json_item_acao_veredito_latencia_e_custo(tmp_path: Path) -> None:
+    """O comparativo roda o conjunto direto no grafo com provedor falso e grava Markdown e JSON."""
+    oracle = _oracle()
+
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    code = bakeoff.main(
+        [
+            "--models",
+            "anthropic:claude-haiku-5-5",
+            "--sets",
+            "polaridade",
+            "--delay-ms",
+            "0",
+            "--out",
+            str(tmp_path),
+        ],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    assert code == 0
+    report = json.loads((tmp_path / "comparativo.json").read_text(encoding="utf-8"))
+    summary = report["summaries"][0]
+    assert summary["model"] == "anthropic:claude-haiku-5-5"
+    assert summary["cases"] == 7
+    assert (summary["answered"], summary["unanswered"]) == (7, {})
+    assert summary["json_valid"] == {"hits": 7, "total": 7}
+    assert summary["item_hit"] == {"hits": 7, "total": 7}
+    assert summary["action_ok"] == {"hits": 7, "total": 7}
+    assert summary["verdict_ok"] == {"hits": 7, "total": 7}
+    assert (summary["input_tokens"], summary["output_tokens"]) == (7000, 700)
+    # Preço padrão do Claude Haiku 5.5: US$ 0,10 e 0,50 por milhão de tokens.
+    assert summary["cost_usd"] == pytest.approx((7000 * 0.10 + 700 * 0.50) / 1_000_000)
+    markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
+    assert "| anthropic:claude-haiku-5-5 | 7 | 0 | 100% (7/7) |" in markdown
+    assert len(oracle.recorded_batches) == 7
+
+
+def test_comparativo_sem_modelo_sai_com_erro() -> None:
+    """Sem --models, IA_PROVIDERS nem chaves, o comparativo avisa e não roda."""
+    assert bakeoff.main(["--limit", "1"], env={"IA_EMBEDDINGS": "off"}) == 2
+
+
+def test_comparativo_tira_recusas_e_conta_conflito_por_item() -> None:
+    """Recusa não entra; "answer" com item divergente conta como conflito certo."""
+    evaluation = load_eval_dev()
+    cases = bakeoff.selected_cases(evaluation)
+    assert all(case.expected.kind != "refused" for case in cases)
+    conflict = next(case for case in cases if case.id == "H17")
+    response_items = ["regulamento-v2#2.6"]
+    result = bakeoff.score_case(
+        conflict,
+        corpus(),
+        _ok_response("answer", response_items),
+        latency_ms=10,
+        input_tokens=0,
+        output_tokens=0,
+    )
+    assert result.action_ok is True
+    assert result.item_hit is True
+    assert "regulamento-v1#2.6" not in result.expected_items  # só os vigentes na data contam
+
+
+def _ok_response(action: str, items: list[str]) -> object:
+    from lina_ia.schemas import UnderstandOkResponse
+
+    return UnderstandOkResponse.model_validate(
+        {
+            "status": "ok",
+            "action": action,
+            "items": items,
+            "verdict": "info",
+            "retrieval": [{"id": item, "bm25": 1.0, "dense": 0.5, "rrf": 0.03} for item in items],
+            "meta": {
+                "provider": "fake",
+                "model": "fake",
+                "latencyMs": 1,
+                "attempts": 1,
+                "tried": [],
+            },
+        }
+    )
+
+
+def test_tabela_de_precos_por_variavel_e_arquivo(tmp_path: Path) -> None:
+    """Preços: padrão da Anthropic, IA_PRICES por cima e o arquivo por cima de tudo."""
+    file = tmp_path / "precos.json"
+    file.write_text(json.dumps({"groq:openai/gpt-oss-20b": {"input": 2, "output": 3}}))
+    env = {"IA_PRICES": json.dumps({"groq:openai/gpt-oss-20b": {"input": 1, "output": 1}})}
+    prices = bakeoff.load_prices(file, env)
+    assert prices["groq:openai/gpt-oss-20b"] == bakeoff.Price(2.0, 3.0)
+    assert prices["anthropic:claude-haiku-5-5"] == bakeoff.Price(0.10, 0.50)
+    assert "cloudflare:@cf/openai/gpt-oss-20b" not in prices
+
+
+def test_medicao_da_busca_por_conjunto_e_modo() -> None:
+    """recall@1/@3/@8 e MRR por conjunto e modo, só com perguntas que têm item a achar."""
+    base = corpus()
+    reports = measure_retrieval.measure(
+        HybridRetriever(base, FakeEmbedder()), base, load_eval_dev()
+    )
+    names = [report.name for report in reports]
+    assert names == ["placar", "relatorio", "variantes", "polaridade", "heldout", "todas", "únicas"]
+    for report in reports:
+        assert set(report.modes) == {"bm25", "dense", "hybrid"}
+        for metrics in report.modes.values():
+            assert metrics.count > 0
+            assert 0 <= metrics.recall[1] <= metrics.recall[3] <= metrics.recall[8] <= 1
+            assert 0 <= metrics.mrr <= 1
+    markdown = measure_retrieval.to_markdown(reports, "cabeçalho")
+    assert "| Conjunto | Perguntas | Modo | recall@1 | recall@3 | recall@8 | MRR |" in markdown
+
+
+def test_metricas_de_ordenacao_e_percentil() -> None:
+    """recall@k: pelo menos um item certo entre os k primeiros; MRR pela posição do primeiro."""
+    metrics = ranking_metrics([(["a", "b", "c"], ["b"]), (["x", "y"], ["z"])], ks=(1, 3))
+    assert metrics.hits == {1: 0, 3: 1}
+    assert metrics.mrr == pytest.approx(0.25)
+    assert percentile([10, 20, 30, 40], 0.5) == 20
+    assert percentile([10, 20, 30, 40], 0.95) == 40
+    assert percentile([], 0.5) == 0.0
+
+
+def test_comparativo_espera_a_cota_em_vez_de_contar_erro() -> None:
+    """Sem cota no orçamento, o comparativo espera ela voltar e repete a pergunta."""
+    now = [0.0]
+    sleeps: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+        now[0] += seconds
+
+    oracle = _oracle()
+    limited = Provider(
+        ProviderSpec("groq", "openai/gpt-oss-20b"),
+        oracle,
+        budget=Budget(BudgetLimits(rpm=1), clock=lambda: now[0]),
+    )
+    base = corpus()
+    cases = bakeoff.selected_cases(load_eval_dev(), ["polaridade"], limit=2)
+    rows = bakeoff.run_model(
+        ProviderChain([limited]), base, HybridRetriever(base, None), cases, sleep=sleep
+    )
+    assert [row.status for row in rows] == ["ok", "ok"]
+    assert sleeps == [pytest.approx(60.0)]
+    assert len(oracle.recorded_batches) == 2
+
+
+def test_comparativo_sem_resposta_nao_conta_como_json_invalido() -> None:
+    """Cota, prazo ou provedor fora ficam em "sem resposta", fora das taxas do modelo."""
+    from lina_ia.schemas import UnderstandFailedResponse
+
+    case = bakeoff.selected_cases(load_eval_dev(), ["polaridade"], limit=1)[0]
+    quota = bakeoff.score_case(
+        case, corpus(), UnderstandFailedResponse(status="failed", reason="quota"), 5, 0, 0
+    )
+    invalid = bakeoff.score_case(
+        case, corpus(), UnderstandFailedResponse(status="failed", reason="invalid_json"), 5, 0, 0
+    )
+    assert (quota.answered, quota.json_valid, quota.action_ok) == (False, None, None)
+    assert (invalid.answered, invalid.json_valid, invalid.action_ok) == (True, False, False)
+    summary = bakeoff.summarize("m", [quota, invalid], None)
+    assert summary.unanswered == {"quota": 1}
+    assert (summary.json_valid.hits, summary.json_valid.total) == (0, 1)

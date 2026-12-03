@@ -1,7 +1,7 @@
 """Modelos Pydantic estritos alinhados ao contrato TypeScript em packages/contract/src/ia.ts."""
 
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -21,6 +21,11 @@ Action = Literal["answer", "not_covered", "conflict"]
 Verdict = Literal["yes", "no", "not_yet", "value", "info"]
 FailureReason = Literal["timeout", "quota", "invalid_json", "all_providers_failed"]
 OperandName = Literal["days", "amountUsd", "quotaPrice", "docsSent"]
+
+# Tetos do contrato (IA_LIMITS em packages/contract/src/ia.ts).
+MAX_ITEMS = 5
+MAX_RETRIEVAL = 50
+MAX_SPAN = 200
 
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ITEM_ID_PATTERN = re.compile(r"^[a-z0-9-]+#[0-9]+(\.[0-9]+)*$")
@@ -126,7 +131,7 @@ class EvidenceEntry(StrictModel):
     """Vínculo entre um número extraído e o trecho literal da pergunta."""
 
     value: FiniteNumber
-    span: NonEmptyStr
+    span: Annotated[NonEmptyStr, Field(max_length=MAX_SPAN)]
 
 
 class RetrievalItem(StrictModel):
@@ -163,6 +168,10 @@ def _validate_understanding_rules(
     evidence: dict[OperandName, EvidenceEntry] | None,
 ) -> None:
     """Aplica as invariantes semânticas do contrato entre action, items, verdict e evidence."""
+    if len(items) > MAX_ITEMS:
+        raise ValueError(f"items deve ter no máximo {MAX_ITEMS} itens")
+    if len(set(items)) != len(items):
+        raise ValueError("items não pode repetir um item")
     if action == "not_covered":
         if items:
             raise ValueError("items deve ser vazia quando action for not_covered")
@@ -215,7 +224,7 @@ class UnderstandOkResponse(StrictModel):
     verdict: Verdict
     operands: Operands | None = None
     evidence: dict[OperandName, EvidenceEntry] | None = None
-    retrieval: list[RetrievalItem]
+    retrieval: Annotated[list[RetrievalItem], Field(max_length=MAX_RETRIEVAL)]
     meta: ResponseMeta
 
     @model_validator(mode="before")
@@ -246,5 +255,122 @@ class UnderstandFailedResponse(StrictModel):
 
 UnderstandResponse = Annotated[
     UnderstandOkResponse | UnderstandFailedResponse,
+    Field(discriminator="status"),
+]
+
+
+# --- POST /v1/incident (packages/contract/src/ia-incident.ts) ------------------------------------
+
+IncidentSeverity = Literal["none", "low", "medium", "high"]
+
+# Tetos do contrato (INCIDENT_LIMITS em ia-incident.ts).
+INCIDENT_MAX_TOP = 5
+INCIDENT_MAX_ITEMS = 12
+INCIDENT_MAX_LINE = 400
+
+_TIMESTAMP_PATTERN = re.compile(
+    r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$"
+)
+_IPV4_NETWORK = re.compile(r"^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.0/24$")
+_IPV6_NETWORK = re.compile(r"^[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){2}::/48$", re.IGNORECASE)
+
+
+def _validate_timestamp(value: str) -> str:
+    if not _TIMESTAMP_PATTERN.match(value):
+        raise ValueError("deve ser data e hora ISO 8601")
+    datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return value
+
+
+def _validate_network(value: str) -> str:
+    """Rede truncada (/24 no IPv4, /48 no IPv6) ou "unknown": nunca IP completo."""
+    if value == "unknown" or _IPV6_NETWORK.match(value):
+        return value
+    v4 = _IPV4_NETWORK.match(value)
+    if v4 and all(0 <= int(part) <= 255 for part in v4.groups()):
+        return value
+    raise ValueError("deve ser rede truncada (/24 ou /48) ou unknown")
+
+
+Timestamp = Annotated[StrictStr, AfterValidator(_validate_timestamp)]
+TruncatedNetwork = Annotated[StrictStr, AfterValidator(_validate_network)]
+SectionLine = Annotated[NonEmptyStr, Field(max_length=INCIDENT_MAX_LINE)]
+SectionLines = Annotated[list[SectionLine], Field(min_length=1, max_length=INCIDENT_MAX_ITEMS)]
+
+
+class SnakeModel(BaseModel):
+    """Modelo estrito com as chaves como estão no JSON (snake_case nos contadores de evento)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class IncidentEvents(SnakeModel):
+    """Eventos de segurança por tipo na janela."""
+
+    rate_limited: NonNegativeInt
+    bad_request: NonNegativeInt
+    not_found: NonNegativeInt
+    refused: NonNegativeInt
+    suspicious: NonNegativeInt
+    server_error: NonNegativeInt
+
+
+class IncidentAlerts(SnakeModel):
+    """Alertas disparados por tipo na janela."""
+
+    scan: NonNegativeInt
+    brute_force: NonNegativeInt
+    injection: NonNegativeInt
+
+
+class IncidentTopNetwork(StrictModel):
+    """Uma das redes com mais eventos."""
+
+    ip: TruncatedNetwork
+    events: PositiveInt
+
+
+class IncidentSummary(StrictModel):
+    """O resumo agregado da janela: sem log cru, IP completo nem pergunta."""
+
+    from_: Timestamp = Field(alias="from")
+    to: Timestamp
+    events: IncidentEvents
+    alerts: IncidentAlerts
+    ips: NonNegativeInt
+    top: Annotated[list[IncidentTopNetwork], Field(max_length=INCIDENT_MAX_TOP)]
+
+
+class IncidentSections(StrictModel):
+    """As três seções do alerta: o que houve, onde olhar e o que fazer agora."""
+
+    what: SectionLines
+    where: SectionLines
+    now: SectionLines
+
+
+class IncidentRequest(StrictModel):
+    """Pedido recebido pela rota POST /v1/incident."""
+
+    request_id: NonEmptyStr
+    severity: IncidentSeverity
+    window_minutes: PositiveInt
+    summary: IncidentSummary
+    template: IncidentSections
+    deadline_ms: PositiveInt
+
+
+class IncidentOkResponse(StrictModel):
+    """As seções reescritas pela IA."""
+
+    status: Literal["ok"] = "ok"
+    what: SectionLines
+    where: SectionLines
+    now: SectionLines
+    meta: ResponseMeta
+
+
+IncidentResponse = Annotated[
+    IncidentOkResponse | UnderstandFailedResponse,
     Field(discriminator="status"),
 ]
