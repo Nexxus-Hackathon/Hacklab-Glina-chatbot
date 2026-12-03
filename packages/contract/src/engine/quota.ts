@@ -152,14 +152,23 @@ export function parseQuotaQuestion(question: string): QuotaQuestion | undefined 
   if (!/\bcotas?\b/.test(text) || !QUANTITY.test(text) || /r\$|\breais\b/.test(text)) return undefined;
   const mentions = dollarMentions(question);
   if (!mentions || mentions.length !== 2) return undefined;
-  // "a cota vale US$ 10", "cotas de US$ 20", "preço da cota: US$ 10", ou "US$ 10 por cota", "US$ 10 cada cota".
+  // "a cota vale US$ 10", "a cota for US$ 20", "cotas de US$ 20", "preço da cota: US$ 10", ou "US$ 10 por cota", "US$ 10 cada cota".
   const isPrice = (m: Mention): boolean =>
-    /\bcotas?\s*(?:(?:vale|valem|custa|custam|a|de|por|e|esta|sai|=|:)\s*){1,3}$/.test(text.slice(Math.max(0, m.start - 30), m.start)) ||
-    /^\s*(?:por|cada|a)\s+cota\b/.test(text.slice(m.end, m.end + 15));
+    /\bcotas?\s*(?:(?:vale|valem|custa|custam|for|seja|fosse|sera|ficar(?:\s+em)?|a|de|por|e|esta|sai|=|:)\s*){1,3}$/.test(
+      text.slice(Math.max(0, m.start - 30), m.start),
+    ) || /^\s*(?:por|cada|a)\s+cota\b/.test(text.slice(m.end, m.end + 15));
   const prices = mentions.filter(isPrice);
   if (prices.length !== 1) return undefined;
   const price = prices[0];
   const amount = mentions.find((m) => m !== price);
   if (!price || !amount) return undefined;
   return { amountUsd: { value: amount.value, span: amount.span }, quotaPrice: { value: price.value, span: price.span } };
+}
+
+/** A pergunta pede quantidade de cotas com dois valores em dólar (mesmo sem reconhecer qual é o preço da cota). */
+export function isUnresolvedQuotaQuestion(question: string): boolean {
+  const text = normalize(question);
+  if (!/\bcotas?\b/.test(text) || !QUANTITY.test(text) || /r\$|\breais\b/.test(text)) return false;
+  const mentions = dollarMentions(question);
+  return mentions !== undefined && mentions.length === 2;
 }

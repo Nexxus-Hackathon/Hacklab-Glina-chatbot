@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSTAIN_TEXT, DIVERGENT_NOTE, GAP_NOTE, QUOTA_NOTE, answerQuestion, detect, exampleDocumentTexts as sourceDocuments, explainQuestion, quoteIsLiteral, terms } from "@app/contract";
+import { ABSTAIN_TEXT, DIVERGENT_NOTE, GAP_NOTE, QUOTA_NOTE, answerQuestion, detect, exampleDocumentTexts as sourceDocuments, explainQuestion, prepare, quoteIsLiteral, terms } from "@app/contract";
 import type { Answer, Clause, SourceDocument } from "@app/contract";
 
 const now = new Date("2026-12-02T12:00:00.000Z");
@@ -503,4 +503,31 @@ test("Conta de cotas: valor entre os dois mínimos divergentes avisa que os docu
   assert.match(answer.note ?? "", /Os documentos dizem coisas diferentes sobre a aplicação mínima \(US\$ 50 ou US\$ 100\), e o valor fica entre os dois/);
   // fora do intervalo, sem aviso
   assert.doesNotMatch(ask("Converto US$ 1980 e a cota vale US$ 10. Quantas compro?").note ?? "", /aplicação mínima/);
+});
+
+test("Conta de cotas: aceita for/seja/fosse/será/ficar e não devolve o exemplo 2.2 quando a conta não fecha", () => {
+  const answer = ask("Se eu converter US$ 500 e a cota for US$ 20, quantas cotas?");
+  assert.equal(answer.kind, "answered");
+  assert.equal(answer.text, "A conta dá 24,5 cotas: (500 - 10) / 20.");
+  assert.equal(answer.calculation?.result, 24.5);
+
+  assert.equal(ask("Se eu converter US$ 2.980 e a cota for US$ 10, quantas cotas?").text, "Dá para comprar 297 cotas: (2980 - 10) / 10.");
+  for (const question of [
+    "Se eu converter US$ 500 e a cota seja US$ 20, quantas cotas?",
+    "Se eu converter US$ 500 e a cota fosse US$ 20, quantas cotas?",
+    "Se eu converter US$ 500 e a cota será US$ 20, quantas cotas?",
+    "Se a cota ficar em US$ 20 e eu converter US$ 500, quantas cotas?",
+  ]) {
+    const variant = ask(question);
+    assert.equal(variant.kind, "answered", question);
+    assert.equal(variant.calculation?.result, 24.5, question);
+  }
+
+  for (const question of ["Converto US$ 500 e US$ 20, quantas cotas?", "Se eu converter US$ 500 e a cota tiver preço US$ 20, quantas cotas?"]) {
+    const unresolved = ask(question);
+    assert.equal(unresolved.kind, "abstained", question);
+    assert.deepEqual(unresolved.citations, [], question);
+    assert.doesNotMatch(unresolved.text, /197/, question);
+    assert.equal(prepare(question, { id: "teste", now }).closed, false, question);
+  }
 });

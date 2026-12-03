@@ -24,7 +24,7 @@ import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, 
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, detect } from "./guards";
-import { feeItem, minimumNote, parseQuotaQuestion, quotaCalculation, quotaReply } from "./quota";
+import { feeItem, isUnresolvedQuotaQuestion, minimumNote, parseQuotaQuestion, quotaCalculation, quotaReply } from "./quota";
 import type { FeeItem } from "./quota";
 import { normalize, terms } from "./text";
 
@@ -478,7 +478,11 @@ export function decide(question: string, ctx: Context): Decision {
   // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta (e que vale na data).
   const { clause } = best.entry;
   const cited = clause.ref ? locateInForce(ctx.search, `${clause.ref.documentId}#${clause.ref.section}`) : best.entry;
-  if (!cited) return { kind: "abstained", explanation: explanation("low-coverage", searchTerms, best) };
+  if (!cited) return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  // Pergunta com dois valores em dólar pedindo quantidade que não fechou em conta não deve devolver o exemplo fixo 2.2.
+  if (refOf(cited) === "taxas-v1#2.2" && isUnresolvedQuotaQuestion(question)) {
+    return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  }
   // Documentos que se contradizem: nenhum lado é citado como resposta; os trechos vão em `conflict`.
   const divergence = clause.divergent ?? cited.clause.divergent;
   if (divergence) {
