@@ -193,7 +193,8 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 | `health` mostra `"data":"memory"` e o banco devia estar ligado | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo. Para a demo, `memory` basta |
 | O microfone e o "Ouvir" aparecem na demo | `.env` antigo com `VITE_VOICE_MODE=browser` (a demo pública sai sem voz) | `VITE_VOICE_MODE=off` no `.env` e o deploy de novo |
 | Mudei o `.env` e nada mudou | As variáveis `VITE_*` entram no build; as outras, quando o container é recriado | `docker compose up -d --build` |
-| O Docker diz que a porta está em uso | Outra coisa na 8080 ou na 3000 | `WEB_PORT` e `API_PORT` no `.env` (e a porta no Caddyfile) |
+| O Docker diz que a porta está em uso | Outra coisa na 8080 ou na 3000 | `WEB_PORT` e `API_PORT` no `.env` (e a porta no Caddyfile). Com outra aplicação na mesma máquina, acrescente um bloco do site da Lina ao Caddyfile que já existe, em vez de trocar o arquivo |
+| A porta do front aparece aberta para fora | O compose publica o front em todas as interfaces por padrão | `WEB_BIND=127.0.0.1` no `.env`: só o Caddy da própria máquina chega no front |
 | Workflow falha com `Permission denied` | Chave errada no secret, ou a pública não está na máquina | Refaça o passo 4 |
 | Disco cheio depois de muitos deploys | Imagens antigas do Docker | `docker system prune -af` (não apaga volumes) |
 
