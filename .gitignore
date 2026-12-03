@@ -17,6 +17,7 @@ id_ed25519*
 __pycache__/
 *.pyc
 .pytest_cache/
+.ruff_cache/
 .venv/
 
 .DS_Store

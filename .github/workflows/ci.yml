@@ -73,3 +73,25 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+
+  ia:
+    name: IA (Python, testes e licenças)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: apps/ia
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.4.1
+        with:
+          version: "0.12.7"
+          working-directory: apps/ia
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - run: uv sync --frozen
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest
+      - name: Sem copyleft nas dependências Python
+        run: uv run python scripts/check_licenses.py
