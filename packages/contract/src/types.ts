@@ -53,6 +53,11 @@ export interface DocumentSummary {
 export interface AskRequest {
   /** De 1 a LIMITS.question caracteres, sem os espaços das pontas. */
   question: string;
+  /**
+   * Data em que a pergunta deve ser respondida, AAAA-MM-DD: a vigência e as contas de prazo usam esta data. Omitida,
+   * vale a data de hoje em Brasília.
+   */
+  referenceDate?: string;
 }
 
 /**
@@ -155,8 +160,52 @@ export interface Answer {
   timeline?: TimelineStep[];
   /** Só em abstained com encaminhamento: o registro que a API fez no atendimento. */
   handoff?: Handoff;
+  /** De onde veio a resposta e com que base. Opcional: quem não lê continua funcionando. */
+  meta?: AnswerMeta;
+  /** Só em abstained porque os documentos se contradizem: o assunto e o trecho de cada lado. */
+  conflict?: AnswerConflict;
+  /** Só em respostas com conta (prazo, cotas, valores): a conta feita pelo código e o resultado. */
+  calculation?: Calculation;
   /** Data e hora em ISO 8601 (UTC). */
   createdAt: string;
+}
+
+/**
+ * rule: o motor de regras respondeu sozinho.
+ * ai: a IA entendeu a pergunta e o código conferiu e montou a resposta.
+ * ai-fallback: a IA falhou ou não passou na conferência, e a resposta veio do motor de regras (ou é "não sei").
+ */
+export type AnswerOrigin = "rule" | "ai" | "ai-fallback";
+
+/** Como a resposta foi produzida. */
+export interface AnswerMeta {
+  origin: AnswerOrigin;
+  /** O modelo de IA usado, quando houve. */
+  model?: string;
+  /** Quanto tempo a resposta levou, em milissegundos. */
+  latencyMs?: number;
+  /** A data usada para a vigência e as contas, AAAA-MM-DD. */
+  referenceDate?: string;
+  /** Identifica a versão da base de documentos usada na resposta. */
+  baseVersion?: string;
+}
+
+/** Os dois (ou mais) lados de um assunto em que os documentos se contradizem. */
+export interface AnswerConflict {
+  /** "a aplicação mínima", como em `Divergence.topic`. */
+  topic: string;
+  /** O trecho de cada lado, como está no documento. */
+  sides: Citation[];
+}
+
+/** Uma conta feita pelo código, para a tela mostrar de onde saiu o número. */
+export interface Calculation {
+  /** "(1980 - 10) / 10" */
+  expression: string;
+  /** 197 */
+  result: number;
+  /** "cotas", "dias", "US$" */
+  unit: string;
 }
 
 /** Um passo da linha do tempo de uma resposta com data. */
@@ -179,10 +228,16 @@ export interface GabaritoCase {
   /** "g01" */
   id: string;
   question: string;
+  /** Data em que a pergunta é feita, AAAA-MM-DD, como em `AskRequest.referenceDate`. Omitida, vale hoje. */
+  referenceDate?: string;
   expect: {
     kind: AnswerKind;
     /** Itens que a resposta precisa citar, como "regulamento-v2#7.2". Pode citar outros além destes. */
     citations?: string[];
+    /** Trechos que o texto da resposta precisa conter, como "10 dias". */
+    mustMention?: string[];
+    /** Trechos que o texto da resposta não pode conter, como "60 dias" depois que a regra mudou. */
+    mustNotMention?: string[];
   };
 }
 
