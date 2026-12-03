@@ -90,8 +90,10 @@ export function DeskView({
 
       <main className="desk-page__main">
         <section className="lina-col" aria-label={t.linaLabels.idle}>
-          <div role="status" aria-live="polite" className={`bubble bubble--${said.tone}`} key={said.text}>
-            {said.text}
+          <div className="lina-col__say">
+            <div role="status" aria-live="polite" className={`bubble bubble--${said.tone}`} key={said.text}>
+              {said.text}
+            </div>
           </div>
           {phase === "error" && turn && (
             <button type="button" className="retry" onClick={() => conv.retry(turn.id)}>
