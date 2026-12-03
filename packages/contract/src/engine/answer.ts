@@ -9,6 +9,8 @@ import type { Hit, Index, Located } from "./corpus";
 import { daySearchQuestion, formatDayReply, parseDayCondition } from "./days";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GUARD_TERMS, detect } from "./guards";
+import { feeItem, parseQuotaQuestion, quotaCalculation } from "./quota";
+import type { FeeItem } from "./quota";
 import { normalize, terms } from "./text";
 
 /**
@@ -283,6 +285,7 @@ export type Decision =
   | { kind: "invalid-date"; explanation: Explanation }
   | { kind: "vague-date"; explanation: Explanation }
   | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
+  | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
 
 function bestOf(hit: Hit | undefined, termCount: number): Explanation["best"] {
@@ -344,6 +347,13 @@ export function decide(question: string, ctx: Context): Decision {
   if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
   if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
   if (hasVagueDate(normalize(question))) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+
+  // Conta de cotas: valor e preço da cota em dólar na pergunta, e a tarifa por operação na base vigente.
+  const quota = parseQuotaQuestion(question);
+  const fee = quota ? feeItem(ctx.search) : undefined;
+  if (quota && fee) {
+    return { kind: "quota", fee, amountUsd: quota.amountUsd.value, quotaPrice: quota.quotaPrice.value, explanation: explanation("quota", queryTerms) };
+  }
 
   const deadline = previousDeadlineItem(ctx, question);
   if (deadline) return { kind: "previous-deadline", cited: deadline, explanation: explanation("match", queryTerms) };
@@ -418,7 +428,31 @@ export function itemAnswer(
   return answer;
 }
 
-const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref ? `Também está na FAQ, pergunta ${hit.clause.section}.` : undefined);
+/** A nota de quando a busca chegou ao item oficial pela pergunta da FAQ. */
+export const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref ? `Também está na FAQ, pergunta ${hit.clause.section}.` : undefined);
+
+/** Nota da conta de cotas: de onde sai a tarifa. */
+export const QUOTA_NOTE = "A tarifa da aplicação sai do valor antes de dividir pelo preço da cota.";
+
+/**
+ * A conta de cotas: o número e a conta saem do código, a tarifa sai do item vigente, e a resposta cita a tarifa, o
+ * câmbio (que vem junto do item da tarifa) e o item que diz que aplicação é operação. Undefined se a conta não fecha.
+ */
+export function quotaAnswer(ctx: Context, base: Pick<Answer, "id" | "question" | "createdAt">, fee: FeeItem, amountUsd: number, quotaPrice: number): Answer | undefined {
+  const calculation = quotaCalculation(amountUsd, fee.feeUsd, quotaPrice);
+  if (!calculation) return undefined;
+  const count = calculation.result;
+  const text =
+    count === 0
+      ? `Não dá para comprar nenhuma cota: ${calculation.expression} dá menos de uma.`
+      : `Dá para comprar ${count} ${count === 1 ? "cota" : "cotas"}: ${calculation.expression}, arredondando para baixo.`;
+  const answer = itemAnswer(ctx, base, fee.item, { extra: fee.operations ? [fee.operations] : [] });
+  answer.text = text;
+  const note = joinNotes(versionNote(ctx, fee.item), QUOTA_NOTE, fee.item.clause.plain);
+  if (note !== undefined) answer.note = note;
+  answer.calculation = calculation;
+  return answer;
+}
 
 function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pick<Answer, "id" | "question" | "createdAt">): Answer {
   switch (decision.kind) {
@@ -459,6 +493,9 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
         citations: cited ? citationsOf(ctx.corpus, cited, ctx.today) : [],
       };
     }
+
+    case "quota":
+      return quotaAnswer(ctx, base, decision.fee, decision.amountUsd, decision.quotaPrice) ?? abstainedAnswer(base);
 
     case "previous-deadline": {
       const day = dayMath(ctx, decision.cited, question);

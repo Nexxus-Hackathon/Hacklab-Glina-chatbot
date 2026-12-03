@@ -18,6 +18,7 @@ export {
   MIN_MATCHED,
   REFUSE_NOTE,
   REFUSE_PREFIX,
+  QUOTA_NOTE,
   VAGUE_DATE_TEXT,
   answerQuestion,
   explainQuestion,
@@ -26,6 +27,12 @@ export {
 } from "./engine/answer";
 export type { AskOptions, ExplainReason, Explanation, Prepared } from "./engine/answer";
 export { documentsInForce, inForce } from "./engine/corpus";
+export { checkOperands, finish, ruleUnderstanding } from "./engine/finish";
+export type { Finished, Understanding } from "./engine/finish";
+export { operandValue, parseNumberWords, parseNumeral, parseQuantity, spanInQuestion } from "./engine/operands";
+export type { Quantity, QuantityUnit } from "./engine/operands";
+export { parseQuotaQuestion, quotaCalculation } from "./engine/quota";
+export type { QuotaQuestion } from "./engine/quota";
 export { DIVERGENT_NOTE, divergentText } from "./engine/divergence";
 export { detect, GUARD_TERMS } from "./engine/guards";
 export type { Guards } from "./engine/guards";
