@@ -59,3 +59,52 @@ export class RateLimiter {
     }
   }
 }
+
+/**
+ * LIMITE DAS OUTRAS ROTAS PÚBLICAS. Cada rota que grava ou chama serviço tem o seu limitador por IP, com o mesmo
+ * jeito do de POST /ask (janela de um minuto, a recusada não conta) e o mesmo 429. Os limites vêm do `.env`:
+ *
+ * - FEEDBACK_RATE_LIMIT: POST /feedback, padrão 60 (um joinha por resposta, e quem muda de ideia);
+ * - HANDOFF_RATE_LIMIT: POST /handoff, padrão 20 (pedir uma pessoa é raro);
+ * - ITEMS_RATE_LIMIT: POST e PATCH /items, padrão 30;
+ * - VOICE_RATE_LIMIT: POST /voice/*, padrão 20 (cada pedido vai custar um serviço de voz).
+ *
+ * Vazio, zero ou inválido: o padrão.
+ */
+export type LimitedRoute = "feedback" | "handoff" | "items" | "voice";
+
+export const ROUTE_LIMIT_DEFAULTS: Record<LimitedRoute, number> = { feedback: 60, handoff: 20, items: 30, voice: 20 };
+
+const ROUTE_LIMIT_ENV: Record<LimitedRoute, string> = {
+  feedback: "FEEDBACK_RATE_LIMIT",
+  handoff: "HANDOFF_RATE_LIMIT",
+  items: "ITEMS_RATE_LIMIT",
+  voice: "VOICE_RATE_LIMIT",
+};
+
+/** O limite de uma rota a partir do ambiente. */
+export function routeLimitFrom(route: LimitedRoute, env: Record<string, string | undefined> = process.env): number {
+  const parsed = Number.parseInt(env[ROUTE_LIMIT_ENV[route]] ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : ROUTE_LIMIT_DEFAULTS[route];
+}
+
+/** Token dos limites das outras rotas. Sem ele no módulo, cada controller cria os seus, com os limites do ambiente. */
+export const ROUTE_LIMITS = Symbol("ROUTE_LIMITS");
+
+export class RouteLimits {
+  private readonly limiters: Record<LimitedRoute, RateLimiter>;
+
+  constructor(env: Record<string, string | undefined> = process.env, now: () => number = Date.now) {
+    const make = (route: LimitedRoute) => new RateLimiter(routeLimitFrom(route, env), ASK_WINDOW_MS, now);
+    this.limiters = { feedback: make("feedback"), handoff: make("handoff"), items: make("items"), voice: make("voice") };
+  }
+
+  /** 0 se o pedido pode seguir; senão, em quantos segundos tentar de novo. */
+  take(route: LimitedRoute, ip: string): number {
+    return this.limiters[route].take(ip);
+  }
+
+  limit(route: LimitedRoute): number {
+    return this.limiters[route].limit;
+  }
+}
