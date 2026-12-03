@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleItems } from "@app/contract";
-import { countOpen, formatDate, formatDateTime, formatDayMonth, versionNumber } from "./format";
+import { countOpen, formatAsked, formatDate, formatDateTime, formatDayMonth, versionNumber } from "./format";
 import { initialLang } from "./lang";
 
 describe("formatDateTime", () => {
@@ -54,5 +54,17 @@ describe("initialLang", () => {
     expect(initialLang(null, "pt-PT")).toBe("pt");
     expect(initialLang(null, "es-AR")).toBe("en");
     expect(initialLang("xx", undefined)).toBe("en");
+  });
+});
+
+describe("formatAsked", () => {
+  it("escreve dia, mês e hora de quando a pergunta foi feita, no idioma da tela", () => {
+    expect(formatAsked("2026-12-03T23:41:00.000Z", "pt", "UTC")).toMatch(/^03\/12.*23:41$/);
+    expect(formatAsked("2026-12-03T23:41:00.000Z", "en", "UTC")).toMatch(/^12\/03.*11:41/);
+    expect(formatAsked("2026-12-03T23:41:00.000Z", "pt", "America/Sao_Paulo")).toMatch(/^03\/12.*20:41$/);
+  });
+
+  it("data inválida vira texto vazio", () => {
+    expect(formatAsked("ontem", "pt")).toBe("");
   });
 });
