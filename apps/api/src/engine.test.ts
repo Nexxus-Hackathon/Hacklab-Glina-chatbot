@@ -179,6 +179,9 @@ test("Divergência: pergunta sobre assunto em que os documentos se contradizem v
     ["Quais documentos preciso enviar para abrir a conta?", "os documentos para abrir a conta"],
     ["Quanto tempo demora a aprovação do cadastro?", "o prazo da análise do cadastro"],
     ["Onde cai o dinheiro do resgate?", "onde cai o dinheiro do resgate"],
+    // os subitens de cada lista de documentos também são divergentes: KYC 1.2 detalha a 1.1, e KYC 1.4 detalha a 1.3
+    ["Vocês aceitam CNH ou passaporte?", "os documentos para abrir a conta"],
+    ["O comprovante de endereço pode ter quantos dias?", "os documentos para abrir a conta"],
   ];
   for (const [question, topic] of cases) {
     const answer = ask(question);

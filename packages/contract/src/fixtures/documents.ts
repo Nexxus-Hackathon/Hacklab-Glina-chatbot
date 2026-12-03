@@ -492,7 +492,8 @@ export const DIVERGENCES: { topic: string; items: string[] }[] = [
   { topic: "a aplicação mínima", items: ["regulamento-v2#2.1", "regulamento-v2#2.6", "faq-v1#4.8"] },
   { topic: "a aplicação mínima", items: ["regulamento-v1#2.1", "regulamento-v1#2.6"] },
   { topic: "a taxa de administração", items: ["regulamento-v2#3.1", "regulamento-v1#3.1", "taxas-v1#3.4"] },
-  { topic: "os documentos para abrir a conta", items: ["kyc-v1#1.1", "kyc-v1#1.3", "faq-v1#4.5"] },
+  // 1.2 detalha a lista da 1.1 e 1.4 detalha a lista da 1.3: cada subitem toma o lado da sua lista
+  { topic: "os documentos para abrir a conta", items: ["kyc-v1#1.1", "kyc-v1#1.2", "kyc-v1#1.3", "kyc-v1#1.4", "faq-v1#4.5"] },
   { topic: "o prazo da análise do cadastro", items: ["kyc-v1#3.1", "kyc-v1#3.3", "faq-v1#4.6"] },
   { topic: "onde cai o dinheiro do resgate", items: ["faq-v1#3.1", "regulamento-v2#9.3", "regulamento-v1#9.3"] },
 ];

@@ -184,6 +184,8 @@ export function exampleIntent(question: string, now: Date = new Date()): Example
   if (/horario|atendimento/.test(q)) return "supportHours";
   if (has(q, /documento|\brg\b|\bcnh\b|passaporte/, /preciso|precisa|quais|aceit|abrir/)) return "kycDocuments";
   if (/(analise|aprovacao|aprova).*(cadastro|conta)|cadastro.*(demora|leva|tempo|prazo)|(demora|leva|tempo|prazo).*cadastro/.test(q)) return "kycReview";
+  // comprovante de endereço é documento de abertura de conta, não mudança de endereço
+  if (/comprovante/.test(q)) return "kycDocuments";
   if (/endereco/.test(q)) return "addressChange";
   if (/taxa|tarifa|dolar|reais|custo|\bfee|dollar/.test(q)) return "fee";
   if (REDEEM.test(q)) return "redemption";

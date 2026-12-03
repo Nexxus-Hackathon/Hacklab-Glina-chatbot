@@ -86,6 +86,9 @@ describe("documentos que se contradizem", () => {
       ["Quanto tempo leva a análise do cadastro?", "o prazo da análise do cadastro"],
       ["Onde cai o dinheiro do resgate?", "onde cai o dinheiro do resgate"],
       ["Em que conta o dinheiro do resgate cai?", "onde cai o dinheiro do resgate"],
+      ["Vocês aceitam CNH ou passaporte?", "os documentos para abrir a conta"],
+      ["O comprovante de endereço pode ter quantos dias?", "os documentos para abrir a conta"],
+      ["Preciso mandar comprovante de endereço?", "os documentos para abrir a conta"],
     ];
     for (const [question, topic] of cases) {
       const answer = exampleAnswer(question, NOW);
