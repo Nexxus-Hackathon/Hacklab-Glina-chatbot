@@ -70,6 +70,8 @@ class FastEmbedEmbedder:
             cache_dir=cache_dir,
             threads=threads,
             local_files_only=local_files_only,
+            # Sem a arena de memória do ONNX Runtime: medido na imagem, ~140 MB a menos em repouso.
+            enable_cpu_mem_arena=False,
         )
 
     def embed(self, texts: Sequence[str]) -> Vectors:

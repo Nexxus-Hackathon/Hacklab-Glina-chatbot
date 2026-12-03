@@ -69,10 +69,11 @@ def test_healthz() -> None:
     assert response.json() == {"ok": True}
 
 
-def test_langsmith_telemetry_is_disabled() -> None:
-    """A telemetria do LangSmith permanece explicitamente desativada."""
+def test_telemetria_desligada() -> None:
+    """A telemetria do LangSmith e a do ONNX Runtime ficam desligadas."""
     assert os.environ.get("LANGSMITH_TRACING") == "false"
     assert os.environ.get("LANGCHAIN_TRACING_V2") == "false"
+    assert os.environ.get("ORT_DISABLE_TELEMETRY") == "1"
 
 
 def test_outras_palavras_duas_semanas_vira_14_dias_com_trecho_literal() -> None:

@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from fastapi import FastAPI
 
-from lina_ia.config import disable_langsmith_telemetry
+from lina_ia.config import disable_telemetry
 from lina_ia.corpus import Corpus, corpus_path, load_corpus
 from lina_ia.graph import UnderstandOutcome, build_understanding_graph, run_understanding
 from lina_ia.incident import run_incident
@@ -33,7 +33,7 @@ from lina_ia.schemas import (
     UnderstandResponse,
 )
 
-disable_langsmith_telemetry()
+disable_telemetry()
 
 logger = logging.getLogger("lina_ia")
 

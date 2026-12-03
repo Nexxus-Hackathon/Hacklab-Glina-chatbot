@@ -1,6 +1,6 @@
 """Pacote principal do serviço de entendimento com IA."""
 
-from lina_ia.config import disable_langsmith_telemetry
+from lina_ia.config import disable_telemetry
 
-# Garante que nenhuma telemetria do LangSmith seja ativada ao importar o pacote.
-disable_langsmith_telemetry()
+# Nenhuma telemetria (LangSmith, ONNX Runtime) é ativada ao importar o pacote.
+disable_telemetry()
