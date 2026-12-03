@@ -134,7 +134,7 @@ export function runCaseSet(name: string, label: string, cases: readonly Gabarito
 export function runAllSets(now: Date = NOW): SetReport[] {
   return [
     runCaseSet("placar", "Placar (32)", exampleGabarito, now),
-    runCaseSet("relatorio", "Relatório do motor (20)", engineGabarito.map(rowToGabaritoCase), now),
+    runCaseSet("relatorio", "Relatório do motor (20; tipo, item e menções)", engineGabarito.map(rowToGabaritoCase), now),
     runCaseSet(
       "variantes",
       "Variantes (V1-V8)",
@@ -240,6 +240,8 @@ export function formatReport(
   const lines = [
     "## Placar por conjunto (IC 95% de Wilson)",
     "",
+    "Cada linha confere tipo, item, citação literal (`quoteIsLiteral`) e menções (`scoreCase`); `version`, `quote`, `previous`, `text` e `textStartsWith` do relatório do motor continuam conferidos no teste por linha.",
+    "",
     ...formatSetsTable(sets),
     "",
     "## Gabarito",
@@ -284,7 +286,7 @@ export function formatReport(
 if (require.main === module) {
   const sets = runAllSets();
   const results = runGabarito(engineGabarito);
-  const variants = runGabarito(engineVariants);
+  const variants = runGabarito([...engineVariants, ...polarityVariants]);
   console.log(formatReport(results, variants, sets));
   const placar = sets.find((s) => s.name === "placar");
   const relatorio = sets.find((s) => s.name === "relatorio");
