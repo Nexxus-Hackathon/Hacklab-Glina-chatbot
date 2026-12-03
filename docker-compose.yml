@@ -36,6 +36,10 @@ services:
       ASK_RATE_LIMIT: ${ASK_RATE_LIMIT:-30}
       # Proxies na frente da API, para ela achar o IP de quem pergunta: o nginx do front e o Caddy da máquina da demo.
       TRUST_PROXY: ${TRUST_PROXY:-2}
+      # Serviço de IA opcional (perfil `ia`). Sem IA_URL ou com LLM_ENABLED=0, a API responde pelo motor de regras.
+      IA_URL: ${IA_URL:-}
+      LLM_ENABLED: ${LLM_ENABLED:-0}
+      IA_TIMEOUT_MS: ${IA_TIMEOUT_MS:-5000}
     ports:
       # Só na própria máquina: de fora, a API é alcançada pelo front (/api).
       - "127.0.0.1:${API_PORT:-3000}:3000"
@@ -62,6 +66,28 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+
+  # Serviço Python de entendimento com IA. Opcional: ligado por COMPOSE_PROFILES (sem porta publicada).
+  ia:
+    profiles: ["ia"]
+    build:
+      context: apps/ia
+      dockerfile: Dockerfile
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
+      CF_API_TOKEN: ${CF_API_TOKEN:-}
+      LANGSMITH_TRACING: "false"
+      LANGCHAIN_TRACING_V2: "false"
+    mem_limit: 1g
+    cpus: 1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
     restart: unless-stopped
 
 volumes:
