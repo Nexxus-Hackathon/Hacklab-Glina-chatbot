@@ -192,8 +192,25 @@ export function squash(text: string): string {
   return normalize(text).replace(/\s+/g, " ").trim();
 }
 
-/** O trecho está na pergunta, palavra por palavra (sem contar acento, maiúscula e espaço repetido). */
+const isWordChar = (char: string | undefined): boolean => char !== undefined && /[a-z0-9]/.test(char);
+const isDigit = (char: string | undefined): boolean => char !== undefined && /[0-9]/.test(char);
+
+/**
+ * O trecho está na pergunta, palavra por palavra (sem contar acento, maiúscula e espaço repetido), e inteiro: colado
+ * a ele não pode haver letra ou algarismo, nem ponto ou vírgula de número ("25 dias" não está em "125 dias", e
+ * "US$ 10" não está em "US$ 10.000"). Pontuação de frase depois do trecho vale: "US$ 10, quantas?".
+ */
 export function spanInQuestion(span: string, question: string): boolean {
   const needle = squash(span);
-  return needle.length > 0 && squash(question).includes(needle);
+  const haystack = squash(question);
+  if (needle.length === 0) return false;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
+    const before = haystack[at - 1];
+    const after = haystack[at + needle.length];
+    const numberBefore = (before === "." || before === ",") && isDigit(haystack[at - 2]) && isDigit(needle[0]);
+    const numberAfter = (after === "." || after === ",") && isDigit(haystack[at + needle.length + 1]) && isDigit(needle[needle.length - 1]);
+    const glued = (isWordChar(before) && isWordChar(needle[0])) || (isWordChar(after) && isWordChar(needle[needle.length - 1]));
+    if (!glued && !numberBefore && !numberAfter) return true;
+  }
+  return false;
 }

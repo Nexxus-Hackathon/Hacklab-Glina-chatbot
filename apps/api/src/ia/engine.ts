@@ -51,6 +51,8 @@ export interface IaTrace {
   fallback?: IaFallback;
   /** Quantas respostas a conferência recusou. */
   rejected: number;
+  /** A resposta aceita escolheu como item principal um que não está entre os 20 primeiros do BM25 da API. */
+  outsideBm25Top?: boolean;
 }
 
 export interface EngineAnswer {
@@ -68,21 +70,28 @@ export interface AskEngineOptions {
   /** Relógio do orçamento, em milissegundos (o padrão é performance.now). */
   clock?: () => number;
   documents?: readonly SourceDocument[];
+  /** Só para teste: a conferência e a montagem (o padrão é `finish` do contrato). */
+  finish?: (prepared: Prepared, response: IaUnderstandResponseOk) => Finished;
 }
 
 type CallOutcome = { ok: true; response: IaUnderstandResponseOk } | { ok: false; kind: IaErrorKind | "failed" };
 
 export class AskEngine {
-  /** Tempo guardado para conferir e montar a resposta depois que a IA responde. */
+  /** Tempo guardado para conferir e montar a resposta depois que a IA responde: a chamada é cortada antes. */
   static readonly SAFETY_MS = 150;
+  /** O prazo mandado ao serviço é este tanto menor que o corte, para ele desistir antes de a API cortar. */
+  static readonly DEADLINE_MARGIN_MS = 200;
   /** Com menos tempo que isso, nem chama. */
   static readonly MIN_CALL_MS = 300;
+  /** Nova tentativa só com pelo menos este tempo sobrando. */
+  static readonly MIN_RETRY_MS = 1500;
 
   private readonly client: IaClient | undefined;
   private readonly budgetMs: number;
   private readonly breaker: CircuitBreaker;
   private readonly clock: () => number;
   private readonly documents: readonly SourceDocument[] | undefined;
+  private readonly finish: (prepared: Prepared, response: IaUnderstandResponseOk) => Finished;
 
   constructor(opts: AskEngineOptions = {}) {
     this.client = opts.client;
@@ -90,6 +99,7 @@ export class AskEngine {
     this.breaker = opts.breaker ?? new CircuitBreaker();
     this.clock = opts.clock ?? (() => performance.now());
     this.documents = opts.documents;
+    this.finish = opts.finish ?? finish;
   }
 
   /** Lê LLM_ENABLED, IA_URL e IA_TIMEOUT_MS. */
@@ -113,21 +123,26 @@ export class AskEngine {
     let feedback: string | undefined;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       const remaining = this.budgetMs - (this.clock() - startedAt);
-      if (remaining < AskEngine.MIN_CALL_MS) {
+      if (remaining < (attempt === 1 ? AskEngine.MIN_CALL_MS : AskEngine.MIN_RETRY_MS)) {
         trace.fallback = trace.rejected > 0 ? "rejected" : "no-time";
         break;
       }
       const outcome = await this.call(this.client, prepared, { attempt, feedback, requestId: opts.id, ms: remaining - AskEngine.SAFETY_MS });
       trace.calls += 1;
       if (!outcome.ok) {
-        this.breaker.failure();
+        // Só infraestrutura conta para o breaker: rede, HTTP 5xx e prazo da primeira chamada. O serviço que responde
+        // "failed" ou fora do contrato está no ar; o prazo da nova tentativa não diz nada sobre ele.
+        if (outcome.kind === "unavailable" || (outcome.kind === "timeout" && attempt === 1)) this.breaker.failure();
+        else if (outcome.kind === "timeout") this.breaker.release();
+        else this.breaker.success();
         trace.fallback = outcome.kind;
         break;
       }
       this.breaker.success();
-      const finished = safeFinish(prepared, outcome.response);
+      const finished = safeFinish(this.finish, prepared, outcome.response);
       if (finished.ok) {
         delete trace.fallback;
+        if (finished.outsideBm25Top) trace.outsideBm25Top = true;
         return { answer: finished.answer, reason: finished.reason, ia: trace };
       }
       trace.rejected += 1;
@@ -143,14 +158,14 @@ export class AskEngine {
     opts: { attempt: number; feedback: string | undefined; requestId: string; ms: number },
   ): Promise<CallOutcome> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), opts.ms);
+    const timer = setTimeout(() => controller.abort(), Math.max(1, opts.ms));
     const request: IaUnderstandRequest = {
       requestId: opts.requestId,
       question: prepared.question,
       referenceDate: prepared.referenceDate,
       baseVersion: prepared.baseVersion,
       allowedIds: prepared.allowedIds,
-      deadlineMs: Math.max(1, Math.floor(opts.ms)),
+      deadlineMs: Math.max(1, Math.floor(opts.ms - AskEngine.DEADLINE_MARGIN_MS)),
       attempt: opts.attempt,
     };
     if (opts.feedback !== undefined) request.feedback = opts.feedback;
@@ -169,9 +184,9 @@ export class AskEngine {
 }
 
 /** A conferência e a montagem nunca derrubam a pergunta: o que lançar erro conta como resposta recusada. */
-function safeFinish(prepared: Prepared, response: IaUnderstandResponseOk): Finished {
+function safeFinish(check: (prepared: Prepared, response: IaUnderstandResponseOk) => Finished, prepared: Prepared, response: IaUnderstandResponseOk): Finished {
   try {
-    return finish(prepared, response);
+    return check(prepared, response);
   } catch (error) {
     return { ok: false, problem: `the answer could not be assembled (${error instanceof Error ? error.name : "error"}).` };
   }

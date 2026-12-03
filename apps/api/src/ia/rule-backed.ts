@@ -20,10 +20,12 @@ export class RuleBackedIa implements IaClient {
     this.calls.push(request);
     const now = this.opts.now ? this.opts.now() : new Date();
     const prepared = prepare(request.question, { id: request.requestId, now, referenceDate: request.referenceDate, documents: this.opts.documents });
+    const understanding = ruleUnderstanding(prepared);
     const body = {
       status: "ok",
-      ...ruleUnderstanding(prepared),
-      retrieval: [],
+      ...understanding,
+      // os itens que o motor de regras escolheu são os candidatos da busca dele
+      retrieval: understanding.items.map((id) => ({ id, bm25: 1, dense: 0, rrf: 0 })),
       meta: { provider: "rules", model: RULE_BACKED_MODEL, latencyMs: 0, attempts: request.attempt, tried: [{ name: "rules", status: "ok" }] },
     };
     const parsed = parseIaUnderstandResponse(body);

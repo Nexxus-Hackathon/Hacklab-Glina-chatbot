@@ -1,5 +1,5 @@
 import { baseVersionOf } from "../base-version";
-import { addDays, daysBetween, hasVagueDate, mentionsApplication, parseApplicationDate, parseQuestionDate, todayIn } from "../dates";
+import { addDays, daysBetween, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parseQuestionDate, todayIn } from "../dates";
 import { TODAY, byApplicationDate, timeline } from "../engine";
 import { documentTexts } from "../fixtures/documents";
 import type { Answer, AnswerConflict, AnswerMeta, Citation, Divergence, SourceDocument, TimelineStep } from "../types";
@@ -46,6 +46,11 @@ export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documen
 export const INVALID_DATE_TEXT = "Não consegui ler essa data. Escreva como 15/02/2026.";
 /** "Ontem", "mês passado": a conta precisa do dia certo. */
 export const VAGUE_DATE_TEXT = "Preciso da data exata para responder. Escreva como 15/02/2026.";
+
+/** Aviso de data de aplicação depois da data da pergunta. */
+export function futureApplicationNote(date: string): string {
+  return `A data da aplicação, ${formatDate(date)}, ainda não chegou: a conta supõe que a aplicação seja feita nesse dia.`;
+}
 
 /** Aviso de data de referência que ainda não chegou. */
 export function futureDateNote(date: string): string {
@@ -96,10 +101,12 @@ export interface Context {
   search: Index;
   /** Itens vigentes hoje: o que as recusas e a recomendação citam. */
   current: Index;
-  /** Aviso sobre a data, quando a pedida ainda não chegou. */
+  /** Aviso sobre a data: a que foi usada no lugar de "antes de"/"depois de", ou a pedida que ainda não chegou. */
   dateNote?: string;
   /** A pergunta tem uma data com ano que não existe, como 31/02/2026. */
   invalidQuestionDate: boolean;
+  /** A pergunta tem uma data sem dia certo ("até 01/03/2026"): a resposta pede a data exata. */
+  vagueQuestionDate: boolean;
 }
 
 export function contextFor(question: string, opts: AskOptions): Context {
@@ -109,13 +116,27 @@ export function contextFor(question: string, opts: AskOptions): Context {
   // Em pergunta sobre aplicação, a data escrita é a da aplicação, não a da pergunta.
   const written = mentionsApplication(q) ? null : parseQuestionDate(q);
   const requested = opts.referenceDate !== undefined && isIsoDate(opts.referenceDate) ? opts.referenceDate : undefined;
-  let date = written && written !== "invalid" ? written.date : (requested ?? today);
-  let dateNote: string | undefined;
+  const notes: string[] = [];
+  let date = requested ?? today;
+  if (written && written !== "invalid") {
+    // "antes de 01/03/2026" vale o dia anterior; "depois de"/"após", o seguinte. A nota diz qual data valeu.
+    date = written.relation === "antes" ? addDays(written.date, -1) : written.relation === "depois" ? addDays(written.date, 1) : written.date;
+    if (date !== written.date) notes.push(`Usei a data de ${formatDate(date)}, o dia ${written.relation === "antes" ? "antes" : "depois"} de ${formatDate(written.date)}.`);
+  }
   if (date > today) {
-    dateNote = futureDateNote(date);
+    notes.push(futureDateNote(date));
     date = today;
   }
-  const context: Context = { corpus, today, date, search: indexFor(corpus, date), current: indexFor(corpus, today), invalidQuestionDate: written === "invalid" };
+  const context: Context = {
+    corpus,
+    today,
+    date,
+    search: indexFor(corpus, date),
+    current: indexFor(corpus, today),
+    invalidQuestionDate: written === "invalid",
+    vagueQuestionDate: written !== null && written !== "invalid" && written.relation === "ate",
+  };
+  const dateNote = joinNotes(...notes);
   if (dateNote !== undefined) context.dateNote = dateNote;
   return context;
 }
@@ -175,6 +196,16 @@ const onDate = (ctx: Context): string => (ctx.date === ctx.today ? "Hoje" : `Em 
 const PAST = /\b(era|eram|antes|valia|mudou|antigamente)\b/;
 /** Marca de presente, que vale mais que a de passado: "o prazo ainda é 60 dias, como antes?". */
 const PRESENT = /\b(ainda|continua|continuam|hoje|agora|atualmente)\b|\be (em|de)\b/;
+/**
+ * A pergunta trata o número como prazo, e não como idade da aplicação: "o prazo ainda é 60 dias?", "carência",
+ * "não eram 60 dias?", "o resgate é em 60 dias?". Sem isso, "posso resgatar em 60 dias?" é idade ("Sim").
+ */
+const DEADLINE_MARK = /\b(prazo|prazos|carencia|era|eram|ainda|antes|mudou|continua|valia|antigamente)\b|\be (em|de)\b/;
+/** Marca de idade da aplicação para número por extenso, que `parseDayCondition` não lê: "apliquei há sessenta dias". */
+const AGE_MARK = /\b(com|ha|faz|depois de|apos|apliquei|investi|tenho|after|ago|with)\b/;
+
+/** Mais que 100 anos de aplicação não é pergunta de prazo: a conta de datas nem caberia no calendário. */
+export const MAX_DAYS = 36_500;
 
 /**
  * O prazo citado é o da versão anterior. No presente ("o prazo ainda é 60 dias?"): "Não. Eram 60 dias na versão
@@ -199,7 +230,7 @@ function previousDeadline(ctx: Context, main: Located, min: number, question: st
  */
 export function ageReply(ctx: Context, main: Located, days: number): DayReply | undefined {
   const min = main.clause.minDays;
-  if (min === undefined) return undefined;
+  if (min === undefined || days > MAX_DAYS) return undefined;
   const appliedOn = addDays(ctx.date, -days);
   if (appliedOn < main.doc.validFrom) {
     const reply = byApplicationDate(appliedOn, ctx.date, true);
@@ -223,24 +254,44 @@ export function ageReply(ctx: Context, main: Located, days: number): DayReply | 
 }
 
 /**
- * Conta de dias: só quando o item fixa um prazo mínimo e a pergunta traz dias em algarismos. "Com 60 dias" é a
- * idade da aplicação ("Sim, já pode"); "N dias" solto, igual ao prazo da versão anterior, trata o número como prazo
- * ("o resgate é em 60 dias?": "Não. Eram 60 dias na versão v1…").
+ * N dias igual ao prazo da versão anterior, numa pergunta que trata o número como prazo, responde pela versão
+ * anterior ("Não. Eram 60 dias na versão v1…"); senão, N dias é a idade da aplicação.
+ */
+function daysReply(ctx: Context, main: Located, days: number, question: string, explicitAge: boolean): DayReply | undefined {
+  const min = main.clause.minDays;
+  if (min === undefined || days > MAX_DAYS) return undefined;
+  if (!explicitAge && main.clause.change?.previousDays === days && DEADLINE_MARK.test(normalize(question))) {
+    const reply = previousDeadline(ctx, main, min, question);
+    if (reply !== undefined) return reply;
+  }
+  return ageReply(ctx, main, days);
+}
+
+/**
+ * Conta de dias com o número que a IA tirou da pergunta (conferido pelo normalizador). Como não há algarismo para
+ * `parseDayCondition`, a idade da aplicação vem das palavras ("com", "há", "apliquei"): "o prazo ainda é sessenta
+ * dias?" fala da versão anterior, "apliquei há sessenta dias" é idade.
+ */
+export function operandDaysReply(ctx: Context, main: Located, days: number, question: string): DayReply | undefined {
+  return daysReply(ctx, main, days, question, AGE_MARK.test(normalize(question)));
+}
+
+/**
+ * Conta de dias: só quando o item fixa um prazo mínimo e a pergunta traz dias em algarismos. "Com 60 dias" e
+ * "posso resgatar em 60 dias?" são a idade da aplicação ("Sim, já pode"); "N dias" igual ao prazo da versão anterior,
+ * com marca de prazo ou de passado, trata o número como prazo ("o resgate é em 60 dias?": "Não. Eram 60 dias na
+ * versão v1…").
  */
 function dayMath(ctx: Context, main: Located, question: string): DayReply | undefined {
   const min = main.clause.minDays;
   if (min === undefined) return undefined;
   const explicit = parseDayCondition(question);
   const condition = explicit ?? parseDayCondition(question, { bareAge: true });
-  if (!condition) return undefined;
+  if (!condition || condition.days > MAX_DAYS) return undefined;
   if (condition.relation === "before") {
     return { verdict: condition.days <= min ? "no" : "yes", text: formatDayReply(condition, min) };
   }
-  if (!explicit && main.clause.change?.previousDays === condition.days) {
-    const reply = previousDeadline(ctx, main, min, question);
-    if (reply !== undefined) return reply;
-  }
-  return ageReply(ctx, main, condition.days);
+  return daysReply(ctx, main, condition.days, question, explicit !== undefined);
 }
 
 /** Palavras de quem pergunta só do prazo em si: "o prazo ainda é 60 dias?", "não eram 60 dias?". */
@@ -248,12 +299,12 @@ const DEADLINE_TERMS: ReadonlySet<string> = new Set(terms("prazo ainda era eram 
 
 /**
  * "O prazo ainda é 60 dias?": sem outro assunto na pergunta, "N dias" igual ao prazo que um item vigente tinha na
- * versão anterior aponta para esse item.
+ * versão anterior aponta para esse item, se a pergunta trata o número como prazo.
  */
 function previousDeadlineItem(ctx: Context, question: string): Located | undefined {
   if (parseDayCondition(question)) return undefined;
   const bare = parseDayCondition(question, { bareAge: true });
-  if (!bare) return undefined;
+  if (!bare || !DEADLINE_MARK.test(normalize(question))) return undefined;
   if (!terms(question).every((term) => DEADLINE_TERMS.has(term))) return undefined;
   return ctx.search.entries.find((entry) => entry.clause.minDays !== undefined && entry.clause.change?.previousDays === bare.days);
 }
@@ -346,12 +397,17 @@ export function decide(question: string, ctx: Context): Decision {
 
   // Data da aplicação na pergunta: a conta de datas, com a regra de transição do 7.4.
   if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
+  if (ctx.vagueQuestionDate) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
   // Só a pergunta que conta quando aplicou tem data de aplicação; nas outras, a data é a da pergunta (contextFor).
   const q = normalize(question);
-  const date = mentionsApplication(q) ? parseApplicationDate(q, ctx.date) : null;
-  if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
-  if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
-  if (hasVagueDate(normalize(question))) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+  if (mentionsApplication(q)) {
+    // "apliquei antes de 01/03/2026" não diz o dia: a conta do prazo depende dele.
+    if (hasDateWithPreposition(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+    const date = parseEventDate(q, ctx.date);
+    if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
+    if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
+  }
+  if (hasVagueDate(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
 
   // Conta de cotas: valor e preço da cota em dólar na pergunta, e a tarifa por operação na base vigente.
   const quota = parseQuotaQuestion(question);
@@ -436,8 +492,9 @@ export function itemAnswer(
 /** A nota de quando a busca chegou ao item oficial pela pergunta da FAQ. */
 export const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref ? `Também está na FAQ, pergunta ${hit.clause.section}.` : undefined);
 
-/** Nota da conta de cotas: de onde sai a tarifa. */
-export const QUOTA_NOTE = "A tarifa da aplicação sai do valor antes de dividir pelo preço da cota.";
+/** As premissas da conta de cotas: o que é suposição da conta, e não regra escrita no documento. */
+export const QUOTA_NOTE =
+  "Premissas da conta: a tarifa de uma operação sai uma vez do valor, o preço da cota é o que você informou (a aplicação usa a cota do dia útil seguinte ao recebimento do dinheiro) e o resultado é arredondado para baixo.";
 
 /**
  * A conta de cotas: o número e a conta saem do código, a tarifa sai do item vigente, e a resposta cita a tarifa, o
@@ -451,7 +508,8 @@ export function quotaAnswer(ctx: Context, base: Pick<Answer, "id" | "question" |
     count === 0
       ? `Não dá para comprar nenhuma cota: ${calculation.expression} dá menos de uma.`
       : `Dá para comprar ${count} ${count === 1 ? "cota" : "cotas"}: ${calculation.expression}, arredondando para baixo.`;
-  const answer = itemAnswer(ctx, base, fee.item, { extra: fee.operations ? [fee.operations] : [] });
+  const extra = [fee.operations, fee.quotaDay].filter((item): item is Located => item !== undefined);
+  const answer = itemAnswer(ctx, base, fee.item, { extra });
   answer.text = text;
   const note = joinNotes(versionNote(ctx, fee.item), QUOTA_NOTE, fee.item.clause.plain);
   if (note !== undefined) answer.note = note;
@@ -479,7 +537,10 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
       // A regra de transição precisa existir e já valer na data da pergunta; senão, "não sei".
       if (located.some((item) => item === undefined || item.doc.validFrom > ctx.date)) return abstainedAnswer(base);
       const answer: Answer = { ...base, kind: "answered", text: reply.text, citations: (located as Located[]).map((item) => citationOf(ctx.corpus, item)) };
-      if (reply.note !== undefined) answer.note = reply.note;
+      // Aplicação com data depois da data da pergunta: a conta vale, mas supõe uma aplicação que ainda não houve.
+      const future = decision.appliedOn > ctx.date ? futureApplicationNote(decision.appliedOn) : undefined;
+      const note = joinNotes(future, reply.note);
+      if (note !== undefined) answer.note = note;
       if (reply.timeline !== undefined) answer.timeline = reply.timeline;
       return answer;
     }
@@ -591,6 +652,14 @@ export function prepare(question: string, opts: AskOptions): Prepared {
   };
   internals.set(prepared, { ctx, decision, base });
   return prepared;
+}
+
+/** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
+export function bm25Top(prepared: Prepared, limit: number): string[] {
+  const { ctx } = internalsOf(prepared);
+  return rank(ctx.search, terms(daySearchQuestion(prepared.question)))
+    .slice(0, limit)
+    .map((hit) => refOf(hit.entry));
 }
 
 /** A resposta para uma pergunta, no formato de POST /ask, só com o motor de regras. */

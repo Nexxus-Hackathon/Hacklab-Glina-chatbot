@@ -27,7 +27,9 @@ export type FakeStep =
   /** O serviço responde que não conseguiu (provedores fora ou sem cota). */
   | { mode: "failed"; reason?: IaFailureReason }
   /** O serviço não responde. */
-  | { mode: "down" };
+  | { mode: "down" }
+  /** O prazo acaba na hora, sem esperar (como o cliente HTTP diz quando o sinal aborta). */
+  | { mode: "timeout" };
 
 export type FakeScript = FakeStep | FakeStep[] | ((request: IaUnderstandRequest, call: number) => FakeStep);
 
@@ -102,12 +104,17 @@ export class FakeIa implements IaClient {
         return { status: "failed", reason: step.reason ?? "all_providers_failed" };
       case "down":
         throw new IaError("unavailable", "connection refused");
+      case "timeout":
+        throw new IaError("timeout", "deadline reached");
     }
   }
 }
 
+/** Os itens escolhidos também aparecem como candidatos da busca, salvo quando o roteiro dá a própria lista. */
 function okBody(body: FakeBody = {}): unknown {
-  return { status: "ok", action: "answer", items: [], verdict: "info", retrieval: [], meta: FAKE_META, ...body };
+  const items = body.items ?? [];
+  const retrieval = body.retrieval ?? items.map((id, i) => ({ id, bm25: 10 - i, dense: 0.9, rrf: 0.03 }));
+  return { status: "ok", action: "answer", items, verdict: "info", meta: FAKE_META, ...body, retrieval };
 }
 
 /** O mesmo validador do cliente HTTP: fora do contrato vira `IaError("invalid")`. */

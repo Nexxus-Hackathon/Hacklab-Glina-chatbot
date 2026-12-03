@@ -101,6 +101,8 @@ export class AskController {
     const { answer, reason, ia } = await this.engine.answer(question, { id: randomUUID(), now, referenceDate, startedAt: started });
     // sem a pergunta e sem texto da IA: só por que ela não respondeu
     if (ia?.fallback !== undefined) this.logger.warn(`ia fallback: ${ia.fallback} (chamadas=${ia.calls} recusadas=${ia.rejected})`);
+    // sinal, não decisão: a IA escolheu um item que a busca da própria API não põe entre os 20 primeiros
+    if (ia?.outsideBm25Top) this.logger.warn(`ia: item principal fora do top 20 do BM25 (resposta ${answer.id})`);
     if (answer.kind === "refused") {
       this.logger.warn(`refused: ${reason}`);
       this.monitor?.record({ event: "refused", method: "POST", path: "/api/ask", reason }, ip);

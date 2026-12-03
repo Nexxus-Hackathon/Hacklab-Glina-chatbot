@@ -1,7 +1,7 @@
 import { IA_OPERAND_NAMES } from "../ia";
 import type { IaEvidence, IaOperandName, IaUnderstandResponseOk } from "../ia";
 import type { Answer } from "../types";
-import { abstainedAnswer, ageReply, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, quotaAnswer, viaFaqNote } from "./answer";
+import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, viaFaqNote } from "./answer";
 import type { DayReply, ExplainReason, Prepared } from "./answer";
 import { locateInForce, refOf } from "./corpus";
 import type { Located } from "./corpus";
@@ -15,13 +15,33 @@ import { feeItem, parseQuotaQuestion } from "./quota";
  * na resposta.
  *
  * Recusa a saída da IA quando:
- * - um item não está entre os vigentes na data (`allowedIds`), ou a pergunta da FAQ aponta para item que não vale;
+ * - um item não está entre os vigentes na data (`allowedIds`) ou entre os candidatos da busca que o próprio serviço
+ *   devolveu (`retrieval`), ou a pergunta da FAQ aponta para item que não vale;
  * - um número não tem trecho, o trecho não está na pergunta ou não se lê como aquele número;
  * - o veredito não bate com a conta do código (dias ou cotas);
  * - a IA diz que há conflito em itens que a base não marca como divergentes.
  */
 
-export type Finished = { ok: true; answer: Answer; reason: ExplainReason } | { ok: false; problem: string };
+export type Finished =
+  | {
+      ok: true;
+      answer: Answer;
+      reason: ExplainReason;
+      /** O item principal não está entre os 20 primeiros da busca BM25 da API. Só sinal, para o log. */
+      outsideBm25Top?: boolean;
+    }
+  | { ok: false; problem: string };
+
+/** Quantos primeiros da busca BM25 da API contam para o sinal `outsideBm25Top`. */
+export const BM25_SIGNAL_TOP = 20;
+
+/**
+ * Nome de modelo publicado em `meta.model` e no registro: letras, algarismos e `._:/-@` (o Cloudflare Workers AI usa
+ * "@cf/..."), até 64 caracteres. Fora do formato, vai "desconhecido".
+ */
+export function safeModelName(model: string): string {
+  return /^[a-z0-9._:/@-]{1,64}$/i.test(model) ? model : "desconhecido";
+}
 
 const reject = (problem: string): Finished => ({ ok: false, problem });
 
@@ -29,7 +49,7 @@ const reject = (problem: string): Finished => ({ ok: false, problem });
 const same = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
 
 /** Mais que 100 anos de aplicação não é pergunta de prazo: a conta de datas nem caberia no calendário. */
-export const MAX_OPERAND_DAYS = 36_500;
+export const MAX_OPERAND_DAYS = MAX_DAYS;
 
 /** Cada número que a IA tirou da pergunta tem trecho, o trecho está na pergunta e se lê como o mesmo número. */
 export function checkOperands(question: string, understood: IaUnderstandResponseOk): string | undefined {
@@ -62,15 +82,21 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
   const done = (answer: Answer, reason: ExplainReason): Finished => {
     const note = joinNotes(ctx.dateNote, answer.note);
     if (note !== undefined) answer.note = note;
-    answer.meta = { origin: "ai", model: understood.meta.model, ...metaOf(ctx) };
-    return { ok: true, answer, reason };
+    answer.meta = { origin: "ai", model: safeModelName(understood.meta.model), ...metaOf(ctx) };
+    const first = understood.items[0];
+    const finished: Finished = { ok: true, answer, reason };
+    if (first !== undefined && !bm25Top(prepared, BM25_SIGNAL_TOP).includes(first)) finished.outsideBm25Top = true;
+    return finished;
   };
 
   const allowed = new Set(prepared.allowedIds);
+  // Item escolhido tem de ter vindo da busca do serviço: a IA escolhe entre os candidatos, não fora deles.
+  const candidates = new Set(understood.retrieval.map((hit) => hit.id));
   const located: Located[] = [];
   for (const id of understood.items) {
     const item = allowed.has(id) ? locateInForce(ctx.search, id) : undefined;
     if (!item) return reject(`item ${id} is not one of the items in force on ${ctx.date}.`);
+    if (!candidates.has(id)) return reject(`item ${id} is not among the retrieval candidates.`);
     located.push(item);
   }
   const operandProblem = checkOperands(prepared.question, understood);
@@ -107,7 +133,7 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {
-    day = ageReply(ctx, main, operands.days);
+    day = operandDaysReply(ctx, main, operands.days, prepared.question);
     if (day && understood.verdict !== day.verdict) {
       return reject(`verdict ${understood.verdict} does not match the day count (${operands.days} days against a minimum of ${main.clause.minDays}: ${day.verdict}).`);
     }

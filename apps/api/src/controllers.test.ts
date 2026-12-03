@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import { BadRequestException, Logger, NotFoundException } from "@nestjs/common";
 import { exampleDocumentTexts as sourceDocuments, exampleItems } from "@app/contract";
-import { AskController, DevController, DocumentsController, HealthController, ItemsController } from "./controllers";
+import { DevController, DocumentsController, HealthController, ItemsController } from "./controllers";
 import { MemoryItemsStore } from "./items.store";
+import { askController } from "./testing";
 
 afterEach(() => {
   delete process.env.DEV_ROUTES;
@@ -58,7 +59,7 @@ test("GET documents: as 5 pastas na ordem", () => {
 });
 
 test("POST ask: corpo torto dá 400; pergunta com espaços volta aparada; id é uuid", async () => {
-  const ask = new AskController();
+  const ask = askController();
   await assert.rejects(ask.ask({}), BadRequestException);
   await assert.rejects(ask.ask("texto"), BadRequestException);
   await assert.rejects(ask.ask({ question: "   " }), BadRequestException);
@@ -72,7 +73,7 @@ test("POST ask: corpo torto dá 400; pergunta com espaços volta aparada; id é 
 });
 
 test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", async () => {
-  const answer = await new AskController().ask({ question: "Posso pedir o resgate com 20 dias?" });
+  const answer = await askController().ask({ question: "Posso pedir o resgate com 20 dias?" });
   assert.equal(answer.kind, "answered");
   assert.equal(answer.text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
   assert.equal(answer.citations[0]?.documentId, "regulamento-v2");
@@ -86,14 +87,14 @@ const refs = (answer: { citations: { documentId: string; section: string }[] }):
   answer.citations.map((c) => `${c.documentId}#${c.section}`);
 
 test("POST ask: resposta com mais de um trecho vem com o principal primeiro", async () => {
-  const answer = await new AskController().ask({ question: "Quanto pago para sacar em reais?" });
+  const answer = await askController().ask({ question: "Quanto pago para sacar em reais?" });
   assert.equal(answer.kind, "answered");
   assert.deepEqual(refs(answer), ["taxas-v1#2.3", "taxas-v1#2.1", "taxas-v1#2.2"]);
   assert.equal("timeline" in answer, false);
 });
 
 test("POST ask: pergunta com data de aplicação traz a linha do tempo e a regra de transição", async () => {
-  const answer = await new AskController().ask({ question: "Apliquei em 15/02/2026, quando posso pedir o resgate?" });
+  const answer = await askController().ask({ question: "Apliquei em 15/02/2026, quando posso pedir o resgate?" });
   assert.equal(answer.kind, "answered");
   assert.equal(answer.text, "A partir de 16/04/2026.");
   assert.deepEqual(refs(answer).slice(0, 2), ["regulamento-v2#7.4", "regulamento-v1#7.2"]);
@@ -109,7 +110,7 @@ test("POST ask: assunto divergente é abstenção sem citação, e o registro di
     logged.push(String(message));
   });
   try {
-    const ask = new AskController();
+    const ask = askController();
     const divergent = await ask.ask({ question: "Qual o valor mínimo para investir?" });
     assert.equal(divergent.kind, "abstained");
     assert.deepEqual(divergent.citations, []);

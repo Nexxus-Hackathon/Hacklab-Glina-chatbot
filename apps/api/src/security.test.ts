@@ -4,7 +4,7 @@ import { mock, test } from "node:test";
 import { HttpException, Logger } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { engineGabarito, engineVariants, exampleGabarito } from "@app/contract";
-import { AskController, FeedbackController, HandoffController, ItemsController, VoiceController } from "./controllers";
+import { FeedbackController, HandoffController, ItemsController, VoiceController } from "./controllers";
 import { MemoryItemsStore } from "./items.store";
 import { ROUTE_LIMIT_DEFAULTS, RouteLimits, routeLimitFrom } from "./rate-limit";
 import { logHashKeyFrom, normalizedQuestion, questionHmac } from "./security/answer-log";
@@ -17,6 +17,7 @@ import { suspiciousInBody, suspiciousInText, suspiciousInUrl } from "./security/
 import { summarizeSecurity } from "./security/summary";
 import type { SecurityAlert, SecurityEvent } from "./security/summary";
 import { SupportDesk } from "./support";
+import { askController } from "./testing";
 
 /** Um monitor com relógio de mentira, que guarda as linhas que escreveria. */
 function monitorWith(config: Partial<SecurityConfig> = {}) {
@@ -30,7 +31,7 @@ function monitorWith(config: Partial<SecurityConfig> = {}) {
 async function askWithLog(question: string, ip = "203.0.113.7") {
   const lines: Record<string, unknown>[] = [];
   const { monitor } = monitorWith();
-  const ask = new AskController(undefined, new SupportDesk(), monitor, (line) => lines.push(line));
+  const ask = askController({ desk: new SupportDesk(), monitor, log: (line) => lines.push(line) });
   const answer = await ask.ask({ question }, ip);
   assert.equal(lines.length, 1);
   return { answer, line: lines[0] as Record<string, unknown>, monitor };
@@ -350,7 +351,7 @@ test("Registro: \"não sei\" de data que não existe vai ao log sem a pergunta",
     logged.push(String(message));
   });
   try {
-    const ask = new AskController(undefined, new SupportDesk(), undefined, () => {});
+    const ask = askController({ desk: new SupportDesk(), log: () => {} });
     const answer = await ask.ask({ question: "Apliquei em 31/02/2026, quando posso resgatar?" }, "203.0.113.7");
     assert.equal(answer.kind, "abstained");
     assert.equal(answer.handoff, undefined);

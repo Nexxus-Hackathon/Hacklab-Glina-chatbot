@@ -11,7 +11,10 @@ export interface IaClient {
   understand(request: IaUnderstandRequest, signal: AbortSignal): Promise<IaUnderstandResponse>;
 }
 
-/** unavailable: não respondeu (rede, HTTP de erro). invalid: respondeu fora do contrato. timeout: estourou o prazo. */
+/**
+ * unavailable: não respondeu (rede, HTTP 5xx): falha de infraestrutura. invalid: respondeu fora do contrato, ou
+ * recusou o pedido (HTTP 4xx). timeout: estourou o prazo.
+ */
 export type IaErrorKind = "unavailable" | "invalid" | "timeout";
 
 export class IaError extends Error {
@@ -23,6 +26,9 @@ export class IaError extends Error {
     this.name = "IaError";
   }
 }
+
+/** Maior corpo de resposta aceito do serviço de IA: 64 KB. */
+export const IA_MAX_BODY_BYTES = 64 * 1024;
 
 /** Uma promessa que rejeita com `IaError("timeout")` quando o sinal aborta. */
 export function abortable<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {

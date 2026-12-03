@@ -14,11 +14,13 @@ const plainNumber = (value: number): string => String(value);
 
 /**
  * `(amountUsd - feeUsd) / quotaPrice`, arredondado para baixo e nunca negativo. A conta é feita em centavos, para
- * 0,1 + 0,2 não virar 0,30000000000000004. Undefined com preço de cota zero, valor negativo ou número não finito.
+ * 0,1 + 0,2 não virar 0,30000000000000004. Undefined com preço de cota zero, valor negativo, número não finito ou
+ * valor com mais de 2 casas decimais (dólar não tem fração de centavo).
  */
 export function quotaCalculation(amountUsd: number, feeUsd: number, quotaPrice: number): Calculation | undefined {
   if (![amountUsd, feeUsd, quotaPrice].every((n) => Number.isFinite(n) && n >= 0)) return undefined;
   const cents = (value: number): number => Math.round(value * 100);
+  if (![amountUsd, feeUsd, quotaPrice].every((n) => Math.abs(cents(n) - n * 100) < 1e-6)) return undefined;
   if (cents(quotaPrice) <= 0 || ![amountUsd, feeUsd, quotaPrice].every((n) => Number.isSafeInteger(cents(n)))) return undefined;
   const result = Math.max(0, Math.floor((cents(amountUsd) - cents(feeUsd)) / cents(quotaPrice)));
   return { expression: `(${plainNumber(amountUsd)} - ${plainNumber(feeUsd)}) / ${plainNumber(quotaPrice)}`, result, unit: "cotas" };
@@ -30,6 +32,8 @@ export interface FeeItem {
   feeUsd: number;
   /** O item que diz que aplicação é operação (paga a tarifa), quando a tabela tem. */
   operations?: Located;
+  /** O item que diz qual cota a aplicação usa ("cota do dia útil seguinte"), quando a base tem. */
+  quotaDay?: Located;
 }
 
 /** Valor em dólar escrito num texto: "US$ 10,00" → 10. */
@@ -48,6 +52,13 @@ export function feeItem(index: Index): FeeItem | undefined {
       const found: FeeItem = { item: { doc, clause }, feeUsd };
       const operations = doc.clauses.find((c) => c.divergent === undefined && /\baplicacao\b.*\boperacoes\b/.test(normalize(c.text)));
       if (operations) found.operations = { doc, clause: operations };
+      for (const other of index.docs) {
+        const quotaDay = other.clauses.find((c) => c.divergent === undefined && /\bcota do dia util seguinte\b/.test(normalize(c.text)));
+        if (quotaDay) {
+          found.quotaDay = { doc: other, clause: quotaDay };
+          break;
+        }
+      }
       return found;
     }
   }
@@ -84,14 +95,17 @@ export interface QuotaQuestion {
   quotaPrice: { value: number; span: string };
 }
 
+/** A pergunta pede uma quantidade: "quantas", "dá para comprar", "how many". */
+const QUANTITY = /\b(quantas|quantos|da para comprar|da pra comprar|consigo comprar|posso comprar|how many)\b/;
+
 /**
- * "Converto US$ 1.980 e a cota vale US$ 10, quantas compro?": dois valores em dólar, e um deles é o preço da cota
- * ("a cota vale US$ 10", "US$ 10 por cota"). Sem "cota", com reais (precisaria do câmbio do dia, que a base não
- * traz) ou com outro número de valores, não é pergunta de cotas.
+ * "Converto US$ 1.980 e a cota vale US$ 10, quantas compro?": pede uma quantidade, traz dois valores em dólar, e um
+ * deles é o preço da cota ("a cota vale US$ 10", "US$ 10 por cota"). Sem "cota", sem pedir quantidade, com reais
+ * (precisaria do câmbio do dia, que a base não traz) ou com outro número de valores, não é pergunta de cotas.
  */
 export function parseQuotaQuestion(question: string): QuotaQuestion | undefined {
   const text = normalize(question);
-  if (!/\bcotas?\b/.test(text) || /r\$|\breais\b/.test(text)) return undefined;
+  if (!/\bcotas?\b/.test(text) || !QUANTITY.test(text) || /r\$|\breais\b/.test(text)) return undefined;
   const mentions = dollarMentions(question);
   if (!mentions || mentions.length !== 2) return undefined;
   // "a cota vale US$ 10", "cotas de US$ 20", "preço da cota: US$ 10", ou "US$ 10 por cota", "US$ 10 cada cota".

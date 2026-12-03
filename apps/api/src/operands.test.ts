@@ -103,7 +103,25 @@ test("Normalizador de operandos: cada operando aceita só a sua unidade", () => 
     ["docsSent", "1,5", undefined],
   ];
   for (const [name, span, expected] of cases) assert.equal(operandValue(name, span), expected, `${name} ${span}`);
-  // o trecho está na pergunta, sem contar acento, maiúscula e espaço repetido
+  // o trecho está na pergunta, inteiro: nem pedaço de número maior, nem colado a letra
+  const boundaries: [string, string, boolean][] = [
+    ["25 dias", "Posso resgatar com 125 dias?", false],
+    ["25 dias", "Posso resgatar com 25 dias?", true],
+    ["60 dias", "Já tenho 160 dias de aplicação", false],
+    ["60 dias", "Já tenho 60 dias de aplicação", true],
+    ["US$ 10", "Converto US$ 10.000 e a cota vale US$ 50", false],
+    ["US$ 10", "Converto US$ 10,50 em cotas", false],
+    ["US$ 10", "a cota vale US$ 10, quantas compro?", true],
+    ["US$ 10", "a cota vale US$ 10.", true],
+    ["US$ 10", "a cota vale US$ 100", false],
+    ["980", "Converto US$ 1.980", false],
+    ["dez dias", "faz dez dias", true],
+    ["dez dias", "faz dezdez dias", false],
+    // aparece duas vezes, uma colada e outra inteira: vale a inteira
+    ["60 dias", "160 dias ou 60 dias?", true],
+  ];
+  for (const [span, question, expected] of boundaries) assert.equal(spanInQuestion(span, question), expected, `${span} em ${question}`);
+  // sem contar acento, maiúscula e espaço repetido
   assert.equal(spanInQuestion("Duas  Semanas", "Dá pra tirar meu dinheiro com duas semanas?"), true);
   assert.equal(spanInQuestion("tres semanas", "Já faz três semanas"), true);
   assert.equal(spanInQuestion("45 dias", "Dá pra tirar meu dinheiro com duas semanas?"), false);

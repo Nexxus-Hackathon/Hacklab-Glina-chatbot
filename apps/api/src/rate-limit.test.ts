@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HttpException } from "@nestjs/common";
-import { AskController } from "./controllers";
 import { ASK_LIMIT_MIN, RateLimiter, askLimitFrom } from "./rate-limit";
+import { askController } from "./testing";
 
 test("limite por IP: 30 perguntas em um minuto passam, a 31ª espera", () => {
   let now = 0;
@@ -54,7 +54,7 @@ test("limite por IP: o valor do .env nunca fica abaixo de 30 por minuto", () => 
 });
 
 test("POST ask: a 31ª pergunta do mesmo IP em um minuto responde 429 amigável, no formato do contrato", async () => {
-  const ask = new AskController(new RateLimiter(30, 60_000, () => 0));
+  const ask = askController({ limiter: new RateLimiter(30, 60_000, () => 0) });
   for (let i = 0; i < 30; i += 1) assert.equal((await ask.ask({ question: "Quanto custa cada operação?" }, "203.0.113.7")).kind, "answered");
   let caught: unknown;
   try {
