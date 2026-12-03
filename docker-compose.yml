@@ -101,7 +101,8 @@ services:
       LANGSMITH_TRACING: "false"
       LANGCHAIN_TRACING_V2: "false"
       ORT_DISABLE_TELEMETRY: "1"
-    mem_limit: 1g
+    # Pico medido de 0,82 GB com o modelo de embeddings e três provedores: 1,5 GB deixa folga.
+    mem_limit: 1536m
     cpus: 1
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).read()"]

@@ -51,7 +51,7 @@ navegador ──> web (React, servido pelo nginx) ──/api──> api (NestJS)
 |---|---|---|
 | `apps/web` | React, Vite, TypeScript | A tela do chat, o placar e o widget |
 | `apps/api` | NestJS | Responde às perguntas no formato do contrato, com o limite de perguntas por IP. Decide, confere e monta toda resposta, com ou sem IA |
-| `apps/ia` | Python, FastAPI, LangGraph | Opcional (`LLM_ENABLED=1`): entende a pergunta (itens, cobertura e números) para a API conferir. Não escreve resposta |
+| `apps/ia` | Python, FastAPI, LangGraph | Opcional (`LLM_ENABLED=1`): busca híbrida (BM25 e embeddings multilíngues, fundidos por RRF) entre os itens vigentes e entende a pergunta (itens, cobertura e números) para a API conferir; reescreve o alerta de incidente. Provedores Groq, Cloudflare Workers AI e Anthropic, na ordem de `IA_PROVIDERS`. Não escreve resposta |
 | `packages/contract` | TypeScript | Formato dos dados entre front e API, documentos fictícios, gabaritos e os dois motores de resposta |
 | `deploy/vm` | Caddy | Publica a aplicação com HTTPS na máquina da demo ([`docs/DEPLOY.md`](docs/DEPLOY.md)) |
 
@@ -220,6 +220,8 @@ A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a respos
 - O cálculo de dias úteis pula sábados e domingos, mas não feriados.
 - O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as perguntas do minuto (30 no padrão do código, 32 com o `.env.example`, 120 na máquina da demo). A contagem zera quando a API reinicia.
 - As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
+- O serviço de IA usa de 0,7 a 0,8 GB de RAM, quase tudo do modelo de embeddings. Com `IA_EMBEDDINGS=off` ele cai para a busca só por termos (recall@8 de 91,8% em vez de 98,4% nas perguntas de desenvolvimento).
+- Os planos gratuitos dos provedores têm limite por minuto e por dia; quando acabam, a pergunta passa para o próximo provedor da cadeia e, por fim, para o motor de regras.
 - Os documentos são fictícios.
 
 ## Licenças de terceiros
@@ -235,9 +237,16 @@ Imagens e programas usados no Docker e no deploy, fora do `package-lock.json` (n
 - **Apache-2.0:** Caddy.
 - **PostgreSQL License:** PostgreSQL.
 
+Dependências Python do serviço de IA (`apps/ia/uv.lock`), conferidas por `apps/ia/scripts/check_licenses.py` no CI: MIT, Apache-2.0, BSD e afins. Três dependências indiretas têm MPL-2.0 (`certifi`, `orjson` e `tqdm`); são usadas sem modificação e estão declaradas como exceção no script. O modelo de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` é Apache-2.0, e os pesos de `openai/gpt-oss-20b` também.
+
 ## Uso de IA
 
 Com `LLM_ENABLED=1`, a API consulta um modelo de linguagem (pelo serviço `apps/ia`) só para entender a pergunta: quais itens, se a base cobre o assunto e os números, com o trecho de onde saíram. A resposta mostrada é montada pelo código a partir dos documentos (frases fixas, resumo revisado do item e contas), e nenhum texto escrito pelo modelo chega à tela. Com `LLM_ENABLED=0`, o padrão, a resposta sai de uma busca determinística por termos nos documentos (BM25, com limiar de cobertura de 0,6) e de frases fixas do motor; a do modo de exemplo, de palavras-chave. Nesse modo, nada passa por modelo de linguagem.
+
+Em execução, com `LLM_ENABLED=1`, o serviço `apps/ia` usa:
+
+- `openai/gpt-oss-20b` na Groq e no Cloudflare Workers AI, e `claude-haiku-5-5` da Anthropic quando nomeado em `IA_PROVIDERS`, para entender a pergunta e reescrever o alerta de incidente. A API confere tudo o que eles devolvem antes de usar. Nenhum desses provedores, nos planos usados, treina modelos com as perguntas.
+- O modelo de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, que roda dentro do contêiner, para a busca por significado.
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
 
