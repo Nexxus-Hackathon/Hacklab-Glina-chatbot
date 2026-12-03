@@ -60,8 +60,7 @@ Pedido (validação estrita — campos desconhecidos retornam HTTP 422):
   "baseVersion": "abc123",
   "allowedIds": ["regulamento-v2#7.2"],
   "deadlineMs": 2500,
-  "attempt": 1,
-  "feedback": null
+  "attempt": 1
 }
 ```
 

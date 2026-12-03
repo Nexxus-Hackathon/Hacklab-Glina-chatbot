@@ -317,3 +317,55 @@ def test_extra_field_in_llm_json_rejected() -> None:
     assert response.status_code == 200
     assert response.json() == {"status": "failed", "reason": "invalid_json"}
     assert len(fake_llm.recorded_batches) == 2
+
+
+@pytest.mark.parametrize(
+    "bad_llm_payload",
+    [
+        {"action": "not_covered", "items": ["regulamento-v2#7.2"], "verdict": "info"},
+        {"action": "not_covered", "items": [], "verdict": "yes"},
+        {"action": "answer", "items": [], "verdict": "yes"},
+        {"action": "conflict", "items": [], "verdict": "info"},
+        {
+            "action": "answer",
+            "items": ["regulamento-v2#7.2"],
+            "verdict": "not_yet",
+            "evidence": {"days": {"value": 14, "span": "14 dias"}},
+        },
+        {
+            "action": "answer",
+            "items": ["regulamento-v2#7.2"],
+            "verdict": "info",
+            "operands": {"docsSent": ["rg"]},
+        },
+    ],
+)
+def test_llm_contract_rule_violations_rejected(bad_llm_payload: dict[str, object]) -> None:
+    """Saídas do LLM que violam invariantes do ia.ts são rejeitadas no check."""
+    serialized = json.dumps(bad_llm_payload)
+    fake_llm = RecordingFakeChatModel(
+        messages=iter([AIMessage(content=serialized), AIMessage(content=serialized)])
+    )
+    client = TestClient(create_app(fake_llm))
+
+    response = client.post("/v1/understand", json=_sample_payload())
+    assert response.status_code == 200
+    assert response.json() == {"status": "failed", "reason": "invalid_json"}
+    assert len(fake_llm.recorded_batches) == 2
+
+
+def test_invalid_allowed_id_and_snake_case_request_return_422() -> None:
+    """allowedIds fora do padrão doc#seção ou chave snake_case retorna HTTP 422."""
+    client = TestClient(create_app())
+
+    bad_id = client.post(
+        "/v1/understand",
+        json=_sample_payload(allowedIds=["regulamento-v2 7.2"]),
+    )
+    assert bad_id.status_code == 422
+
+    snake_payload = _sample_payload()
+    del snake_payload["requestId"]
+    snake_payload["request_id"] = "req-001"
+    snake_resp = client.post("/v1/understand", json=snake_payload)
+    assert snake_resp.status_code == 422

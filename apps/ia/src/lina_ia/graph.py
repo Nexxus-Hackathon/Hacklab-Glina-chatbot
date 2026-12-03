@@ -312,19 +312,25 @@ def run_understanding(
         return UnderstandFailedResponse(status="failed", reason="invalid_json")
 
     latency_ms = max(0, int(round((time.monotonic() - started) * 1000)))
-    return UnderstandOkResponse(
-        status="ok",
-        action=parsed.action,
-        items=parsed.items,
-        verdict=parsed.verdict,
-        operands=parsed.operands,
-        evidence=parsed.evidence,
-        retrieval=final_state.get("candidates", []),
-        meta=ResponseMeta(
-            provider=provider_name,
-            model=model_name,
-            latency_ms=latency_ms,
-            attempts=final_state.get("attempts", 1),
-            tried=final_state.get("tried", []),
-        ),
+    meta = ResponseMeta.model_validate(
+        {
+            "provider": provider_name,
+            "model": model_name,
+            "latencyMs": latency_ms,
+            "attempts": final_state.get("attempts", 1),
+            "tried": final_state.get("tried", []),
+        }
     )
+    payload: dict[str, object] = {
+        "status": "ok",
+        "action": parsed.action,
+        "items": parsed.items,
+        "verdict": parsed.verdict,
+        "retrieval": final_state.get("candidates", []),
+        "meta": meta,
+    }
+    if parsed.operands is not None:
+        payload["operands"] = parsed.operands
+    if parsed.evidence is not None:
+        payload["evidence"] = parsed.evidence
+    return UnderstandOkResponse.model_validate(payload)
