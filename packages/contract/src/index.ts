@@ -3,7 +3,7 @@ export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
 export { DIVERGENCES, GAPS, KIT_ITEMS, documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
 export type { Gap, GapBasis } from "./fixtures/documents";
-export { gabarito as exampleGabarito, engineGabarito, engineVariants, polarityVariants, rowToGabaritoCase } from "./fixtures/gabarito";
+export { gabarito as exampleGabarito, engineGabarito, engineVariants, kitGabarito, newBaseHeldOut, polarityVariants, rowToGabaritoCase } from "./fixtures/gabarito";
 export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";
 export { citationFor, exampleAnswer, exampleIntent, quoteIsLiteral } from "./engine";
 export type { ExampleIntent } from "./engine";
