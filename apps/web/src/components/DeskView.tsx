@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -9,7 +9,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { deskLinaSize } from "../lib/layout";
+import { DESK_LINA_MAX, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -28,12 +28,6 @@ import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
 
 /** `VITE_LINA_MESH=on` desenha a Lina da mesa em malha (WebGL). Sem isso, ela é a pilha de camadas rígidas do kit. */
 const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
-
-const onResize = (changed: () => void) => {
-  window.addEventListener("resize", changed);
-  return () => window.removeEventListener("resize", changed);
-};
-const windowHeight = () => window.innerHeight;
 
 /**
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
@@ -60,7 +54,23 @@ export function DeskView({
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
   const linaHandle = useRef<LinaHandle>(null);
-  const linaSize = deskLinaSize(useSyncExternalStore(onResize, windowHeight));
+  const columnRef = useRef<HTMLElement>(null);
+  const [linaSize, setLinaSize] = useState(DESK_LINA_MAX);
+  // a Lina ocupa a altura que sobra na coluna dela: mede depois de cada desenho (o balão muda, o "Tentar de novo"
+  // aparece) e quando a janela muda de tamanho
+  const fitLina = useCallback(() => {
+    const column = columnRef.current;
+    const frame = linaRef.current;
+    const last = column?.lastElementChild;
+    if (!column || !frame || !last) return;
+    const content = last.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop;
+    setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight)));
+  }, []);
+  useLayoutEffect(fitLina);
+  useEffect(() => {
+    window.addEventListener("resize", fitLina);
+    return () => window.removeEventListener("resize", fitLina);
+  }, [fitLina]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
@@ -131,7 +141,7 @@ export function DeskView({
       </header>
 
       <main className="desk-page__main">
-        <section className="lina-col" aria-label={t.linaLabels.idle}>
+        <section ref={columnRef} className="lina-col" aria-label={t.linaLabels.idle}>
           <div className="lina-col__say">
             <div role="status" aria-live="polite" className={`bubble bubble--${said.tone}`} key={said.text}>
               {said.text}

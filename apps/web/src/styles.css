@@ -625,7 +625,7 @@ button { font: inherit; }
  * ------------------------------------------------------------------------------------------------------------- */
 
 /* A página da mesa tem a altura da janela e não rola: o que não cabe rola dentro da mesa, e a coluna da Lina
-   encolhe em janela baixa (o tamanho dela vem de deskLinaSize, em lib/layout.ts). */
+   encolhe em janela baixa (a Lina ocupa a altura que sobra: deskLinaSize, em lib/layout.ts). */
 .desk-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .desk-page__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 40px; }
 .desk-page__brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

@@ -27,11 +27,11 @@ describe("layout e abertura", () => {
     expect(splashMs({ embedded: true, reducedMotion: true })).toBe(0);
   });
 
-  it("Janela baixa: a Lina da mesa encolhe com a altura, entre 96 e 150 px", () => {
-    expect(deskLinaSize(1080)).toBe(150);
-    expect(deskLinaSize(760)).toBe(150);
-    expect(deskLinaSize(720)).toBe(130);
-    expect(deskLinaSize(652)).toBe(96);
-    expect(deskLinaSize(400)).toBe(96);
+  it("Janela baixa: a Lina da mesa encolhe para caber na altura que sobra, entre 72 e 150 px", () => {
+    expect(deskLinaSize(400)).toBe(150);
+    expect(deskLinaSize(222)).toBe(150);
+    expect(deskLinaSize(148)).toBe(100);
+    expect(deskLinaSize(60)).toBe(72);
+    expect(deskLinaSize(-30)).toBe(72);
   });
 });
