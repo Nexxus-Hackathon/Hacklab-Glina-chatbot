@@ -16,9 +16,9 @@ import {
   wilsonInterval,
 } from "@app/contract";
 import type { Answer, GabaritoCase, SourceDocument } from "@app/contract";
-import { AskController } from "./controllers";
 import { RateLimiter } from "./rate-limit";
 import { corpusText, formatReport, runAllSets, runGabarito, summarize } from "./gabarito.report";
+import { askController } from "./testing";
 
 const results = runGabarito(engineGabarito);
 
@@ -87,11 +87,12 @@ test("Relatório do gabarito", () => {
   assert.equal(s.abstainedWithCitation, 0);
 });
 
-test("placar da tela pelo AskController: 32 de 32, sem regra inventada, divergências contam como “não sei” certo", () => {
+test("placar da tela pelo AskController: 32 de 32, sem regra inventada, divergências contam como “não sei” certo", async () => {
   // o mesmo caminho do placar ao vivo: a pergunta entra pela rota e a resposta é conferida com scoreAnswer
   // limite folgado: o teste é das respostas, e o gabarito pode crescer além de 30 perguntas
-  const ask = new AskController(new RateLimiter(1000, 60_000));
-  const scored = exampleGabarito.map((c) => scoreAnswer(c, ask.ask({ question: c.question }, "203.0.113.7")));
+  const ask = askController({ limiter: new RateLimiter(1000, 60_000) });
+  const scored: ReturnType<typeof scoreAnswer>[] = [];
+  for (const c of exampleGabarito) scored.push(scoreAnswer(c, await ask.ask({ question: c.question }, "203.0.113.7")));
   assert.deepEqual(scored.filter((r) => !r.ok).map((r) => r.caseId), []);
   assert.deepEqual(gabaritoScore(exampleGabarito, scored), {
     answered: { ok: 16, total: 16 },

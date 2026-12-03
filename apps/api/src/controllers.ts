@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
-import { answerQuestion, exampleDocuments, exampleItems, explainQuestion, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
+import { exampleDocuments, exampleItems, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
 import type { Answer, ApiError, DocumentSummary, Handoff, Health, Item } from "@app/contract";
+import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 import { ASK_WINDOW_MS, ROUTE_LIMITS, RateLimiter, RouteLimits, askLimitFrom } from "./rate-limit";
@@ -46,10 +47,11 @@ export class DocumentsController {
 }
 
 /**
- * A pergunta do chat. O motor da API (packages/contract/src/engine/answer.ts: busca BM25, detectores de manipulação
- * e abstenção em documentos divergentes) decide e monta a resposta no formato do contrato, com `citations` e, quando
- * há data, `timeline`. Aqui só entram o id e a hora, e o registro: a recusa grava a categoria (sem a pergunta) e o
- * "não sei" com encaminhamento registra o atendimento (support.ts), cujo protocolo volta na resposta, em `handoff`.
+ * A pergunta do chat. O motor (ia/engine.ts) decide e monta a resposta no formato do contrato: o motor de regras
+ * (packages/contract/src/engine/answer.ts: busca BM25 nos documentos vigentes na data, detectores de manipulação,
+ * contas e divergências) e, com LLM_ENABLED=1, o serviço de IA conferido pelo código. Aqui entram o id, a hora, a
+ * latência em `meta.latencyMs` e o registro: a recusa grava a categoria (sem a pergunta) e o "não sei" com
+ * encaminhamento registra o atendimento (support.ts), cujo protocolo volta na resposta, em `handoff`.
  * Antes de tudo, o limite por IP (rate-limit.ts): passou de ASK_RATE_LIMIT perguntas no minuto, responde 429.
  * Cada resposta sai numa linha JSON (security/answer-log.ts), sem a pergunta; a recusa também vira evento de
  * segurança (security/monitor.ts).
@@ -84,36 +86,43 @@ export class AskController {
     @Optional() @Inject(SUPPORT_DESK) private readonly desk: SupportDesk = new SupportDesk(),
     @Optional() @Inject(SECURITY_MONITOR) private readonly monitor?: SecurityMonitor,
     @Optional() @Inject(ANSWER_LOG) private readonly answerLog: LogSink = stdoutSink,
+    @Optional() @Inject(ASK_ENGINE) private readonly engine: AskEngine = AskEngine.fromEnv(),
   ) {}
 
   @Post()
   @HttpCode(200)
-  ask(@Body() body: unknown, @Ip() ip = "unknown"): Answer {
+  async ask(@Body() body: unknown, @Ip() ip = "unknown"): Promise<Answer> {
+    // o orçamento de tempo da IA conta daqui, da chegada do pedido
     const started = performance.now();
     const retryAfter = this.limiter.take(ip);
     if (retryAfter > 0) tooMany(retryAfter, TOO_MANY_TEXT);
-    const { question } = valid(parseAsk(body));
+    const { question, referenceDate } = valid(parseAsk(body));
     const now = new Date();
-    const answer = answerQuestion(question, { id: randomUUID(), now });
-    // O motor decide de novo para dar o motivo: answerQuestion não o devolve. Uma vez por pergunta, com a mesma hora.
-    const { reason } = explainQuestion(question, now);
+    const { answer, reason, ia } = await this.engine.answer(question, { id: randomUUID(), now, referenceDate, startedAt: started });
+    // sem a pergunta e sem texto da IA: só por que ela não respondeu
+    if (ia?.fallback !== undefined) this.logger.warn(`ia fallback: ${ia.fallback} (chamadas=${ia.calls} recusadas=${ia.rejected})`);
+    // sinal, não decisão: a IA escolheu um item que a busca da própria API não põe entre os 20 primeiros
+    if (ia?.outsideBm25Top) this.logger.warn(`ia: item principal fora do top 20 do BM25 (resposta ${answer.id})`);
     if (answer.kind === "refused") {
       this.logger.warn(`refused: ${reason}`);
       this.monitor?.record({ event: "refused", method: "POST", path: "/api/ask", reason }, ip);
     }
     if (answer.kind === "abstained") {
-      // Só o "não sei" que diz que a pergunta foi para uma pessoa (com `note`) registra o atendimento. A data que não
-      // existe pede para escrever de novo e fica só no log.
-      if (answer.note !== undefined) {
+      // O "não sei" vai para uma pessoa e registra o atendimento. A data que não existe e a data vaga pedem para
+      // escrever de novo e ficam só no log.
+      if (reason !== "invalid-date" && reason !== "vague-date") {
         const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
         answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
       } else {
         // sem a pergunta em texto: o motivo e o mesmo HMAC da linha da resposta
-        this.logger.log(`abstained (data que não existe): reason=${reason} questionHmac=${questionHmac(question)}`);
+        const label = reason === "invalid-date" ? "data que não existe" : "data vaga";
+        this.logger.log(`abstained (${label}): reason=${reason} questionHmac=${questionHmac(question)}`);
       }
     }
+    const latencyMs = performance.now() - started;
+    answer.meta = { ...(answer.meta ?? { origin: "rule" }), latencyMs: Math.round(latencyMs) };
     const suspicious = suspiciousInText(question);
-    this.answerLog({ ...answerRecord({ answer, reason, now, latencyMs: performance.now() - started, ip, suspicious }) });
+    this.answerLog({ ...answerRecord({ answer, reason, now, latencyMs, ip, suspicious }) });
     return answer;
   }
 }

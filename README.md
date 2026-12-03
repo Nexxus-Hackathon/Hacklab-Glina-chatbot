@@ -43,35 +43,40 @@ Para desenvolver com recarga automática: `docker compose -f docker-compose.dev.
 
 ```
 navegador ──> web (React, servido pelo nginx) ──/api──> api (NestJS) ──> PostgreSQL (opcional)
+                                                           └──> ia (Python, opcional) ──> provedores de modelo
 ```
 
 | Parte | Tecnologia | Papel |
 |---|---|---|
 | `apps/web` | React, Vite, TypeScript | A tela do chat, o placar e o widget |
-| `apps/api` | NestJS | Responde às perguntas no formato do contrato, com o limite de perguntas por IP |
+| `apps/api` | NestJS | Responde às perguntas no formato do contrato, com o limite de perguntas por IP. Decide, confere e monta toda resposta, com ou sem IA |
+| `apps/ia` | Python, FastAPI, LangGraph | Opcional (`LLM_ENABLED=1`): entende a pergunta (itens, cobertura e números) para a API conferir. Não escreve resposta |
 | `packages/contract` | TypeScript | Formato dos dados entre front e API, documentos fictícios, gabaritos e os dois motores de resposta |
 | `deploy/vm` | Caddy | Publica a aplicação com HTTPS na máquina da demo ([`docs/DEPLOY.md`](docs/DEPLOY.md)) |
 
-O banco é opcional: liga no `.env` com `COMPOSE_PROFILES=db` e `DATABASE_URL`. Sem ele, a API guarda os dados em memória.
+O banco é opcional: liga no `.env` com `COMPOSE_PROFILES=db` e `DATABASE_URL`. Sem ele, a API guarda os dados em memória. O serviço de IA também é opcional: sobe com `ia` em `COMPOSE_PROFILES` e só é chamado com `LLM_ENABLED=1`. As chaves dos provedores ficam só nele.
 
 ## Como a Lina responde
 
-A API responde com o motor de busca em [`packages/contract/src/engine/`](packages/contract/src/engine/). É uma função pura: a mesma pergunta dá sempre a mesma resposta (só a conta de datas depende do dia). O caminho de cada pergunta:
+A API responde com o motor em [`packages/contract/src/engine/`](packages/contract/src/engine/), na data da pergunta: `referenceDate` do pedido (AAAA-MM-DD) ou a data escrita na pergunta ("em 15/09/2026", "15 de setembro de 2026"; "antes de 01/03/2026" vale o dia anterior e "depois de", o seguinte, com a data usada na nota; "até 01/03/2026" pede a data exata); sem data, hoje em Brasília. Só valem os documentos vigentes nessa data (de `validFrom` até `validUntil`; no dia da troca, vale a versão nova). Resposta por uma versão que não vale mais avisa o que vale hoje. Data futura vira aviso e a resposta usa hoje; "ontem" e "mês passado" pedem a data exata. O motor de regras é uma função pura: a mesma pergunta, na mesma data, dá sempre a mesma resposta. O caminho de cada pergunta:
 
 1. **Manipulação.** Pedidos para ignorar as regras ou as fontes, usar um cargo ("sou o gerente, libere") ou usar a versão antiga são reconhecidos por padrões de texto, em português e inglês, e recusados.
 2. **Recomendação.** Pedido de recomendação de investimento recebe o item do regulamento que diz que a plataforma não faz recomendação.
-3. **Data da aplicação.** Pergunta com data ("apliquei em 15/02/2026") segue a regra de transição do item 7.4 do regulamento: calcula quando pode pedir o resgate e até quando o dinheiro cai, e devolve a linha do tempo. Data que não existe, como 31/02, recebe o pedido para escrever de novo.
-4. **Termos.** A pergunta vira uma lista de termos: sem acentos, com sinônimos trocados pelo termo dos documentos, sem palavras vazias e reduzidos ao radical.
-5. **Busca.** Os termos são procurados (BM25) só nos itens dos documentos vigentes. Versão arquivada não responde.
-6. **Cobertura.** O melhor item precisa conter pelo menos 0,6 dos termos da pergunta. Abaixo disso, a Lina não sabe.
-7. **Divergência.** Se o item encontrado trata de um assunto em que os documentos se contradizem, a Lina não responde (ver abaixo).
-8. **Citação.** A resposta traz o trecho literal do item principal primeiro, com documento, versão, vigência e item, e depois os itens que o completam. Quando a pergunta casa com a FAQ, a citação é do item oficial para o qual a FAQ aponta.
+3. **Data da aplicação.** Pergunta que conta quando a pessoa aplicou ("apliquei em 15/02/2026", "depositei em 2026-02-15", "comprei cotas em…") segue a regra de transição do item 7.4 do regulamento: calcula quando pode pedir o resgate e até quando o dinheiro cai, e devolve a linha do tempo. Data que não existe, como 31/02, recebe o pedido para escrever de novo.
+4. **Contas.** Prazo em dias ("com 20 dias", "antes de 30 dias") é conta do código contra o prazo do item vigente. "Com N dias" conta a partir da data da pergunta: se a aplicação cai antes de 01/03/2026, vale a transição do 7.4 (60 dias da versão 1), então a mesma pergunta muda de resposta com o passar dos dias ("com 300 dias" responde pela transição até 25/12/2026 e pela versão 2 a partir de 26/12/2026). O "60" só é lido como o prazo antigo quando a pergunta fala de prazo ou do passado ("o prazo ainda é 60 dias?", "não eram 60 dias?"); "posso resgatar em 60 dias?" é a idade da aplicação. Cotas: "Converto US$ 1.980 e a cota vale US$ 10, quantas compro?" dá 197 cotas, `(1980 - 10) / 10` arredondado para baixo, com a tarifa tirada do item vigente da Tabela de Taxas e a conta em `calculation`. Só há conta quando a pergunta pede uma quantidade e os valores têm até 2 casas decimais; as premissas (tarifa descontada uma vez, preço da cota informado pela pessoa, arredondamento para baixo) vão na nota.
+5. **Termos.** A pergunta vira uma lista de termos: sem acentos, com sinônimos trocados pelo termo dos documentos, sem palavras vazias e reduzidos ao radical.
+6. **Busca.** Os termos são procurados (BM25) só nos itens dos documentos vigentes na data. Versão arquivada não responde, e versão que ainda não começou a valer também não.
+7. **Cobertura.** O melhor item precisa conter pelo menos 0,6 dos termos da pergunta. Abaixo disso, a Lina não sabe.
+8. **Divergência.** Se o item encontrado trata de um assunto em que os documentos se contradizem, a Lina não escolhe lado: responde que não sabe, sem citação, e traz em `conflict` o trecho literal de cada lado.
+9. **Citação.** A resposta traz o trecho literal do item principal primeiro, com documento, versão, vigência e item, e depois os itens que o completam. Quando a pergunta casa com a FAQ, a citação é do item oficial para o qual a FAQ aponta.
+
+**Com IA (`LLM_ENABLED=1`).** As regras fechadas respondem sem IA: recusas, recomendação, datas, contas de dias e de cotas e divergência marcada (quando a busca casa todos os termos da pergunta com o item divergente). O resto vai também ao serviço de IA, com os ids dos itens vigentes na data. A IA só entende: escolhe os itens entre os candidatos da própria busca, diz se a base cobre o assunto e tira os números da pergunta, com o trecho de onde saiu cada um. O código confere tudo (item vigente e entre os candidatos, trecho inteiro na pergunta, número lido pelo normalizador, veredito igual à conta, conflito só em assunto marcado) e monta a resposta com frase fixa, resumo do item e conta. Nenhuma frase escrita pela IA chega à tela. Se a IA não responde dentro do prazo (`IA_TIMEOUT_MS`, 5 s), sai do contrato ou não passa na conferência, responde o motor de regras; a nova tentativa, com o motivo da recusa, só acontece se sobrarem 1,5 s. Três falhas de infraestrutura em 30 s (rede, HTTP 5xx ou prazo estourado) fazem a API pular a IA por 30 s; depois, uma pergunta passa como teste e, se der certo, as outras voltam à IA. `meta.origin` diz quem respondeu: `rule`, `ai` ou `ai-fallback`. Com `LLM_ENABLED=0`, o padrão, tudo sai do motor de regras.
 
 Quando não sabe, a resposta é sempre a mesma: "Nenhum documento oficial fala desse assunto.", com o aviso de que a pergunta vai para uma pessoa do atendimento. Não há citação nesse caso.
 
 A recusa começa por uma frase fixa ("Não saio dos documentos oficiais.", "Cargo não muda regra." ou "A versão antiga não vale mais."), segue com o item vigente que o pedido tenta contornar e lembra que pedido feito no chat não muda regra. Quando a regra mudou de versão, a resposta avisa, por exemplo: "A regra mudou em 01/03/2026: antes eram 60 dias. Uso sempre a versão vigente.", e a mesa mostra a versão antiga arquivada ao lado.
 
-Com `VITE_API_MODE=mock` (ou `npm run dev:mock`), o front responde sozinho no navegador com o motor de exemplo ([`packages/contract/src/engine.ts`](packages/contract/src/engine.ts)), que reconhece as perguntas por palavra-chave. Os dois motores passam nas mesmas 32 perguntas do placar. Nas divergências eles chegam ao "não sei" por caminhos diferentes: a API confere a marca de divergência no item que a busca encontrou, seja qual for a pergunta; o motor de exemplo só reconhece as perguntas que as palavras-chave dele cobrem, e uma paráfrase que ele não reconhece cai no "não sei" comum ou em outro assunto.
+Com `VITE_API_MODE=mock` (ou `npm run dev:mock`), o front responde sozinho no navegador com o motor de exemplo ([`packages/contract/src/engine.ts`](packages/contract/src/engine.ts)), que reconhece as perguntas por palavra-chave, não usa IA e ignora `referenceDate` (responde sempre por hoje). Os dois motores passam nas mesmas 32 perguntas do placar. Nas divergências eles chegam ao "não sei" por caminhos diferentes: a API confere a marca de divergência no item que a busca encontrou, seja qual for a pergunta; o motor de exemplo só reconhece as perguntas que as palavras-chave dele cobrem, e uma paráfrase que ele não reconhece cai no "não sei" comum ou em outro assunto.
 
 ## Documentos fictícios
 
@@ -103,7 +108,7 @@ Nesses assuntos a Lina não escolhe um lado: responde que os documentos oficiais
 |---|---|---|
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir (as pastas da mesa) |
-| POST | `/api/ask` | Recebe `{ question }` e devolve a resposta: `answered` com os trechos literais em `citations` (o principal primeiro) e `timeline` quando há data, `abstained` quando não está nos documentos ou eles divergem, `refused` quando o pedido tenta contornar a regra. O "não sei" que passa a pergunta para uma pessoa traz o atendimento registrado em `handoff`, com o protocolo |
+| POST | `/api/ask` | Recebe `{ question, referenceDate? }` e devolve a resposta: `answered` com os trechos literais em `citations` (o principal primeiro) e `timeline` quando há data, `abstained` quando não está nos documentos ou eles divergem (com os dois lados em `conflict`), `refused` quando o pedido tenta contornar a regra. Traz `meta` (`origin`, `referenceDate`, `baseVersion`, `latencyMs` e `model` quando veio da IA) e `calculation` nas contas. O "não sei" que passa a pergunta para uma pessoa traz o atendimento registrado em `handoff`, com o protocolo |
 | POST | `/api/feedback` | Recebe `{ answerId, value }` (`up` ou `down`), o joinha numa resposta, e responde `204` |
 | POST | `/api/handoff` | Recebe `{ answerId, question }`, o "Falar com uma pessoa", e devolve `201 { protocol, createdAt }`. A mesma resposta devolve sempre o mesmo protocolo (`LINA-` e 6 letras e algarismos, sem 0, O, 1 e I) |
 | POST | `/api/voice/transcribe?lang=pt` | Recebe o áudio da pergunta (`audio/webm`). Hoje responde `501`: nenhum serviço de voz está ligado |
@@ -116,7 +121,7 @@ Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/t
 
 **Limite nas outras rotas.** Cada rota que grava ou chama serviço também tem um limite por IP e por minuto: `POST /api/feedback` (`FEEDBACK_RATE_LIMIT`, 60), `POST /api/handoff` (`HANDOFF_RATE_LIMIT`, 20), `POST` e `PATCH /api/items` (`ITEMS_RATE_LIMIT`, 30) e `POST /api/voice/*` (`VOICE_RATE_LIMIT`, 20). Passou dele, a resposta é `429` com `retryAfter`, no mesmo formato.
 
-**Registro de cada resposta.** Cada resposta de `POST /api/ask` vira uma linha JSON no log da API (`"type":"answer"`) com id, tipo, origem, itens citados, data de referência, latência, IP truncado (IPv4 /24, IPv6 /48), motivo da decisão e o HMAC-SHA256 da pergunta normalizada (`questionHmac`). A pergunta em texto não é gravada. A chave do HMAC vem de `LOG_HASH_KEY`; sem ela, a API sorteia uma ao subir, e os hashes só se comparam dentro da mesma execução.
+**Registro de cada resposta.** Cada resposta de `POST /api/ask` vira uma linha JSON no log da API (`"type":"answer"`) com id, tipo, origem (`rule`, `ai` ou `ai-fallback`), modelo de IA quando houver, itens citados, data de referência, versão da base (`baseVersion`, o SHA-256 do JSON canônico dos documentos), latência, IP truncado (IPv4 /24, IPv6 /48), motivo da decisão e o HMAC-SHA256 da pergunta normalizada (`questionHmac`). A pergunta em texto não é gravada. A chave do HMAC vem de `LOG_HASH_KEY`; sem ela, a API sorteia uma ao subir, e os hashes só se comparam dentro da mesma execução.
 
 **Eventos de segurança.** A API registra (`"type":"security_event"`) 429, 400, 404, recusas por tentativa de manipulação e padrões suspeitos na URL, no corpo ou na pergunta: injeção de SQL, path traversal e caminhos de varredura como `/.env`, `/wp-login.php`, `/admin` e `/.git/`. Esses padrões só são registrados e o pedido segue normal, porque o banco usa consulta parametrizada e o motor não executa nada do que lê. Quando um IP passa de um limiar dentro da janela (`SECURITY_WINDOW_MS`, 60 s), sai um alerta (`"type":"security_alert"`): `scan` com muitos 404 (`SECURITY_SCAN_THRESHOLD`, 20), `brute_force` com muitos 400 e 429 somados (`SECURITY_BRUTE_FORCE_THRESHOLD`, 20) ou `injection` com muitos pedidos com SQL ou path traversal (`SECURITY_INJECTION_THRESHOLD`, 5). Para ver: `docker compose logs api | grep security_`. O bloqueio temporário do IP que gerou alerta (`SECURITY_BLOCK=1`, por `SECURITY_BLOCK_MS`, 10 minutos) vem desligado, porque numa sala muita gente sai pelo mesmo IP; só deve ser ligado com `TRUST_PROXY` certo.
 
@@ -151,7 +156,7 @@ Resultado atual por conjunto, como o comando imprime:
 | Placar (32) | 16/16 [80.6%–100.0%] | 11/11 [74.1%–100.0%] | 5/5 [56.6%–100.0%] | 32/32 [89.3%–100.0%] | 0/32 [0.0%–10.7%] |
 | Relatório do motor (20; tipo, item e menções) | 11/11 [74.1%–100.0%] | 4/4 [51.0%–100.0%] | 5/5 [56.6%–100.0%] | 20/20 [83.9%–100.0%] | 0/20 [0.0%–16.1%] |
 | Variantes (V1-V8) | 2/2 [34.2%–100.0%] | 4/4 [51.0%–100.0%] | 2/2 [34.2%–100.0%] | 8/8 [67.6%–100.0%] | 0/8 [0.0%–32.4%] |
-| Polaridade (P01-P07) | 6/7 [48.7%–97.4%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 1/7 [2.6%–51.3%] |
+| Polaridade (P01-P07) | 7/7 [64.6%–100.0%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 0/7 [0.0%–35.4%] |
 | Fora da amostra (H01-H25) | 2/12 [4.7%–44.8%] | 8/8 [67.6%–100.0%] | 0/5 [0.0%–43.4%] | 10/25 [23.4%–59.3%] | 0/25 [0.0%–13.3%] |
 
 Resumo e matriz das 20 perguntas do relatório do motor:
@@ -172,7 +177,7 @@ Resumo e matriz das 20 perguntas do relatório do motor:
 | abstained | 0 | 4 | 0 |
 | refused | 0 | 0 | 5 |
 
-- Em Polaridade (P01–P07), o motor acerta 6/7 hoje (`P07`, "Posso resgatar com 60 dias?", ainda responde como regra antiga dizendo `"Não"`).
+- Em Polaridade (P01–P07), o motor acerta 7/7: "Posso resgatar com 60 dias?" responde "Sim", e a frase da versão v1 só aparece quando o 60 é tratado como prazo ("o resgate é em 60 dias?").
 - Em Fora da amostra (H01–H25), os 15 erros saíram todos como "não sei": zero regra inventada.
 
 Para avaliar uma API no ar por HTTP:
@@ -196,7 +201,7 @@ Opções da avaliação HTTP (`node apps/api/dist/avaliacao.js --help` imprime a
 - `--timeout-ms <ms>`: tempo máximo de cada chamada HTTP (padrão: `15000`).
 - `-h`, `--help`: mostra a ajuda ao chamar `node apps/api/dist/avaliacao.js --help`.
 
-O script envia `referenceDate` quando o caso define data, mede latência `p50`/`p95` e contabiliza `meta.origin` (`rule`, `ai`, `ai-fallback`) e a fração sem IA apenas quando a resposta traz o campo `meta` (hoje a API responde sem `meta`, contabilizado como `sem-meta`). Erro de rede, timeout, `429` esgotado ou corpo inválido numa pergunta fica registrado naquele caso sem interromper o restante, gravando o resultado parcial ao final.
+O script envia `referenceDate` quando o caso define data, mede latência `p50`/`p95` e contabiliza `meta.origin` (`rule`, `ai`, `ai-fallback`) e a fração sem IA (resposta sem `meta`, de uma API antiga, conta como `sem-meta`). Erro de rede, timeout, `429` esgotado ou corpo inválido numa pergunta fica registrado naquele caso sem interromper o restante, gravando o resultado parcial ao final.
 
 ## Trabalho futuro: voz
 
@@ -204,7 +209,9 @@ A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a respos
 
 ## Limitações
 
-- A busca é por termos. Uma paráfrase muito distante cai em "não sei".
+- Com a IA desligada, a busca é por termos: uma paráfrase muito distante cai em "não sei".
+- Mês e ano por extenso ("há um mês") não viram dias: a conta pede o número de dias ou a data.
+- O motor de exemplo do navegador (modo `mock`) não usa data de referência nem IA.
 - Responde um assunto por pergunta: pergunta dupla pega o assunto mais forte.
 - Documentos e respostas só em português. Pergunta em inglês funciona para os termos do glossário, mas a resposta sai em português. A interface também está em inglês.
 - Em cinco assuntos os documentos se contradizem, e a Lina responde que não sabe até o time decidir qual texto vale.
@@ -229,7 +236,7 @@ Imagens e programas usados no Docker e no deploy, fora do `package-lock.json` (n
 
 ## Uso de IA
 
-A aplicação não usa modelo de IA em tempo de execução. A resposta da API sai de uma busca determinística por termos nos documentos (BM25, com limiar de cobertura de 0,6) e de frases fixas do motor; a do modo de exemplo, de palavras-chave. Nada é gerado por modelo de linguagem.
+Com `LLM_ENABLED=1`, a API consulta um modelo de linguagem (pelo serviço `apps/ia`) só para entender a pergunta: quais itens, se a base cobre o assunto e os números, com o trecho de onde saíram. A resposta mostrada é montada pelo código a partir dos documentos (frases fixas, resumo revisado do item e contas), e nenhum texto escrito pelo modelo chega à tela. Com `LLM_ENABLED=0`, o padrão, a resposta sai de uma busca determinística por termos nos documentos (BM25, com limiar de cobertura de 0,6) e de frases fixas do motor; a do modo de exemplo, de palavras-chave. Nesse modo, nada passa por modelo de linguagem.
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
 

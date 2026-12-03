@@ -15,10 +15,13 @@ import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 let app: NestExpressApplication;
 let base = "";
 let monitor: SecurityMonitor;
+/** O LLM_ENABLED de quem roda o teste, devolvido no fim: aqui a API sobe sempre sem IA (sem rede). */
+const llmEnabled = process.env.LLM_ENABLED;
 
 before(async () => {
   delete process.env.DATABASE_URL;
   process.env.SECURITY_SCAN_THRESHOLD = "5";
+  process.env.LLM_ENABLED = "0";
   app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
   configureApp(app);
   await app.listen(0, "127.0.0.1");
@@ -30,6 +33,8 @@ before(async () => {
 after(async () => {
   await app.close();
   delete process.env.SECURITY_SCAN_THRESHOLD;
+  if (llmEnabled === undefined) delete process.env.LLM_ENABLED;
+  else process.env.LLM_ENABLED = llmEnabled;
 });
 
 const post = (path: string, body: unknown) =>

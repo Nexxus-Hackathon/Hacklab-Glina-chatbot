@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { BadRequestException, HttpException, HttpStatus, Logger } from "@nestjs/common";
 import { isProtocol } from "@app/contract";
-import { AskController, FeedbackController, HandoffController, NO_VOICE_TEXT, VoiceController } from "./controllers";
+import { FeedbackController, HandoffController, NO_VOICE_TEXT, VoiceController } from "./controllers";
 import { RateLimiter } from "./rate-limit";
 import { SupportDesk, quoted } from "./support";
+import { askController } from "./testing";
 
 // Os registros escrevem no log; nos testes, só atrapalham a saída.
 Logger.overrideLogger(false);
@@ -77,10 +78,10 @@ test("Pedido repetido: a mesma resposta devolve o mesmo protocolo, sem registrar
   assert.notEqual(controller.handoff({ answerId: "a2", question: "Posso resgatar?" }).protocol, first.protocol);
 });
 
-test("'Não sei' com protocolo: o atendimento registrado pela API volta na resposta", () => {
+test("'Não sei' com protocolo: o atendimento registrado pela API volta na resposta", async () => {
   const desk = new SupportDesk();
-  const ask = new AskController(roomy(), desk);
-  const answer = ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
+  const ask = askController({ limiter: roomy(), desk });
+  const answer = await ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
   assert.equal(answer.kind, "abstained");
   assert.ok(answer.note);
   assert.ok(answer.handoff && isProtocol(answer.handoff.protocol));
@@ -89,14 +90,21 @@ test("'Não sei' com protocolo: o atendimento registrado pela API volta na respo
   assert.equal(desk.counts().handoffs, 1);
 });
 
-test("'Não sei' com protocolo: sem encaminhamento (data que não existe, resposta com fonte), nada é registrado", () => {
+test("'Não sei' com protocolo: sem encaminhamento (data que não existe, data vaga, resposta com fonte), nada é registrado", async () => {
   const desk = new SupportDesk();
-  const ask = new AskController(roomy(), desk);
-  const invalid = ask.ask({ question: "Apliquei em 31/02/2026, quando posso pedir o resgate?" });
+  const ask = askController({ limiter: roomy(), desk });
+  const invalid = await ask.ask({ question: "Apliquei em 31/02/2026, quando posso pedir o resgate?" });
   assert.equal(invalid.kind, "abstained");
   assert.equal(invalid.note, undefined);
   assert.equal(invalid.handoff, undefined);
-  const answered = ask.ask({ question: "Posso pedir o resgate com 20 dias?" });
+  const vague = await ask.ask({ question: "Apliquei mês passado, já posso resgatar?" });
+  assert.equal(vague.kind, "abstained");
+  assert.equal(vague.handoff, undefined);
+  // data de referência no futuro gera aviso (note), e mesmo assim a data que não existe não encaminha
+  const future = await ask.ask({ question: "Apliquei em 31/02/2026, quando posso pedir o resgate?", referenceDate: "2099-01-01" });
+  assert.ok(future.note);
+  assert.equal(future.handoff, undefined);
+  const answered = await ask.ask({ question: "Posso pedir o resgate com 20 dias?" });
   assert.equal(answered.kind, "answered");
   assert.equal(answered.handoff, undefined);
   assert.equal(desk.counts().handoffs, 0);

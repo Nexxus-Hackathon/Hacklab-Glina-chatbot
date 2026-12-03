@@ -130,6 +130,9 @@ export const IA_VERDICTS: readonly IaVerdict[] = ["yes", "no", "not_yet", "value
 export const IA_FAILURE_REASONS: readonly IaFailureReason[] = ["timeout", "quota", "invalid_json", "all_providers_failed"];
 export const IA_OPERAND_NAMES: readonly IaOperandName[] = ["days", "amountUsd", "quotaPrice", "docsSent"];
 
+/** Tetos da resposta: itens escolhidos (sem repetir), candidatos da busca e tamanho do trecho de cada número. */
+export const IA_LIMITS = { items: 5, retrieval: 50, span: 200 } as const;
+
 /** Erro de validação, carregado até o topo com o caminho do campo. */
 class Invalid extends Error {}
 
@@ -236,7 +239,9 @@ function evidence(v: unknown, path: string, given: IaOperands | undefined): Part
     // Prova de um número que não veio em `operands` não prova nada.
     if (given?.[name] === undefined) fail(`${path}.${name}`, "has no matching operand.");
     const entry = record(body[name], `${path}.${name}`, ["value", "span"]);
-    out[name] = { value: num(entry.value, `${path}.${name}.value`), span: text(entry.span, `${path}.${name}.span`) };
+    const span = text(entry.span, `${path}.${name}.span`);
+    if (span.length > IA_LIMITS.span) fail(`${path}.${name}.span`, `must have at most ${IA_LIMITS.span} characters.`);
+    out[name] = { value: num(entry.value, `${path}.${name}.value`), span };
   }
   return out;
 }
@@ -274,6 +279,11 @@ export function parseIaUnderstandResponse(json: unknown): IaParsed<IaUnderstandR
     const body = record(json, "response", OK_FIELDS);
     const action = oneOf(body.action, "response.action", IA_ACTIONS);
     const items = list(body.items, "response.items", itemId);
+    if (items.length > IA_LIMITS.items) fail("response.items", `must have at most ${IA_LIMITS.items} items.`);
+    if (new Set(items).size !== items.length) fail("response.items", "must not repeat an item.");
+    if (Array.isArray(body.retrieval) && body.retrieval.length > IA_LIMITS.retrieval) {
+      fail("response.retrieval", `must have at most ${IA_LIMITS.retrieval} hits.`);
+    }
     if (action !== "not_covered" && items.length === 0) fail("response.items", `must not be empty when action is ${action}.`);
     if (action === "not_covered" && items.length > 0) fail("response.items", "must be empty when action is not_covered.");
     const response: IaUnderstandResponseOk = {

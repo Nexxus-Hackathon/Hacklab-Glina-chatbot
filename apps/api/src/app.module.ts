@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, ItemsController, VoiceController } from "./controllers";
+import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { ITEMS_STORE, createItemsStore } from "./items.store";
 import { ROUTE_LIMITS, RouteLimits } from "./rate-limit";
 import { SecurityInterceptor, securityMiddleware } from "./security/http";
@@ -17,6 +18,8 @@ import { SUPPORT_DESK, SupportDesk } from "./support";
     // um monitor só: o status e a URL do middleware e a recusa do /ask contam na mesma janela do IP
     { provide: SECURITY_MONITOR, useFactory: () => new SecurityMonitor() },
     { provide: ROUTE_LIMITS, useFactory: () => new RouteLimits() },
+    // um motor só: o circuit breaker da IA vale para a API inteira (LLM_ENABLED, IA_URL, IA_TIMEOUT_MS)
+    { provide: ASK_ENGINE, useFactory: () => AskEngine.fromEnv() },
     { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
   ],
 })

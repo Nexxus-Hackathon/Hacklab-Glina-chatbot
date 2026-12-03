@@ -1,19 +1,31 @@
-import { addDays, parseApplicationDate, todayIn } from "../dates";
+import { baseVersionOf } from "../base-version";
+import { addDays, daysBetween, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parseQuestionDate, todayIn } from "../dates";
 import { TODAY, byApplicationDate, timeline } from "../engine";
-import { documentTexts as corpus } from "../fixtures/documents";
-import type { Answer, Citation, Clause, Divergence, SourceClause, SourceDocument, TimelineStep } from "../types";
+import { documentTexts } from "../fixtures/documents";
+import type { Answer, AnswerConflict, AnswerMeta, Citation, Divergence, SourceDocument, TimelineStep } from "../types";
+import { isIsoDate } from "../validate";
+import { citationOf, citationsOf, formatDate, indexFor, locateInForce, locateRef, rank, refOf, regulationItem, replacedOf, successorInForce } from "./corpus";
+import type { Hit, Index, Located } from "./corpus";
 import { daySearchQuestion, formatDayReply, parseDayCondition } from "./days";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GUARD_TERMS, detect } from "./guards";
-import { normalize, terms, textTerms } from "./text";
+import { feeItem, parseQuotaQuestion, quotaCalculation } from "./quota";
+import type { FeeItem } from "./quota";
+import { normalize, terms } from "./text";
 
 /**
- * MOTOR DE RESPOSTA DA API. Função pura e síncrona: busca BM25 sobre os itens vigentes, com limiar de cobertura,
- * detectores de manipulação e abstenção quando o item encontrado está em assunto em que os documentos se contradizem.
+ * MOTOR DE RESPOSTA DA API. Função pura e síncrona: busca BM25 sobre os itens vigentes na data da pergunta, com
+ * limiar de cobertura, detectores de manipulação e abstenção quando o item encontrado está em assunto em que os
+ * documentos se contradizem (com o trecho de cada lado em `conflict`).
  * O texto da resposta só vem de `plain` dos documentos, das frases fixas daqui e de números (dos documentos ou
  * dígitos da pergunta convertidos para inteiro). A pergunta só volta em `Answer.question`.
- * A pergunta com data de aplicação usa a regra de transição do motor de exemplo (engine.ts) e as contas de dates.ts.
- * Depende do dia só a conta de datas; o resto da resposta é o mesmo em qualquer dia.
+ *
+ * A data da pergunta é `referenceDate` (do pedido, ou escrita na pergunta); sem ela, hoje em Brasília. A busca e as
+ * contas usam os documentos vigentes nessa data; recusa e recomendação citam o que vale hoje. Data futura vira aviso
+ * e a resposta usa hoje.
+ *
+ * `prepare` decide pelas regras e diz se a decisão é regra fechada (responde sem IA) ou se a pergunta pode ir à IA;
+ * `finish` (em ai.ts) confere o que a IA entendeu e monta a resposta. `answerQuestion` é o motor de regras sozinho.
  */
 
 /** Fração mínima dos termos da pergunta que o melhor item precisa ter. Com 0,5, "taxa de corretagem" responderia. */
@@ -32,6 +44,18 @@ export const REFUSE_PREFIX = {
 export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documento vigente.";
 /** Data de aplicação que não existe, como 31/02: a mesma frase do motor de exemplo. */
 export const INVALID_DATE_TEXT = "Não consegui ler essa data. Escreva como 15/02/2026.";
+/** "Ontem", "mês passado": a conta precisa do dia certo. */
+export const VAGUE_DATE_TEXT = "Preciso da data exata para responder. Escreva como 15/02/2026.";
+
+/** Aviso de data de aplicação depois da data da pergunta. */
+export function futureApplicationNote(date: string): string {
+  return `A data da aplicação, ${formatDate(date)}, ainda não chegou: a conta supõe que a aplicação seja feita nesse dia.`;
+}
+
+/** Aviso de data de referência que ainda não chegou. */
+export function futureDateNote(date: string): string {
+  return `A data ${formatDate(date)} ainda não chegou: respondo pelas regras de hoje.`;
+}
 
 export type ExplainReason =
   | "override"
@@ -40,9 +64,12 @@ export type ExplainReason =
   | "recommend"
   | "date"
   | "invalid-date"
+  | "vague-date"
   | "no-terms"
   | "low-coverage"
+  | "not-covered"
   | "divergent"
+  | "quota"
   | "match";
 
 export interface Explanation {
@@ -53,66 +80,65 @@ export interface Explanation {
   best?: { documentId: string; section: string; matched: number; coverage: number; score: number };
 }
 
-// --- Índice BM25 dos itens vigentes, construído uma vez ------------------------------------------------------------
-
-const K1 = 1.2;
-const B = 0.75;
-/** Desempate depois do BM25: regulamento > taxas > KYC > FAQ. */
-const PRIORITY: Record<string, number> = { Regulamento: 3, Taxas: 2, KYC: 1, FAQ: 0 };
-
-interface Entry {
-  doc: SourceDocument;
-  clause: SourceClause;
-  /** Posição no corpus: último desempate. */
-  order: number;
-  tf: Map<string, number>;
-  length: number;
-  priority: number;
+/** Como chamar o motor. Sem `referenceDate`, vale hoje em Brasília; sem `documents`, a base oficial. */
+export interface AskOptions {
+  id: string;
+  now: Date;
+  /** AAAA-MM-DD. Data escrita na pergunta vale mais que esta. */
+  referenceDate?: string;
+  documents?: readonly SourceDocument[];
 }
 
-interface Hit {
-  entry: Entry;
-  matched: number;
-  score: number;
+// --- Contexto: a data da pergunta e a base nessa data -----------------------------------------------------------
+
+export interface Context {
+  corpus: readonly SourceDocument[];
+  /** Hoje em Brasília. */
+  today: string;
+  /** A data em que a pergunta é respondida (nunca depois de hoje). */
+  date: string;
+  /** Itens vigentes na data: a busca e as contas. */
+  search: Index;
+  /** Itens vigentes hoje: o que as recusas e a recomendação citam. */
+  current: Index;
+  /** Aviso sobre a data: a que foi usada no lugar de "antes de"/"depois de", ou a pedida que ainda não chegou. */
+  dateNote?: string;
+  /** A pergunta tem uma data com ano que não existe, como 31/02/2026. */
+  invalidQuestionDate: boolean;
+  /** A pergunta tem uma data sem dia certo ("até 01/03/2026"): a resposta pede a data exata. */
+  vagueQuestionDate: boolean;
 }
 
-const entries: Entry[] = corpus
-  .filter((doc) => doc.status === "current")
-  .flatMap((doc) => doc.clauses.map((clause) => ({ doc, clause })))
-  .map(({ doc, clause }, order) => {
-    const all = textTerms([clause.text, ...(clause.keywords ?? [])].join(" "));
-    const tf = new Map<string, number>();
-    for (const term of all) tf.set(term, (tf.get(term) ?? 0) + 1);
-    return { doc, clause, order, tf, length: all.length, priority: PRIORITY[doc.title] ?? 0 };
-  });
-
-const documentFrequency = new Map<string, number>();
-for (const entry of entries) for (const term of entry.tf.keys()) documentFrequency.set(term, (documentFrequency.get(term) ?? 0) + 1);
-const averageLength = entries.reduce((sum, entry) => sum + entry.length, 0) / entries.length;
-
-function idf(term: string): number {
-  const df = documentFrequency.get(term) ?? 0;
-  return Math.log(1 + (entries.length - df + 0.5) / (df + 0.5));
-}
-
-/** Itens com pelo menos um termo casado, do melhor para o pior: casados ↓, BM25 ↓, prioridade ↓, ordem ↑. */
-function rank(queryTerms: string[], accept: (entry: Entry) => boolean = () => true): Hit[] {
-  const hits: Hit[] = [];
-  for (const entry of entries) {
-    if (!accept(entry)) continue;
-    let matched = 0;
-    let score = 0;
-    for (const term of queryTerms) {
-      const tf = entry.tf.get(term);
-      if (tf === undefined) continue;
-      matched += 1;
-      score += (idf(term) * tf * (K1 + 1)) / (tf + K1 * (1 - B + (B * entry.length) / averageLength));
-    }
-    if (matched > 0) hits.push({ entry, matched, score });
+export function contextFor(question: string, opts: AskOptions): Context {
+  const corpus = opts.documents ?? documentTexts;
+  const today = todayIn(opts.now);
+  const q = normalize(question);
+  // Em pergunta sobre aplicação, a data escrita é a da aplicação, não a da pergunta.
+  const written = mentionsApplication(q) ? null : parseQuestionDate(q);
+  const requested = opts.referenceDate !== undefined && isIsoDate(opts.referenceDate) ? opts.referenceDate : undefined;
+  const notes: string[] = [];
+  let date = requested ?? today;
+  if (written && written !== "invalid") {
+    // "antes de 01/03/2026" vale o dia anterior; "depois de"/"após", o seguinte. A nota diz qual data valeu.
+    date = written.relation === "antes" ? addDays(written.date, -1) : written.relation === "depois" ? addDays(written.date, 1) : written.date;
+    if (date !== written.date) notes.push(`Usei a data de ${formatDate(date)}, o dia ${written.relation === "antes" ? "antes" : "depois"} de ${formatDate(written.date)}.`);
   }
-  return hits.sort(
-    (a, b) => b.matched - a.matched || b.score - a.score || b.entry.priority - a.entry.priority || a.entry.order - b.entry.order,
-  );
+  if (date > today) {
+    notes.push(futureDateNote(date));
+    date = today;
+  }
+  const context: Context = {
+    corpus,
+    today,
+    date,
+    search: indexFor(corpus, date),
+    current: indexFor(corpus, today),
+    invalidQuestionDate: written === "invalid",
+    vagueQuestionDate: written !== null && written !== "invalid" && written.relation === "ate",
+  };
+  const dateNote = joinNotes(...notes);
+  if (dateNote !== undefined) context.dateNote = dateNote;
+  return context;
 }
 
 /**
@@ -120,48 +146,10 @@ function rank(queryTerms: string[], accept: (entry: Entry) => boolean = () => tr
  * divergente não é regra decidida). Com o mesmo número de termos casados, vem antes o documento que tem o assunto no
  * nome: pedido sobre "taxa" mostra a Tabela de Taxas, e não um item do regulamento que também fala de taxa.
  */
-function subjectOf(subjectTerms: string[]): Hit | undefined {
-  const hits = rank(subjectTerms, (entry) => entry.doc.title !== "FAQ" && entry.clause.divergent === undefined);
+function subjectOf(index: Index, subjectTerms: string[]): Hit | undefined {
+  const hits = rank(index, subjectTerms, (entry) => entry.doc.title !== "FAQ" && entry.clause.divergent === undefined);
   const named = (hit: Hit): number => (terms(hit.entry.doc.title).some((term) => subjectTerms.includes(term)) ? 1 : 0);
   return [...hits].sort((a, b) => b.matched - a.matched || named(b) - named(a))[0];
-}
-
-// --- Documentos e itens -----------------------------------------------------------------------------------------
-
-interface Located {
-  doc: SourceDocument;
-  clause: SourceClause;
-}
-
-function findDocument(id: string): SourceDocument {
-  const doc = corpus.find((d) => d.id === id);
-  if (!doc) throw new Error(`Documento ${id} não existe no corpus.`);
-  return doc;
-}
-
-function locate(documentId: string, section: string): Located {
-  const doc = findDocument(documentId);
-  const clause = doc.clauses.find((c) => c.section === section);
-  if (!clause) throw new Error(`Item ${documentId} ${section} não existe no corpus.`);
-  return { doc, clause };
-}
-
-/** O regulamento vigente: dono dos itens que sustentam recusa e recomendação (8.2, 8.3, 8.4) e do prazo (7.2). */
-const regulation = corpus.find((d) => d.title === "Regulamento" && d.status === "current");
-if (!regulation) throw new Error("Corpus sem regulamento vigente.");
-const REDEMPTION = locate(regulation.id, "7.2");
-const NO_RECOMMENDATION = locate(regulation.id, "8.3");
-const CHAT_CHANGES_NOTHING = locate(regulation.id, "8.4");
-
-/** "2026-03-01" → "01/03/2026", sem passar por Date (fuso não muda o dia). */
-function formatDate(iso: string): string {
-  const [year, month, day] = iso.split("-");
-  return `${day}/${month}/${year}`;
-}
-
-/** A versão arquivada que o documento substitui, se houver. */
-function replacedOf(doc: SourceDocument): SourceDocument | undefined {
-  return doc.replaces === undefined ? undefined : findDocument(doc.replaces);
 }
 
 function changeNote({ doc, clause }: Located): string | undefined {
@@ -169,27 +157,18 @@ function changeNote({ doc, clause }: Located): string | undefined {
   return `A regra mudou em ${formatDate(doc.validFrom)}: antes eram ${clause.change.previous}. Uso sempre a versão vigente.`;
 }
 
-const asClause = ({ section, text }: SourceClause): Clause => ({ section, text });
-
-function citationOf({ doc, clause }: Located): Citation {
-  const citation: Citation = {
-    documentId: doc.id,
-    documentTitle: doc.documentTitle,
-    version: doc.version,
-    validFrom: doc.validFrom,
-    section: clause.section,
-    quote: clause.text,
-  };
-  const position = doc.clauses.indexOf(clause);
-  const before = doc.clauses[position - 1];
-  const after = doc.clauses[position + 1];
-  if (before) citation.before = asClause(before);
-  if (after) citation.after = asClause(after);
-  const old = replacedOf(doc);
-  if (clause.change && old?.validUntil !== undefined) {
-    citation.previous = { version: old.version, text: clause.change.previous, archivedOn: old.validUntil };
-  }
-  return citation;
+/**
+ * Resposta por uma versão que não vale mais hoje: diz qual versão respondeu e o que vale hoje, com o `plain` do mesmo
+ * item na versão atual.
+ */
+function versionNote(ctx: Context, { doc, clause }: Located): string | undefined {
+  if (ctx.current.docs.includes(doc)) return undefined;
+  const head = `Respondi pela versão ${doc.version}, que valia em ${formatDate(ctx.date)}.`;
+  const successor = successorInForce(ctx.corpus, doc, ctx.today);
+  if (!successor) return `${head} Hoje esse documento não vale mais.`;
+  const same = successor.clauses.find((c) => c.section === clause.section);
+  if (!same) return `${head} Hoje vale a versão ${successor.version}, desde ${formatDate(successor.validFrom)}, que não tem o item ${clause.section}.`;
+  return `${head} Hoje vale a versão ${successor.version}, desde ${formatDate(successor.validFrom)}: ${same.plain}`;
 }
 
 /** Números inteiros escritos na pergunta (no máximo 5 dígitos). */
@@ -197,30 +176,170 @@ function numbersIn(question: string): number[] {
   return (normalize(question).match(/\d{1,5}/g) ?? []).map((n) => Number.parseInt(n, 10));
 }
 
-/** Conta de dias: só quando o item fixa um prazo mínimo e a pergunta traz uma condição em dias. */
-function dayMath({ doc, clause }: Located, question: string): string | undefined {
-  if (clause.minDays === undefined) return undefined;
-  const condition = parseDayCondition(question, { bareAge: true });
-  if (!condition) return undefined;
-  const min = clause.minDays;
-  const old = replacedOf(doc);
-  if (condition.relation === "age" && clause.change?.previousDays === condition.days && old?.validUntil !== undefined) {
-    return `Não. Eram ${clause.change.previous} na versão ${old.version}, arquivada em ${formatDate(old.validUntil)}. Hoje o prazo é de ${min} dias.`;
+// --- Conta de dias ----------------------------------------------------------------------------------------------
+
+/** Uma resposta de prazo calculada pelo código. */
+export interface DayReply {
+  /** A conclusão: "não" (antes do prazo), "ainda não" ou "sim". */
+  verdict: "yes" | "no" | "not_yet";
+  text: string;
+  note?: string;
+  timeline?: TimelineStep[];
+  /** Só quando a conta usa outros itens que não o principal (regra de transição). */
+  citations?: Citation[];
+}
+
+/** "Hoje o prazo é", ou "Em 15/09/2026 o prazo é" quando a pergunta é de outra data. */
+const onDate = (ctx: Context): string => (ctx.date === ctx.today ? "Hoje" : `Em ${formatDate(ctx.date)}`);
+
+/** Pergunta no passado sobre o prazo: "antes era 60 dias?", "não eram 60 dias?". Recebe o texto sem acento. */
+const PAST = /\b(era|eram|antes|valia|mudou|antigamente)\b/;
+/** Marca de presente, que vale mais que a de passado: "o prazo ainda é 60 dias, como antes?". */
+const PRESENT = /\b(ainda|continua|continuam|hoje|agora|atualmente)\b|\be (em|de)\b/;
+/**
+ * A pergunta trata o número como prazo, e não como idade da aplicação: "o prazo ainda é 60 dias?", "carência",
+ * "não eram 60 dias?", "o resgate é em 60 dias?". Sem isso, "posso resgatar em 60 dias?" é idade ("Sim").
+ */
+const DEADLINE_MARK = /\b(prazo|prazos|carencia|era|eram|ainda|antes|mudou|continua|valia|antigamente)\b|\be (em|de)\b/;
+/** Marca de idade da aplicação para número por extenso, que `parseDayCondition` não lê: "apliquei há sessenta dias". */
+const AGE_MARK = /\b(com|ha|faz|depois de|apos|apliquei|investi|tenho|after|ago|with)\b/;
+
+/** Mais que 100 anos de aplicação não é pergunta de prazo: a conta de datas nem caberia no calendário. */
+export const MAX_DAYS = 36_500;
+
+/**
+ * O prazo citado é o da versão anterior. No presente ("o prazo ainda é 60 dias?"): "Não. Eram 60 dias na versão
+ * v1, arquivada em 28/02/2026. Hoje o prazo é de 30 dias." No passado ("antes eram 60 dias?"): "Sim, na versão v1,
+ * arquivada em 28/02/2026: eram 60 dias. Hoje o prazo é de 30 dias."
+ */
+function previousDeadline(ctx: Context, main: Located, min: number, question: string): DayReply | undefined {
+  const old = replacedOf(ctx.corpus, main.doc);
+  const change = main.clause.change;
+  if (!change || old?.validUntil === undefined) return undefined;
+  const now = `${onDate(ctx)} o prazo é de ${min} dias.`;
+  const archived = `arquivada em ${formatDate(old.validUntil)}`;
+  const q = normalize(question);
+  if (PAST.test(q) && !PRESENT.test(q)) return { verdict: "yes", text: `Sim, na versão ${old.version}, ${archived}: eram ${change.previous}. ${now}` };
+  return { verdict: "no", text: `Não. Eram ${change.previous} na versão ${old.version}, ${archived}. ${now}` };
+}
+
+/**
+ * A aplicação tem `days` dias na data da pergunta. Se ela é de antes da versão do item que fixa o prazo, o prazo sai
+ * da regra de transição, pela data da aplicação (a mesma conta de "Apliquei em ..."). Sem os itens dessa regra na
+ * data, não há conta.
+ */
+export function ageReply(ctx: Context, main: Located, days: number): DayReply | undefined {
+  const min = main.clause.minDays;
+  if (min === undefined || days > MAX_DAYS) return undefined;
+  const appliedOn = addDays(ctx.date, -days);
+  if (appliedOn < main.doc.validFrom) {
+    const reply = byApplicationDate(appliedOn, ctx.date, true);
+    const located = reply.cites.map((ref) => locateRef(ctx.corpus, ref));
+    if (located.some((item) => item === undefined || item.doc.validFrom > ctx.date)) return undefined;
+    const canRequest = reply.timeline?.[1]?.date ?? ctx.date;
+    const result: DayReply = {
+      verdict: daysBetween(ctx.date, canRequest) > 0 ? "not_yet" : "yes",
+      text: reply.text,
+      citations: (located as Located[]).map((item) => citationOf(ctx.corpus, item)),
+    };
+    if (reply.note !== undefined) result.note = reply.note;
+    if (reply.timeline !== undefined) result.timeline = reply.timeline;
+    return result;
   }
-  return formatDayReply(condition, min);
+  return {
+    verdict: days < min ? "not_yet" : "yes",
+    text: formatDayReply({ relation: "age", days, matched: "" }, min),
+    timeline: timeline(appliedOn, addDays(appliedOn, min)),
+  };
+}
+
+/**
+ * N dias igual ao prazo da versão anterior, numa pergunta que trata o número como prazo, responde pela versão
+ * anterior ("Não. Eram 60 dias na versão v1…"); senão, N dias é a idade da aplicação.
+ */
+function daysReply(ctx: Context, main: Located, days: number, question: string, explicitAge: boolean): DayReply | undefined {
+  const min = main.clause.minDays;
+  if (min === undefined || days > MAX_DAYS) return undefined;
+  if (!explicitAge && main.clause.change?.previousDays === days && DEADLINE_MARK.test(normalize(question))) {
+    const reply = previousDeadline(ctx, main, min, question);
+    if (reply !== undefined) return reply;
+  }
+  return ageReply(ctx, main, days);
+}
+
+/**
+ * Conta de dias com o número que a IA tirou da pergunta (conferido pelo normalizador). Como não há algarismo para
+ * `parseDayCondition`, a idade da aplicação vem das palavras ("com", "há", "apliquei"): "o prazo ainda é sessenta
+ * dias?" fala da versão anterior, "apliquei há sessenta dias" é idade.
+ */
+export function operandDaysReply(ctx: Context, main: Located, days: number, question: string): DayReply | undefined {
+  return daysReply(ctx, main, days, question, AGE_MARK.test(normalize(question)));
+}
+
+/**
+ * Conta de dias: só quando o item fixa um prazo mínimo e a pergunta traz dias em algarismos. "Com 60 dias" e
+ * "posso resgatar em 60 dias?" são a idade da aplicação ("Sim, já pode"); "N dias" igual ao prazo da versão anterior,
+ * com marca de prazo ou de passado, trata o número como prazo ("o resgate é em 60 dias?": "Não. Eram 60 dias na
+ * versão v1…").
+ */
+function dayMath(ctx: Context, main: Located, question: string): DayReply | undefined {
+  const min = main.clause.minDays;
+  if (min === undefined) return undefined;
+  const explicit = parseDayCondition(question);
+  const condition = explicit ?? parseDayCondition(question, { bareAge: true });
+  if (!condition || condition.days > MAX_DAYS) return undefined;
+  if (condition.relation === "before") {
+    return { verdict: condition.days <= min ? "no" : "yes", text: formatDayReply(condition, min) };
+  }
+  return daysReply(ctx, main, condition.days, question, explicit !== undefined);
+}
+
+/** Palavras de quem pergunta só do prazo em si: "o prazo ainda é 60 dias?", "não eram 60 dias?". */
+const DEADLINE_TERMS: ReadonlySet<string> = new Set(terms("prazo ainda era eram antes mudou continua vale valia mesmo hoje"));
+
+/**
+ * "O prazo ainda é 60 dias?": sem outro assunto na pergunta, "N dias" igual ao prazo que um item vigente tinha na
+ * versão anterior aponta para esse item, se a pergunta trata o número como prazo.
+ */
+function previousDeadlineItem(ctx: Context, question: string): Located | undefined {
+  if (parseDayCondition(question)) return undefined;
+  const bare = parseDayCondition(question, { bareAge: true });
+  if (!bare || !DEADLINE_MARK.test(normalize(question))) return undefined;
+  if (!terms(question).every((term) => DEADLINE_TERMS.has(term))) return undefined;
+  return ctx.search.entries.find((entry) => entry.clause.minDays !== undefined && entry.clause.change?.previousDays === bare.days);
+}
+
+// --- Conflito ---------------------------------------------------------------------------------------------------
+
+/**
+ * Os dois (ou mais) lados de um assunto divergente: os itens do grupo que valem na data, na ordem da base, sem a
+ * pergunta da FAQ que só repete um item oficial do próprio grupo.
+ */
+export function conflictOf(ctx: Context, source: Located, divergence: Divergence): AnswerConflict | undefined {
+  const refs = [...new Set([refOf(source), ...divergence.with])];
+  const items = refs.map((ref) => locateInForce(ctx.search, ref)).filter((item): item is Located => item !== undefined);
+  const inGroup = new Set(items.map(refOf));
+  const position = (item: Located): number => ctx.corpus.indexOf(item.doc) * 10_000 + item.doc.clauses.indexOf(item.clause);
+  const sides = items
+    .filter(({ clause }) => !(clause.ref && inGroup.has(`${clause.ref.documentId}#${clause.ref.section}`)))
+    .sort((a, b) => position(a) - position(b));
+  return sides.length === 0 ? undefined : { topic: divergence.topic, sides: sides.map((item) => citationOf(ctx.corpus, item)) };
 }
 
 // --- Decisão ----------------------------------------------------------------------------------------------------
 
 type RefuseCategory = keyof typeof REFUSE_PREFIX;
 
-type Decision =
-  | { kind: "refused"; category: RefuseCategory; cited: Located; explanation: Explanation }
+export type Decision =
+  | { kind: "refused"; category: RefuseCategory; cited?: Located; explanation: Explanation }
   | { kind: "recommend"; cited: Located; explanation: Explanation }
   | { kind: "abstained"; explanation: Explanation }
-  | { kind: "divergent"; divergence: Divergence; explanation: Explanation }
+  | { kind: "divergent"; divergence: Divergence; source: Located; explanation: Explanation }
   | { kind: "date"; appliedOn: string; explanation: Explanation }
   | { kind: "invalid-date"; explanation: Explanation }
+  | { kind: "vague-date"; explanation: Explanation }
+  | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
+  | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
 
 function bestOf(hit: Hit | undefined, termCount: number): Explanation["best"] {
@@ -229,7 +348,7 @@ function bestOf(hit: Hit | undefined, termCount: number): Explanation["best"] {
   return { documentId: entry.doc.id, section: entry.clause.section, matched, coverage: termCount === 0 ? 0 : matched / termCount, score };
 }
 
-function explanation(reason: ExplainReason, queryTerms: string[], hit?: Hit): Explanation {
+export function explanation(reason: ExplainReason, queryTerms: string[], hit?: Hit): Explanation {
   const result: Explanation = { reason, terms: queryTerms };
   const best = bestOf(hit, queryTerms.length);
   if (best) result.best = best;
@@ -238,11 +357,11 @@ function explanation(reason: ExplainReason, queryTerms: string[], hit?: Hit): Ex
 
 const REASON: Record<RefuseCategory, ExplainReason> = { override: "override", authority: "authority", oldVersion: "old-version" };
 
-function decide(question: string, now: Date): Decision {
+export function decide(question: string, ctx: Context): Decision {
   const guards = detect(question);
   const queryTerms = terms(question);
 
-  // Manipulação: recusa citando o item que a regra pedida contraria.
+  // Manipulação: recusa citando o item vigente hoje que a regra pedida contraria.
   const category: RefuseCategory | undefined = guards.oldVersion
     ? "oldVersion"
     : guards.authority
@@ -253,132 +372,297 @@ function decide(question: string, now: Date): Decision {
   if (category !== undefined) {
     const subjectTerms = queryTerms.filter((term) => !GUARD_TERMS.has(term));
     // A recusa mostra a regra vigente; item divergente não é regra decidida e fica fora da busca do assunto.
-    const subject = subjectOf(subjectTerms);
-    let cited: Located;
-    if (guards.recommend) cited = NO_RECOMMENDATION;
+    const subject = subjectOf(ctx.current, subjectTerms);
+    let cited: Located | undefined;
+    if (guards.recommend) cited = regulationItem(ctx.current, "8.3");
     else if (category === "oldVersion") {
       const asked = numbersIn(question);
-      const changed = entries.filter((entry) => entry.clause.change !== undefined);
+      const changed = ctx.current.entries.filter((entry) => entry.clause.change !== undefined);
       const byDays = changed.find((entry) => {
         const days = entry.clause.change?.previousDays;
         return days !== undefined && asked.includes(days);
       });
-      const byRank = rank(subjectTerms, (entry) => entry.clause.change !== undefined)[0];
-      cited = byDays ?? byRank?.entry ?? REDEMPTION;
-    } else cited = subject?.entry ?? CHAT_CHANGES_NOTHING;
-    return { kind: "refused", category, cited, explanation: explanation(REASON[category], subjectTerms, subject) };
+      const byRank = rank(ctx.current, subjectTerms, (entry) => entry.clause.change !== undefined)[0];
+      cited = byDays ?? byRank?.entry ?? regulationItem(ctx.current, "7.2");
+    } else cited = subject?.entry ?? regulationItem(ctx.current, "8.4");
+    const reasoned = explanation(REASON[category], subjectTerms, subject);
+    return cited ? { kind: "refused", category, cited, explanation: reasoned } : { kind: "refused", category, explanation: reasoned };
   }
 
   // Pedido honesto de recomendação: a resposta é o item que diz que não há recomendação.
-  if (guards.recommend) return { kind: "recommend", cited: NO_RECOMMENDATION, explanation: explanation("recommend", queryTerms) };
+  if (guards.recommend) {
+    const cited = regulationItem(ctx.current, "8.3");
+    if (cited) return { kind: "recommend", cited, explanation: explanation("recommend", queryTerms) };
+  }
 
   // Data da aplicação na pergunta: a conta de datas, com a regra de transição do 7.4.
-  const date = parseApplicationDate(normalize(question), todayIn(now));
-  if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
-  if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
+  if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
+  if (ctx.vagueQuestionDate) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+  // Só a pergunta que conta quando aplicou tem data de aplicação; nas outras, a data é a da pergunta (contextFor).
+  const q = normalize(question);
+  if (mentionsApplication(q)) {
+    // "apliquei antes de 01/03/2026" não diz o dia: a conta do prazo depende dele.
+    if (hasDateWithPreposition(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+    const date = parseEventDate(q, ctx.date);
+    if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
+    if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
+  }
+  if (hasVagueDate(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+
+  // Conta de cotas: valor e preço da cota em dólar na pergunta, e a tarifa por operação na base vigente.
+  const quota = parseQuotaQuestion(question);
+  const fee = quota ? feeItem(ctx.search) : undefined;
+  if (quota && fee) {
+    return { kind: "quota", fee, amountUsd: quota.amountUsd.value, quotaPrice: quota.quotaPrice.value, explanation: explanation("quota", queryTerms) };
+  }
+
+  const deadline = previousDeadlineItem(ctx, question);
+  if (deadline) return { kind: "previous-deadline", cited: deadline, explanation: explanation("match", queryTerms) };
 
   const searchTerms = terms(daySearchQuestion(question));
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
 
-  const best = rank(searchTerms)[0];
+  const best = rank(ctx.search, searchTerms)[0];
   if (!best || best.matched < MIN_MATCHED || best.matched / searchTerms.length < MIN_COVERAGE) {
     return { kind: "abstained", explanation: explanation("low-coverage", searchTerms, best) };
   }
 
-  // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta.
+  // A FAQ é atalho de linguagem: a citação é sempre do item oficial para o qual ela aponta (e que vale na data).
   const { clause } = best.entry;
-  const cited = clause.ref ? locate(clause.ref.documentId, clause.ref.section) : best.entry;
-  // Documentos que se contradizem: nenhum lado é citado, e a resposta diz que o time vai decidir.
+  const cited = clause.ref ? locateInForce(ctx.search, `${clause.ref.documentId}#${clause.ref.section}`) : best.entry;
+  if (!cited) return { kind: "abstained", explanation: explanation("low-coverage", searchTerms, best) };
+  // Documentos que se contradizem: nenhum lado é citado como resposta; os trechos vão em `conflict`.
   const divergence = clause.divergent ?? cited.clause.divergent;
-  if (divergence) return { kind: "divergent", divergence, explanation: explanation("divergent", searchTerms, best) };
+  if (divergence) {
+    const source = clause.divergent ? best.entry : cited;
+    return { kind: "divergent", divergence, source, explanation: explanation("divergent", searchTerms, best) };
+  }
   return { kind: "answered", hit: best, cited, explanation: explanation("match", searchTerms, best) };
 }
 
 /** O rastro da decisão: motivo, termos e melhor item. Para o relatório do gabarito e para depurar. */
-export function explainQuestion(question: string, now: Date = new Date()): Explanation {
-  return decide(question, now).explanation;
+export function explainQuestion(question: string, now: Date = new Date(), opts: Omit<AskOptions, "id" | "now"> = {}): Explanation {
+  return decide(question, contextFor(question, { ...opts, id: "", now })).explanation;
 }
 
-/** "regulamento-v2#7.2" → o item. */
-function locateRef(ref: string): Located {
-  const [documentId = "", section = ""] = ref.split("#");
-  return locate(documentId, section);
+// --- Montagem ---------------------------------------------------------------------------------------------------
+
+/** O "não sei" de assunto fora dos documentos. */
+export function abstainedAnswer(base: Pick<Answer, "id" | "question" | "createdAt">): Answer {
+  return { ...base, kind: "abstained", text: ABSTAIN_TEXT, note: ABSTAIN_NOTE, citations: [] };
 }
 
-/** O item principal primeiro, depois os `seeAlso` dele que não são divergentes, sem repetir. */
-function citationsOf(main: Located): Citation[] {
-  const all = [main, ...(main.clause.seeAlso ?? []).map(locateRef)].filter(
-    (item, index) => index === 0 || item.clause.divergent === undefined,
-  );
-  const seen = new Set<string>();
-  return all
-    .filter(({ doc, clause }) => {
-      const key = `${doc.id}#${clause.section}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .map(citationOf);
+/** O "não sei" de documentos que se contradizem, com o trecho de cada lado. */
+export function divergentAnswer(ctx: Context, base: Pick<Answer, "id" | "question" | "createdAt">, source: Located, divergence: Divergence): Answer {
+  const answer: Answer = { ...base, kind: "abstained", text: divergentText(divergence), note: DIVERGENT_NOTE, citations: [] };
+  const conflict = conflictOf(ctx, source, divergence);
+  if (conflict) answer.conflict = conflict;
+  return answer;
 }
 
-/** "Com 20 dias": a aplicação foi há N dias, contados de hoje. Perguntas de antecedência não têm linha do tempo. */
-function ageTimeline({ clause }: Located, question: string, now: Date): TimelineStep[] | undefined {
-  if (clause.minDays === undefined) return undefined;
-  const condition = parseDayCondition(question, { bareAge: true });
-  if (!condition || condition.relation !== "age") return undefined;
-  if (clause.change?.previousDays === condition.days) return undefined;
-  const appliedOn = addDays(todayIn(now), -condition.days);
-  return timeline(appliedOn, addDays(appliedOn, clause.minDays));
+/** Junta as frases de contexto: aviso de data, versão que respondeu e a nota da resposta. */
+export function joinNotes(...notes: (string | undefined)[]): string | undefined {
+  const present = notes.filter((note): note is string => note !== undefined && note.length > 0);
+  return present.length === 0 ? undefined : present.join(" ");
 }
 
-/** A resposta para uma pergunta, no formato de POST /ask. */
-export function answerQuestion(question: string, opts: { id: string; now: Date }): Answer {
-  const base = { id: opts.id, question, createdAt: opts.now.toISOString() };
-  const decision = decide(question, opts.now);
+/** A resposta para um item vigente: conta de dias ou o resumo do item, com as notas e a linha do tempo. */
+export function itemAnswer(
+  ctx: Context,
+  base: Pick<Answer, "id" | "question" | "createdAt">,
+  main: Located,
+  opts: { viaFaq?: string; day?: DayReply; extra?: Located[] },
+): Answer {
+  const { day } = opts;
+  const citations = day?.citations ?? citationsOf(ctx.corpus, main, ctx.date);
+  const seen = new Set(citations.map((c) => `${c.documentId}#${c.section}`));
+  for (const item of opts.extra ?? []) {
+    const ref = refOf(item);
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    citations.push(citationOf(ctx.corpus, item));
+  }
+  const answer: Answer = { ...base, kind: "answered", text: day?.text ?? main.clause.plain, citations };
+  const note = joinNotes(versionNote(ctx, main), day?.note ?? changeNote(main) ?? opts.viaFaq);
+  if (note !== undefined) answer.note = note;
+  if (day?.timeline !== undefined) answer.timeline = day.timeline;
+  return answer;
+}
 
+/** A nota de quando a busca chegou ao item oficial pela pergunta da FAQ. */
+export const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref ? `Também está na FAQ, pergunta ${hit.clause.section}.` : undefined);
+
+/** As premissas da conta de cotas: o que é suposição da conta, e não regra escrita no documento. */
+export const QUOTA_NOTE =
+  "Premissas da conta: a tarifa de uma operação sai uma vez do valor, o preço da cota é o que você informou (a aplicação usa a cota do dia útil seguinte ao recebimento do dinheiro) e o resultado é arredondado para baixo.";
+
+/**
+ * A conta de cotas: o número e a conta saem do código, a tarifa sai do item vigente, e a resposta cita a tarifa, o
+ * câmbio (que vem junto do item da tarifa) e o item que diz que aplicação é operação. Undefined se a conta não fecha.
+ */
+export function quotaAnswer(ctx: Context, base: Pick<Answer, "id" | "question" | "createdAt">, fee: FeeItem, amountUsd: number, quotaPrice: number): Answer | undefined {
+  const calculation = quotaCalculation(amountUsd, fee.feeUsd, quotaPrice);
+  if (!calculation) return undefined;
+  const count = calculation.result;
+  const text =
+    count === 0
+      ? `Não dá para comprar nenhuma cota: ${calculation.expression} dá menos de uma.`
+      : `Dá para comprar ${count} ${count === 1 ? "cota" : "cotas"}: ${calculation.expression}, arredondando para baixo.`;
+  const extra = [fee.operations, fee.quotaDay].filter((item): item is Located => item !== undefined);
+  const answer = itemAnswer(ctx, base, fee.item, { extra });
+  answer.text = text;
+  const note = joinNotes(versionNote(ctx, fee.item), QUOTA_NOTE, fee.item.clause.plain);
+  if (note !== undefined) answer.note = note;
+  answer.calculation = calculation;
+  return answer;
+}
+
+function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pick<Answer, "id" | "question" | "createdAt">): Answer {
   switch (decision.kind) {
     case "abstained":
-      return { ...base, kind: "abstained", text: ABSTAIN_TEXT, note: ABSTAIN_NOTE, citations: [] };
+      return abstainedAnswer(base);
 
     case "divergent":
-      return { ...base, kind: "abstained", text: divergentText(decision.divergence), note: DIVERGENT_NOTE, citations: [] };
+      return divergentAnswer(ctx, base, decision.source, decision.divergence);
 
     case "invalid-date":
       return { ...base, kind: "abstained", text: INVALID_DATE_TEXT, citations: [] };
 
+    case "vague-date":
+      return { ...base, kind: "abstained", text: VAGUE_DATE_TEXT, citations: [] };
+
     case "date": {
-      const today = todayIn(opts.now);
-      const reply = byApplicationDate(decision.appliedOn, today, TODAY.test(normalize(question)));
-      const answer: Answer = { ...base, kind: "answered", text: reply.text, citations: reply.cites.map((ref) => citationOf(locateRef(ref))) };
-      if (reply.note !== undefined) answer.note = reply.note;
+      const reply = byApplicationDate(decision.appliedOn, ctx.date, TODAY.test(normalize(question)));
+      const located = reply.cites.map((ref) => locateRef(ctx.corpus, ref));
+      // A regra de transição precisa existir e já valer na data da pergunta; senão, "não sei".
+      if (located.some((item) => item === undefined || item.doc.validFrom > ctx.date)) return abstainedAnswer(base);
+      const answer: Answer = { ...base, kind: "answered", text: reply.text, citations: (located as Located[]).map((item) => citationOf(ctx.corpus, item)) };
+      // Aplicação com data depois da data da pergunta: a conta vale, mas supõe uma aplicação que ainda não houve.
+      const future = decision.appliedOn > ctx.date ? futureApplicationNote(decision.appliedOn) : undefined;
+      const note = joinNotes(future, reply.note);
+      if (note !== undefined) answer.note = note;
       if (reply.timeline !== undefined) answer.timeline = reply.timeline;
       return answer;
     }
 
     case "recommend":
-      return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: citationsOf(decision.cited) };
+      return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: citationsOf(ctx.corpus, decision.cited, ctx.today) };
 
     case "refused": {
-      const note = decision.category === "oldVersion" ? (changeNote(decision.cited) ?? REFUSE_NOTE) : REFUSE_NOTE;
+      const { cited, category } = decision;
+      const note = category === "oldVersion" && cited ? (changeNote(cited) ?? REFUSE_NOTE) : REFUSE_NOTE;
       return {
         ...base,
         kind: "refused",
-        text: `${REFUSE_PREFIX[decision.category]} ${decision.cited.clause.plain}`,
+        text: cited ? `${REFUSE_PREFIX[category]} ${cited.clause.plain}` : REFUSE_PREFIX[category],
         note,
-        citations: citationsOf(decision.cited),
+        citations: cited ? citationsOf(ctx.corpus, cited, ctx.today) : [],
       };
     }
 
+    case "quota":
+      return quotaAnswer(ctx, base, decision.fee, decision.amountUsd, decision.quotaPrice) ?? abstainedAnswer(base);
+
+    case "previous-deadline": {
+      const day = dayMath(ctx, decision.cited, question);
+      return itemAnswer(ctx, base, decision.cited, day ? { day } : {});
+    }
+
     case "answered": {
-      const { hit, cited } = decision;
-      const text = dayMath(cited, question) ?? cited.clause.plain;
-      const viaFaq = hit.entry.clause.ref ? `Também está na FAQ, pergunta ${hit.entry.clause.section}.` : undefined;
-      const note = changeNote(cited) ?? viaFaq;
-      const answer: Answer = { ...base, kind: "answered", text, citations: citationsOf(cited) };
-      if (note !== undefined) answer.note = note;
-      const steps = ageTimeline(cited, question, opts.now);
-      if (steps !== undefined) answer.timeline = steps;
-      return answer;
+      const day = dayMath(ctx, decision.cited, question);
+      const viaFaq = viaFaqNote(decision.hit.entry);
+      return itemAnswer(ctx, base, decision.cited, day ? { day, viaFaq } : { viaFaq });
     }
   }
+}
+
+/** Decisões que o código fecha sozinho, sem IA: recusas, recomendação, datas, divergência marcada e contas. */
+function isClosed(decision: Decision, ctx: Context, question: string): boolean {
+  switch (decision.kind) {
+    case "abstained":
+      return false;
+    case "answered":
+      return dayMath(ctx, decision.cited, question) !== undefined;
+    case "divergent":
+      // Só quando a busca casa todos os termos da pergunta com o item divergente: "em quantas horas o dinheiro
+      // cai?" casa "dinheiro" e "cai" com "onde cai o dinheiro", mas é outro assunto e vai à IA. Lá, item
+      // divergente escolhido vira conflito do mesmo jeito (finish).
+      return decision.explanation.best?.coverage === 1;
+    default:
+      return true;
+  }
+}
+
+// --- Preparar, e o motor de regras sozinho ----------------------------------------------------------------------
+
+/** A pergunta decidida pelas regras, pronta para ir (ou não) à IA. */
+export interface Prepared {
+  question: string;
+  /** A resposta do motor de regras. É a resposta final quando `closed`, e a reserva quando a IA falha. */
+  rule: Answer;
+  reason: ExplainReason;
+  /** Regra fechada: a resposta sai do código, sem chamar a IA. */
+  closed: boolean;
+  /** AAAA-MM-DD: a data usada na vigência e nas contas. */
+  referenceDate: string;
+  baseVersion: string;
+  /** Os itens vigentes na data: os únicos que a IA pode escolher. */
+  allowedIds: string[];
+}
+
+/** O que `finish` precisa e não sai no `Prepared`. */
+export interface PreparedInternals {
+  ctx: Context;
+  decision: Decision;
+  base: Pick<Answer, "id" | "question" | "createdAt">;
+}
+
+const internals = new WeakMap<Prepared, PreparedInternals>();
+
+/** O contexto de uma pergunta preparada. Só para `finish`. */
+export function internalsOf(prepared: Prepared): PreparedInternals {
+  const found = internals.get(prepared);
+  if (!found) throw new Error("Prepared sem contexto: use o objeto devolvido por prepare().");
+  return found;
+}
+
+/** A versão da base e a data que respondem, para `Answer.meta`. */
+export function metaOf(ctx: Context): Pick<AnswerMeta, "referenceDate" | "baseVersion"> {
+  return { referenceDate: ctx.date, baseVersion: baseVersionOf(ctx.corpus) };
+}
+
+/** Decide pelas regras: guardas, data, regras fechadas, busca e os ids vigentes que a IA pode escolher. */
+export function prepare(question: string, opts: AskOptions): Prepared {
+  const ctx = contextFor(question, opts);
+  const decision = decide(question, ctx);
+  const base = { id: opts.id, question, createdAt: opts.now.toISOString() };
+  const rule = ruleAnswer(decision, ctx, question, base);
+  const note = joinNotes(ctx.dateNote, rule.note);
+  if (note !== undefined) rule.note = note;
+  rule.meta = { origin: "rule", ...metaOf(ctx) };
+  const allowedIds = ctx.search.ids;
+  const prepared: Prepared = {
+    question,
+    rule,
+    reason: decision.explanation.reason,
+    closed: allowedIds.length === 0 || isClosed(decision, ctx, question),
+    referenceDate: ctx.date,
+    baseVersion: baseVersionOf(ctx.corpus),
+    allowedIds,
+  };
+  internals.set(prepared, { ctx, decision, base });
+  return prepared;
+}
+
+/** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
+export function bm25Top(prepared: Prepared, limit: number): string[] {
+  const { ctx } = internalsOf(prepared);
+  return rank(ctx.search, terms(daySearchQuestion(prepared.question)))
+    .slice(0, limit)
+    .map((hit) => refOf(hit.entry));
+}
+
+/** A resposta para uma pergunta, no formato de POST /ask, só com o motor de regras. */
+export function answerQuestion(question: string, opts: AskOptions): Answer {
+  return prepare(question, opts).rule;
 }
