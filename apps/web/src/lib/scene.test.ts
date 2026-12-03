@@ -3,10 +3,11 @@ import type { Citation } from "@app/contract";
 import { BEATS, POINT_LINE_MS, sceneLook, sceneOf } from "./scene";
 import type { SceneKind } from "./scene";
 
-const cite = (documentId: string, documentTitle: string, section: string): Citation => ({ documentId, documentTitle, version: "v1", validFrom: "2026-01-02", section, quote: "Texto do item." });
-const rule = cite("regulamento-v2", "Regulamento do Fundo", "7.4");
-const fee = cite("taxas-v1", "Tabela de taxas", "2.1");
-const faq = cite("faq-v1", "Perguntas frequentes", "4.8");
+const cite = (documentId: string, documentTitle: string, section: string): Citation => ({ documentId, documentTitle, version: "v1", validFrom: "2026-01-01", section, quote: "Texto do item." });
+const rule = cite("regulamento-v2", "Regulamento da Estrutura Horizonte — FICTÍCIO", "7.2");
+const fee = cite("taxas-v1", "Tabela de taxas da Estrutura Horizonte — FICTÍCIO", "2.1");
+const otherSide = cite("regulamento-v2", "Regulamento da Estrutura Horizonte — FICTÍCIO", "10.3");
+const minimum = cite("regulamento-v2", "Regulamento da Estrutura Horizonte — FICTÍCIO", "5.3");
 const answer = (citations: Citation[], conflict?: { topic: string; sides: Citation[] }) => ({ question: "Qual o valor mínimo?", citations, conflict });
 
 describe("a Lina em cena", () => {
@@ -25,8 +26,12 @@ describe("a Lina em cena", () => {
   });
 
   it("Documentos se contradizem: ela segura um documento em cada mão e olha de um para o outro", () => {
-    const scene = sceneOf({ phase: "abstained", answer: answer([], { topic: "aplicação mínima", sides: [rule, faq] }) });
-    expect(scene).toEqual({ kind: "weigh", left: { title: "Regulamento do Fundo", section: "7.4" }, right: { title: "Perguntas frequentes", section: "4.8" } });
+    const scene = sceneOf({ phase: "abstained", answer: answer([], { topic: "a aplicação mínima", sides: [minimum, otherSide] }) });
+    expect(scene).toEqual({
+      kind: "weigh",
+      left: { title: "Regulamento da Estrutura Horizonte — FICTÍCIO", section: "5.3" },
+      right: { title: "Regulamento da Estrutura Horizonte — FICTÍCIO", section: "10.3" },
+    });
     expect([0, 1, 2, 3, 4, 5].map((beat) => sceneLook("weigh", beat))).toEqual(["ahead", "left", "right", "left", "right", "ahead"]);
   });
 

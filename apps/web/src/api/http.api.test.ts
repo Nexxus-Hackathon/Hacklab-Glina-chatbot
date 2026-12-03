@@ -97,9 +97,21 @@ describe("front × API: o cliente da tela contra a API de verdade", () => {
   });
 
   it("POST ask: resposta com data traz a linha do tempo", async () => {
-    const answer = await api.ask({ question: "Apliquei em 10/03/2026, quando posso pedir o resgate?" });
+    const answer = await api.ask({ question: "Apliquei em 10/11/2026, quando posso pedir o resgate?", referenceDate: "2026-11-20" });
     expect(answer.kind).toBe("answered");
-    expect(answer.timeline?.map((step) => step.date)).toEqual(["2026-03-10", "2026-04-09", "2026-04-16"]);
+    expect(answer.timeline).toEqual([
+      { label: "Aquisição", date: "2026-11-10" },
+      { label: "Pode pedir o resgate", date: "2026-12-10" },
+    ]);
+  });
+
+  it("POST ask: a abstenção por lacuna chega à tela com o basis (o item que declara a falta) e o protocolo", async () => {
+    const answer = await api.ask({ question: "Como declaro isso no imposto de renda?", referenceDate: "2026-10-28" });
+    expect(answer.kind).toBe("abstained");
+    expect(answer.citations).toEqual([]);
+    expect(answer.basis).toMatchObject({ documentId: "faq-v1", section: "4.3" });
+    expect(quoteIsLiteral(answer.basis!, exampleDocumentTexts)).toBe(true);
+    expect(answer.handoff && isProtocol(answer.handoff.protocol)).toBe(true);
   });
 
   it("POST ask: pergunta vazia ou longa demais chega à tela como 400, com o motivo", async () => {

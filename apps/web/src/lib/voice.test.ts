@@ -65,8 +65,8 @@ describe("voz", () => {
 
   it("Ouvir a resposta: lê o texto e a observação, até o limite do serviço de voz", () => {
     expect(spokenText({ text: "A partir de 16/04/2026." })).toBe("A partir de 16/04/2026.");
-    expect(spokenText({ text: "Ainda não.", note: "A regra mudou em 01/03/2026: antes eram 60 dias." })).toBe(
-      "Ainda não. A regra mudou em 01/03/2026: antes eram 60 dias.",
+    expect(spokenText({ text: "Ainda não.", note: "A regra mudou em 01/10/2026: antes eram 60 dias." })).toBe(
+      "Ainda não. A regra mudou em 01/10/2026: antes eram 60 dias.",
     );
     const long = spokenText({ text: "palavra ".repeat(400) });
     expect(long.length).toBeLessThanOrEqual(LIMITS.speak);

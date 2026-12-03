@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleDocumentTexts, exampleGabarito, isIsoDate, parseAsk, parseIaUnderstandRequest, parseIaUnderstandResponse } from "@app/contract";
-import type { Answer, AskRequest, GabaritoCase, IaUnderstandRequest } from "@app/contract";
+import type { Answer, AskRequest, Citation, GabaritoCase, IaUnderstandRequest } from "@app/contract";
 import requestJson from "../../../../packages/contract/src/fixtures/ia/understand-request.json";
 import okJson from "../../../../packages/contract/src/fixtures/ia/understand-response-ok.json";
 import notCoveredJson from "../../../../packages/contract/src/fixtures/ia/understand-response-not-covered.json";
@@ -45,6 +45,23 @@ describe("contrato público: campos opcionais", () => {
     const conflict: Answer["conflict"] = { topic: "a aplicação mínima", sides: [] };
     expect(answer.calculation?.result).toBe(197);
     expect(conflict?.topic).toBe("a aplicação mínima");
+  });
+
+  it("Contrato: a abstenção por lacuna traz em basis a citação do item que declara a falta, fora de citations", () => {
+    const basis: Citation = {
+      documentId: "faq-v1",
+      documentTitle: "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
+      version: "v1",
+      validFrom: "2026-10-01",
+      section: "4.3",
+      quote: "Esta base não contém regras de declaração de imposto de renda.",
+    };
+    const answer: Answer = { id: "a", question: "Como declaro no IR?", kind: "abstained", text: "t", citations: [], basis, createdAt: "2026-12-03T00:00:00.000Z" };
+    expect(answer.citations).toEqual([]);
+    expect(answer.basis?.section).toBe("4.3");
+    // sem basis continua valendo (campo opcional)
+    const plain: Answer = { id: "b", question: "q", kind: "abstained", text: "t", citations: [], createdAt: "2026-12-03T00:00:00.000Z" };
+    expect(plain.basis).toBeUndefined();
   });
 
   it("Data de referência: data real no formato AAAA-MM-DD é aceita e volta no pedido", () => {
@@ -152,7 +169,7 @@ describe("contrato interno com o serviço de IA", () => {
   it("resposta sem os campos opcionais é aceita", () => {
     const minimal = variant(okJson, (r) => (delete r.operands, delete r.evidence));
     expect(parseIaUnderstandResponse(minimal).ok).toBe(true);
-    const conflict = variant(okJson, (r) => ((r.action = "conflict"), (r.verdict = "info"), (r.items = ["regulamento-v2#2.6", "faq-v1#4.8"]), delete r.operands, delete r.evidence));
+    const conflict = variant(okJson, (r) => ((r.action = "conflict"), (r.verdict = "info"), (r.items = ["regulamento-v2#5.3", "regulamento-v2#10.3"]), delete r.operands, delete r.evidence));
     expect(parseIaUnderstandResponse(conflict).ok).toBe(true);
   });
 });

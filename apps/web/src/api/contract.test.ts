@@ -17,7 +17,8 @@ describe("contrato do chat", () => {
 
   it("Mesa vazia: os 5 documentos, na ordem da mesa, com a versão 1 do regulamento arquivada", () => {
     expect(exampleDocuments.map((d) => `${d.title} ${d.version}`)).toEqual(["Regulamento v1", "Regulamento v2", "FAQ v1", "Taxas v1", "KYC v1"]);
-    expect(exampleDocuments[0]).toMatchObject({ status: "archived", validUntil: "2026-02-28" });
+    expect(exampleDocuments[0]).toMatchObject({ status: "archived", validFrom: "2026-01-01", validUntil: "2026-09-30" });
+    expect(exampleDocuments[1]).toMatchObject({ status: "current", validFrom: "2026-10-01" });
     expect(exampleDocuments.filter((d) => d.status === "current")).toHaveLength(4);
     // as pastas são os documentos inteiros sem o texto
     expect(exampleDocuments.map((d) => d.id)).toEqual(exampleDocumentTexts.map((d) => d.id));
@@ -38,7 +39,7 @@ describe("contrato do chat", () => {
   it("exampleAnswer devolve o formato de POST /ask, com a pergunta como chegou", () => {
     const answer = exampleAnswer("Resgate com 20 dias?", NOW);
     expect(answer).toMatchObject({ question: "Resgate com 20 dias?", kind: "answered", createdAt: NOW.toISOString() });
-    expect(answer.citations[0].previous).toEqual({ version: "v1", text: "60 dias", archivedOn: "2026-02-28" });
+    expect(answer.citations[0].previous).toEqual({ version: "v1", text: "60 dias", archivedOn: "2026-09-30" });
     expect(exampleAnswer("Resgate com 20 dias?", NOW).id).not.toBe(answer.id);
     expect(exampleAnswer("Qual a cor do céu?", NOW).citations).toEqual([]);
   });
