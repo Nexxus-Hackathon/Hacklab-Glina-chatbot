@@ -34,6 +34,17 @@ services:
       DEV_ROUTES: ${DEV_ROUTES:-1}
       # Perguntas por minuto de cada IP em POST /api/ask (mínimo 30). Passou disso, a API responde 429.
       ASK_RATE_LIMIT: ${ASK_RATE_LIMIT:-30}
+      FEEDBACK_RATE_LIMIT: ${FEEDBACK_RATE_LIMIT:-60}
+      HANDOFF_RATE_LIMIT: ${HANDOFF_RATE_LIMIT:-20}
+      ITEMS_RATE_LIMIT: ${ITEMS_RATE_LIMIT:-30}
+      VOICE_RATE_LIMIT: ${VOICE_RATE_LIMIT:-20}
+      SECURITY_WINDOW_MS: ${SECURITY_WINDOW_MS:-60000}
+      SECURITY_SCAN_THRESHOLD: ${SECURITY_SCAN_THRESHOLD:-20}
+      SECURITY_BRUTE_FORCE_THRESHOLD: ${SECURITY_BRUTE_FORCE_THRESHOLD:-20}
+      SECURITY_INJECTION_THRESHOLD: ${SECURITY_INJECTION_THRESHOLD:-5}
+      SECURITY_BLOCK: ${SECURITY_BLOCK:-0}
+      SECURITY_BLOCK_MS: ${SECURITY_BLOCK_MS:-600000}
+      LOG_HASH_KEY: ${LOG_HASH_KEY:-}
       # Proxies na frente da API, para ela achar o IP de quem pergunta: o nginx do front e o Caddy da máquina da demo.
       TRUST_PROXY: ${TRUST_PROXY:-2}
       # Serviço de IA opcional (perfil `ia`). Sem IA_URL ou com LLM_ENABLED=0, a API responde pelo motor de regras.
