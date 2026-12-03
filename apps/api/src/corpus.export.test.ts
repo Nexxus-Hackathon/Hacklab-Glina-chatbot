@@ -53,7 +53,7 @@ test("Corpus da IA: todas as versões, com vigência, e cada item só com texto 
   const v1 = corpus.documents.find((doc) => doc.id === "regulamento-v1");
   const v2 = corpus.documents.find((doc) => doc.id === "regulamento-v2");
   assert.equal(v1?.status, "archived");
-  assert.equal(v1?.validUntil, "2026-02-28");
+  assert.equal(v1?.validUntil, "2026-09-30");
   assert.equal(v2?.replaces, "regulamento-v1");
 
   const seen = new Set<string>();
@@ -123,6 +123,10 @@ test("Corpus da IA: veredito só quando o gabarito diz sim ou não", () => {
   assert.equal(byId.get("polaridade:P04")?.verdict, "not_yet");
   assert.equal(byId.get("relatorio:G13")?.verdict, undefined, '"Não faço recomendação" não é resposta de sim ou não');
   assert.equal(byId.get("relatorio:G01")?.verdict, undefined);
-  assert.deepEqual(byId.get("relatorio:G01")?.equivalent, ["faq-v1#4.1"]);
+  // as duas perguntas da FAQ que apontam para o 7.2 da v2
+  assert.deepEqual(byId.get("relatorio:G01")?.equivalent, ["faq-v1#4.2", "faq-v1#4.4"]);
+  // lacuna declarada: a IA não decide, mas o esperado dela é "a base não cobre"
+  assert.equal(byId.get("relatorio:G14")?.action, "not_covered");
+  assert.equal(byId.get("placar:g03")?.action, "not_covered");
   assert.equal(EVAL_REFERENCE_DATE, "2026-12-02");
 });

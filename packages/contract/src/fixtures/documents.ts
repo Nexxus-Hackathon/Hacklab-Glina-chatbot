@@ -502,8 +502,11 @@ export interface Gap {
   triggers: RegExp[];
 }
 
-/** Itens que mandam encaminhar a dúvida sem regra a uma pessoa: o 1.1 da v2 e, na vigência da v1, o 8.2. */
-const FORWARDING: GapBasis[] = [
+/**
+ * Itens que mandam encaminhar a dúvida sem regra (ou com documentos conflitantes) a uma pessoa: o 1.1 da v2 e, na
+ * vigência da v1, o 8.2. Vale o primeiro de um documento vigente na data.
+ */
+export const FORWARDING: GapBasis[] = [
   { ref: "regulamento-v2#1.1", note: "O item 1.1 do regulamento manda encaminhar para revisão humana a dúvida sobre regra ausente." },
   {
     ref: "regulamento-v1#8.2",

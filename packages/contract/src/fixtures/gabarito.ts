@@ -80,6 +80,8 @@ export interface GabaritoRow {
   referenceDate?: string;
   /** O que se espera, em palavras: a rubrica do kit, ou nada (a publicação monta a frase a partir de `expect`). */
   rubric?: string;
+  /** O item que a rubrica dá como fonte, quando não é a citação principal nem o `basis` (Q05 do kit: o exemplo, 2.2). */
+  source?: string;
   expect: {
     kind: AnswerKind;
     documentId?: string;
@@ -336,6 +338,7 @@ export const kitGabarito: GabaritoRow[] = [
     question: "Converto US$ 1980 e a cota vale US$ 10. Quantas compro após a taxa?",
     referenceDate: "2026-10-28",
     rubric: "197 cotas: (1980 - 10) / 10.",
+    source: "taxas-v1#2.2",
     expect: { kind: "answered", ...T, section: "2.1", alsoCites: ["taxas-v1#2.2"], mustMention: ["197"] },
   },
   {
