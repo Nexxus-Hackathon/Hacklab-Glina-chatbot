@@ -20,7 +20,8 @@ services:
         VITE_VOICE_MODE: ${VITE_VOICE_MODE:-off}
         VITE_LINA_MESH: ${VITE_LINA_MESH:-off}
     ports:
-      - "${WEB_PORT:-8080}:80"
+      # WEB_BIND=127.0.0.1 publica o front só na própria máquina (o Caddy chega nele); o padrão publica em todas.
+      - "${WEB_BIND:-0.0.0.0}:${WEB_PORT:-8080}:80"
     depends_on:
       - api
     restart: unless-stopped
