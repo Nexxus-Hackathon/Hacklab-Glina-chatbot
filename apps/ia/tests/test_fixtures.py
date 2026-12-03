@@ -28,7 +28,8 @@ def test_contract_ia_fixtures() -> None:
     """Todos os exemplos oficiais do contrato passam na validação estrita sem skip."""
     assert _FIXTURES_DIR.is_dir(), f"Diretório ausente: {_FIXTURES_DIR}"
 
-    fixture_files = sorted(_FIXTURES_DIR.glob("*.json"))
+    # Só os exemplos de /v1/understand: os de /v1/incident (incident-*.json) têm outro formato.
+    fixture_files = sorted(_FIXTURES_DIR.glob("understand-*.json"))
     found_names = {path.name for path in fixture_files}
     assert _EXPECTED_FILES.issubset(found_names), (
         f"Fixtures esperadas ausentes: {sorted(_EXPECTED_FILES - found_names)}"
