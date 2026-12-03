@@ -1,6 +1,5 @@
-import { Catch, HttpException, HttpStatus, Inject, Injectable } from "@nestjs/common";
-import type { ArgumentsHost, CallHandler, ExecutionContext, NestInterceptor } from "@nestjs/common";
-import { BaseExceptionFilter, HttpAdapterHost } from "@nestjs/core";
+import { HttpStatus, Inject, Injectable } from "@nestjs/common";
+import type { CallHandler, ExecutionContext, NestInterceptor } from "@nestjs/common";
 import type { ApiError } from "@app/contract";
 import type { NextFunction, Request, Response } from "express";
 import type { Observable } from "rxjs";
@@ -10,10 +9,11 @@ import type { SecurityEventType } from "./summary";
 
 /**
  * ONDE OS EVENTOS NASCEM NO HTTP.
- * - securityMiddleware: antes de tudo, inclusive de rota que não existe. Recusa IP bloqueado e olha a URL.
+ * - securityMiddleware: antes de tudo, inclusive de caminho que não existe. Recusa IP bloqueado, olha a URL e, quando
+ *   a resposta termina, transforma o status de erro (400, 404, 429, 500) em evento. É no fim da resposta, e não num
+ *   filtro de exceção do Nest, porque caminho fora de /api (como /wp-login.php) recebe o 404 direto do Express, sem
+ *   passar pelos filtros. A resposta não muda: continua no formato de sempre.
  * - SecurityInterceptor: nas rotas que existem, depois do corpo lido. Olha os textos do corpo.
- * - SecurityExceptionFilter: toda resposta de erro (400, 404, 429, 500) vira evento, e segue para o filtro padrão do
- *   Nest, que responde no formato de sempre.
  */
 
 /** O IP de quem pede, como o Express o vê (respeita TRUST_PROXY). */
@@ -24,6 +24,14 @@ export const pathOf = (url: string): string => (url.split("?")[0] ?? "").slice(0
 
 /** A frase do 429 do IP bloqueado. Frase direta, sem número, como o 429 do limite. */
 export const BLOCKED_TEXT = "Muitos pedidos estranhos deste endereço. Espere alguns minutos e tente de novo.";
+
+/** Que evento cada status de erro gera. Os outros (como o 501 da voz) não são de segurança. */
+const EVENT_OF: Partial<Record<number, SecurityEventType>> = {
+  [HttpStatus.BAD_REQUEST]: "bad_request",
+  [HttpStatus.NOT_FOUND]: "not_found",
+  [HttpStatus.TOO_MANY_REQUESTS]: "rate_limited",
+  [HttpStatus.INTERNAL_SERVER_ERROR]: "server_error",
+};
 
 export function securityMiddleware(monitor: SecurityMonitor) {
   return (req: Request, res: Response, next: NextFunction): void => {
@@ -38,6 +46,10 @@ export function securityMiddleware(monitor: SecurityMonitor) {
     const url = req.originalUrl ?? req.url ?? "";
     const patterns = suspiciousInUrl(url);
     if (patterns.length > 0) monitor.record({ event: "suspicious", method: req.method, path: pathOf(url), patterns, where: "url" }, ip);
+    res.on("finish", () => {
+      const event = EVENT_OF[res.statusCode];
+      if (event !== undefined) monitor.record({ event, method: req.method, path: pathOf(url), status: res.statusCode }, ip);
+    });
     next();
   };
 }
@@ -55,35 +67,5 @@ export class SecurityInterceptor implements NestInterceptor {
       }
     }
     return next.handle();
-  }
-}
-
-/** Que evento cada status de erro gera. Os outros (como o 501 da voz) não são de segurança. */
-const EVENT_OF: Partial<Record<number, SecurityEventType>> = {
-  [HttpStatus.BAD_REQUEST]: "bad_request",
-  [HttpStatus.NOT_FOUND]: "not_found",
-  [HttpStatus.TOO_MANY_REQUESTS]: "rate_limited",
-  [HttpStatus.INTERNAL_SERVER_ERROR]: "server_error",
-};
-
-@Catch()
-export class SecurityExceptionFilter extends BaseExceptionFilter {
-  constructor(
-    @Inject(SECURITY_MONITOR) private readonly monitor: SecurityMonitor,
-    @Inject(HttpAdapterHost) adapterHost: HttpAdapterHost,
-  ) {
-    super(adapterHost.httpAdapter);
-  }
-
-  override catch(exception: unknown, host: ArgumentsHost): void {
-    if (host.getType() === "http") {
-      const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
-      const event = EVENT_OF[status];
-      if (event !== undefined) {
-        const req = host.switchToHttp().getRequest<Request>();
-        this.monitor.record({ event, method: req.method, path: pathOf(req.originalUrl ?? req.url ?? ""), status }, clientIp(req));
-      }
-    }
-    super.catch(exception, host);
   }
 }

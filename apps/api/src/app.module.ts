@@ -1,10 +1,10 @@
 import { Module } from "@nestjs/common";
-import { APP_FILTER, APP_INTERCEPTOR } from "@nestjs/core";
+import { APP_INTERCEPTOR } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, ItemsController, VoiceController } from "./controllers";
 import { ITEMS_STORE, createItemsStore } from "./items.store";
 import { ROUTE_LIMITS, RouteLimits } from "./rate-limit";
-import { SecurityExceptionFilter, SecurityInterceptor, securityMiddleware } from "./security/http";
+import { SecurityInterceptor, securityMiddleware } from "./security/http";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { SUPPORT_DESK, SupportDesk } from "./support";
 
@@ -14,10 +14,9 @@ import { SUPPORT_DESK, SupportDesk } from "./support";
     { provide: ITEMS_STORE, useFactory: () => createItemsStore() },
     // um registro só para a API inteira: o "não sei" do /ask e o /handoff dão o mesmo protocolo para a mesma resposta
     { provide: SUPPORT_DESK, useFactory: () => new SupportDesk() },
-    // um monitor só: o 404 do filtro, a URL do middleware e a recusa do /ask contam na mesma janela do IP
+    // um monitor só: o status e a URL do middleware e a recusa do /ask contam na mesma janela do IP
     { provide: SECURITY_MONITOR, useFactory: () => new SecurityMonitor() },
     { provide: ROUTE_LIMITS, useFactory: () => new RouteLimits() },
-    { provide: APP_FILTER, useClass: SecurityExceptionFilter },
     { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
   ],
 })

@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { HttpException } from "@nestjs/common";
+import type { Request, Response } from "express";
 import { engineGabarito, engineVariants, exampleGabarito } from "@app/contract";
 import { AskController, FeedbackController, HandoffController, ItemsController, VoiceController } from "./controllers";
 import { MemoryItemsStore } from "./items.store";
 import { ROUTE_LIMIT_DEFAULTS, RouteLimits, routeLimitFrom } from "./rate-limit";
 import { normalizedQuestion, questionHash } from "./security/answer-log";
 import { truncateIp } from "./security/ip";
+import { BLOCKED_TEXT, securityMiddleware } from "./security/http";
 import { jsonLine } from "./security/log";
 import { SecurityMonitor, securityConfigFrom, SECURITY_DEFAULTS } from "./security/monitor";
 import type { SecurityConfig } from "./security/monitor";
@@ -265,4 +267,51 @@ test("Limite nas outras rotas: cada rota tem o seu, do ambiente, e passou dele r
   const voice = new VoiceController(limits);
   assert.throws(() => voice.speak({ text: "oi", lang: "pt" }, "192.0.2.1"), (e: unknown) => e instanceof HttpException && e.getStatus() === 501);
   assert.throws(() => voice.speak({ text: "oi", lang: "pt" }, "192.0.2.1"), is429);
+});
+
+test("Bloqueio no HTTP: com SECURITY_BLOCK=1, o IP bloqueado recebe 429 no formato do contrato antes de chegar à rota", () => {
+  const { monitor } = monitorWith({ scanThreshold: 1, block: true, blockMs: 120_000 });
+  const middleware = securityMiddleware(monitor);
+  const fakeReq = (url: string) => ({ ip: "192.0.2.50", method: "GET", originalUrl: url, url }) as unknown as Request;
+  const fakeRes = () => {
+    const sent: { status?: number; headers: Record<string, string>; body?: unknown; finish?: () => void } = { headers: {} };
+    const res = {
+      statusCode: 200,
+      status(code: number) {
+        sent.status = code;
+        res.statusCode = code;
+        return res;
+      },
+      setHeader(name: string, value: string) {
+        sent.headers[name] = value;
+        return res;
+      },
+      json(body: unknown) {
+        sent.body = body;
+        return res;
+      },
+      on(name: string, listener: () => void) {
+        if (name === "finish") sent.finish = listener;
+        return res;
+      },
+    };
+    return { res: res as unknown as Response, sent, setStatus: (code: number) => (res.statusCode = code) };
+  };
+
+  // primeiro pedido: segue, termina em 404 e dispara o alerta de varredura (limiar 1), que bloqueia
+  const first = fakeRes();
+  let nextCalls = 0;
+  middleware(fakeReq("/wp-login.php"), first.res, () => (nextCalls += 1));
+  assert.equal(nextCalls, 1);
+  first.setStatus(404);
+  first.sent.finish?.();
+  assert.equal(monitor.snapshot().alerts[0]?.blocked, true);
+
+  // segundo pedido: nem chega à rota
+  const second = fakeRes();
+  middleware(fakeReq("/api/ask"), second.res, () => (nextCalls += 1));
+  assert.equal(nextCalls, 1);
+  assert.equal(second.sent.status, 429);
+  assert.equal(second.sent.headers["Retry-After"], "120");
+  assert.deepEqual(second.sent.body, { statusCode: 429, message: BLOCKED_TEXT, retryAfter: 120 });
 });
