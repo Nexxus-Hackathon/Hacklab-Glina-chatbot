@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -9,6 +9,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
+import { deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -27,10 +28,17 @@ import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
 /** `VITE_LINA_MESH=on` desenha a Lina da mesa em malha (WebGL). Sem isso, ela é a pilha de camadas rígidas do kit. */
 const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
 
+const onResize = (changed: () => void) => {
+  window.addEventListener("resize", changed);
+  return () => window.removeEventListener("resize", changed);
+};
+const windowHeight = () => window.innerHeight;
+
 /**
  * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
- * gabarito e o "Colocar no seu site" abrem por cima da mesa. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
+ * gabarito e o "Colocar no seu site" abrem por cima da mesa. A página tem a altura da janela e não rola: resposta
+ * comprida rola dentro da mesa, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
  */
 export function DeskView({
   conv,
@@ -51,6 +59,7 @@ export function DeskView({
   const { t } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
   const linaHandle = useRef<LinaHandle>(null);
+  const linaSize = deskLinaSize(useSyncExternalStore(onResize, windowHeight));
   const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
   const poke = useLinaPoke();
@@ -117,7 +126,7 @@ export function DeskView({
             <Lina
               ref={linaHandle}
               mesh={LINA_MESH}
-              size={150}
+              size={linaSize}
               halo
               look={look}
               gaze={gaze}
@@ -138,91 +147,94 @@ export function DeskView({
 
         <div className="desk-col">
           <section className="desk" aria-label={t.desk}>
-            {(phase === "idle" || phase === "error") && (
-              <div className="desk__idle">
-                {documents.data && <Folders documents={documents.data} motion="fan" />}
-                {documents.isError ? (
-                  <p className="desk__hint">
-                    {t.documentsError}{" "}
-                    <button type="button" className="link" onClick={() => documents.refetch()}>
-                      {t.retry}
-                    </button>
-                  </p>
-                ) : (
-                  <p className="desk__hint">{t.deskIdle}</p>
-                )}
-              </div>
-            )}
-
-            {phase === "searching" && documents.data && (
-              <div className="desk__search">
-                <Folders documents={documents.data} motion="shuffle" />
-              </div>
-            )}
-
-            {answer && answer.citations.length > 0 && (phase === "answered" || phase === "refused") && (
-              <div className="desk__answer" key={turn?.id}>
-                <SheetStack citations={answer.citations} refused={phase === "refused"} />
-                <div className="plain">
-                  <span className="plain__label">{t.plain}</span>
-                  <p className="plain__text">{answer.text}</p>
-                  {answer.note && <p className="plain__note">{answer.note}</p>}
-                  {answer.timeline && <Timeline steps={answer.timeline} />}
-                  {turn && (
-                    <Feedback
-                      onDesk
-                      value={conv.feedback[turn.id]}
-                      handoff={conv.handoffOf(turn.id)}
-                      onRate={(v) => conv.rate(turn.id, v)}
-                      onHuman={() => conv.handOff(turn.id)}
-                    >
-                      <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
-                    </Feedback>
+            <div className="desk__scroll">
+              {(phase === "idle" || phase === "error") && (
+                <div className="desk__idle">
+                  {documents.data && <Folders documents={documents.data} motion="fan" />}
+                  {documents.isError ? (
+                    <p className="desk__hint">
+                      {t.documentsError}{" "}
+                      <button type="button" className="link" onClick={() => documents.refetch()}>
+                        {t.retry}
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="desk__hint">{t.deskIdle}</p>
                   )}
                 </div>
-              </div>
-            )}
+              )}
 
-            {answer && phase === "abstained" && (
-              <div className="desk__answer" key={turn?.id}>
-                <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} />
-                {turn && speaker.available && (
-                  <div className="desk__listen">
-                    <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
-                  </div>
-                )}
-              </div>
-            )}
-
-            {pile.length > 0 && (
-              <div className="pile">
-                <p className="pile__title">
-                  <strong>{t.pileTitle}</strong> · {t.pileHint}
-                </p>
-                <div className="pile__sheets">
-                  {pile.map((old, i) => {
-                    const kind = old.answer?.kind ?? "abstained";
-                    const sheets = old.answer?.citations.length ?? 0;
-                    return (
-                      <button
-                        key={old.id}
-                        type="button"
-                        className={`pile__sheet pile__sheet--${kind}`}
-                        style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
-                        aria-label={t.bringBack(old.question)}
-                        onClick={() => conv.select(old.id)}
-                      >
-                        <span className="pile__tag">
-                          {t.pileTag[kind]}
-                          {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
-                        </span>
-                        <span className="pile__question">{old.question}</span>
-                      </button>
-                    );
-                  })}
+              {phase === "searching" && documents.data && (
+                <div className="desk__search">
+                  <Folders documents={documents.data} motion="shuffle" />
                 </div>
-              </div>
-            )}
+              )}
+
+              {answer && answer.citations.length > 0 && (phase === "answered" || phase === "refused") && (
+                <div className="desk__answer" key={turn?.id}>
+                  <SheetStack citations={answer.citations} refused={phase === "refused"} />
+                  <div className="plain">
+                    <span className="plain__label">{t.plain}</span>
+                    <p className="plain__text">{answer.text}</p>
+                    {answer.note && <p className="plain__note">{answer.note}</p>}
+                    {answer.timeline && <Timeline steps={answer.timeline} />}
+                    {turn && (
+                      <Feedback
+                        onDesk
+                        value={conv.feedback[turn.id]}
+                        handoff={conv.handoffOf(turn.id)}
+                        onRate={(v) => conv.rate(turn.id, v)}
+                        onHuman={() => conv.handOff(turn.id)}
+                      >
+                        <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                      </Feedback>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {answer && phase === "abstained" && (
+                <div className="desk__answer" key={turn?.id}>
+                  <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} />
+                  {turn && speaker.available && (
+                    <div className="desk__listen">
+                      <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {pile.length > 0 && (
+                <div className="pile">
+                  <p className="pile__title">
+                    <strong>{t.pileTitle}</strong> · {t.pileHint}
+                  </p>
+                  <div className="pile__sheets">
+                    {pile.map((old, i) => {
+                      const kind = old.answer?.kind ?? "abstained";
+                      const sheets = old.answer?.citations.length ?? 0;
+                      return (
+                        <button
+                          key={old.id}
+                          type="button"
+                          className={`pile__sheet pile__sheet--${kind}`}
+                          style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
+                          aria-label={t.bringBack(old.question)}
+                          onClick={() => conv.select(old.id)}
+                        >
+                          <span className="pile__tag">
+                            {t.pileTag[kind]}
+                            {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
+                          </span>
+                          <span className="pile__question">{old.question}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+            </div>
 
             {embed?.open ? (
               <div className="desk__overlay">

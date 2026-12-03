@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DESK_MIN_WIDTH, layoutFor, splashMs } from "./layout";
+import { DESK_MIN_WIDTH, deskLinaSize, layoutFor, splashMs } from "./layout";
 
 describe("layout e abertura", () => {
   it("Web: a mesa, a partir de 900 px de largura", () => {
@@ -25,5 +25,13 @@ describe("layout e abertura", () => {
   it("Sem movimento: não há abertura", () => {
     expect(splashMs({ embedded: false, reducedMotion: true })).toBe(0);
     expect(splashMs({ embedded: true, reducedMotion: true })).toBe(0);
+  });
+
+  it("Janela baixa: a Lina da mesa encolhe com a altura, entre 96 e 150 px", () => {
+    expect(deskLinaSize(1080)).toBe(150);
+    expect(deskLinaSize(760)).toBe(150);
+    expect(deskLinaSize(720)).toBe(130);
+    expect(deskLinaSize(652)).toBe(96);
+    expect(deskLinaSize(400)).toBe(96);
   });
 });

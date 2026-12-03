@@ -624,13 +624,30 @@ button { font: inherit; }
  * A MESA (web, 900 px ou mais)
  * ------------------------------------------------------------------------------------------------------------- */
 
-.desk-page { min-height: 100vh; display: flex; flex-direction: column; }
+/* A página da mesa tem a altura da janela e não rola: o que não cabe rola dentro da mesa, e a coluna da Lina
+   encolhe em janela baixa (o tamanho dela vem de deskLinaSize, em lib/layout.ts). */
+.desk-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
 .desk-page__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 40px; }
 .desk-page__brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .desk-page__subtitle { color: var(--muted); font-size: 14px; }
-.desk-page__main { position: relative; flex: 1; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 32px; padding: 8px 40px 20px; }
+.desk-page__main { position: relative; flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 32px; padding: 8px 40px 20px; }
 
-.lina-col { flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 40px; }
+.lina-col { flex: none; width: 280px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 40px; overflow-y: auto; scrollbar-width: none; }
+.lina-col > * { flex: none; }
+.lina-col::-webkit-scrollbar { display: none; }
+@media (max-height: 880px) {
+  .lina-col { padding-top: 0; }
+  .gabarito-card .score-rows { display: none; }
+}
+@media (max-height: 680px) {
+  .lina-col { gap: 10px; }
+  .lina-col__hint { display: none; }
+  .lina-col .lina-col__say { min-height: 88px; }
+}
+@media (max-height: 600px) {
+  .gabarito-card__title { display: none; }
+  .lina-col .lina-col__say { min-height: 66px; }
+}
 .lina-col__hint { color: var(--muted); font-size: 13px; text-align: center; }
 /* O balão tem altura reservada (quatro linhas): trocar o texto, como com o mouse em cima, não move a Lina. Se ela se
    movesse, sairia de baixo do mouse, o texto voltaria e ela ficaria subindo e descendo sem parar. */
@@ -650,19 +667,20 @@ button { font: inherit; }
 }
 .trick-toggle--on { border-style: solid; background: var(--blue); color: #fff; }
 
-.desk-col { flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.desk-col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 16px; }
 .desk {
-  min-height: 640px;
+  flex: 1;
+  min-height: 0;
   display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding: 32px;
+  overflow: hidden;
   border-radius: 28px;
   background-color: var(--desk);
   background-image: var(--desk-dots);
   background-size: 14px 14px;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 20px 50px rgba(60, 45, 20, 0.18);
 }
+.desk__scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 28px; padding: 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
+.desk__scroll > * { flex: none; }
 .desk__idle { display: flex; flex-direction: column; align-items: center; gap: 24px; padding-top: 60px; }
 .desk__hint { max-width: 420px; color: var(--ink-soft); font-size: 18px; text-align: center; }
 .desk__search { padding-top: 90px; }
