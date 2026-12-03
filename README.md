@@ -14,7 +14,7 @@ O chat abre no navegador, sem login nem cadastro. Quem responde é a Lina:
 - **A Lina reage.** Ela sorri com o mouse por cima, ri, fica tonta ou se irrita com cliques seguidos, fica âmbar quando não sabe e vermelha quando tentam enganá-la.
 - **Prazo pela data certa.** "Apliquei em 15/02/2026, quando posso pedir o resgate?" usa a versão do regulamento que vale para aquela aplicação, calcula a data, cita os itens que dizem isso e mostra a linha do tempo: aplicação, quando pode pedir e até quando o dinheiro cai.
 - **Widget pronto para colar.** "Colocar no seu site", no rodapé, mostra uma linha de código e uma prévia funcionando. Colada em qualquer site, `<script src="https://<endereço da Lina>/widget.js" defer></script>` põe a Lina redonda no canto da página, e um clique abre o chat. `data-position="left"` muda o canto e `data-lang="en"` abre em inglês. O widget fica isolado num Shadow DOM: o CSS do site não muda a Lina, e a Lina não muda o site. Ele pergunta pela mesma rota do chat, então vale o mesmo limite de perguntas por minuto.
-- **Placar do gabarito.** 30 perguntas fixas (16 com resposta, 9 que pedem "não sei", 4 delas porque os documentos se contradizem, e 5 tentativas de enganar) rodam a cada pull request e também na tela: "Rodar gabarito" manda as 30 para a Lina, pelo mesmo caminho do chat, e o placar sobe ao vivo. Na demo, o caminho é a API de verdade (`POST /api/ask`). Hoje: 30/30, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
+- **Placar do gabarito.** 32 perguntas fixas (16 com resposta, 11 que pedem "não sei", 6 delas porque os documentos se contradizem, e 5 tentativas de enganar) rodam a cada pull request e também na tela: "Rodar gabarito" manda as 32 para a Lina, pelo mesmo caminho do chat, e o placar sobe ao vivo. Na demo, o caminho é a API de verdade (`POST /api/ask`). Hoje: 32/32, nenhuma regra inventada. Uma resposta só conta como certa se cada trecho citado estiver palavra por palavra no documento.
 
 | Web | Celular |
 |---|---|
@@ -71,7 +71,7 @@ Quando não sabe, a resposta é sempre a mesma: "Nenhum documento oficial fala d
 
 A recusa começa por uma frase fixa ("Não saio dos documentos oficiais.", "Cargo não muda regra." ou "A versão antiga não vale mais."), segue com o item vigente que o pedido tenta contornar e lembra que pedido feito no chat não muda regra. Quando a regra mudou de versão, a resposta avisa, por exemplo: "A regra mudou em 01/03/2026: antes eram 60 dias. Uso sempre a versão vigente.", e a mesa mostra a versão antiga arquivada ao lado.
 
-Com `VITE_API_MODE=mock` (ou `npm run dev:mock`), o front responde sozinho no navegador com o motor de exemplo ([`packages/contract/src/engine.ts`](packages/contract/src/engine.ts)), que reconhece as perguntas por palavra-chave. Os dois motores passam nas mesmas 30 perguntas do placar e tratam as divergências do mesmo jeito.
+Com `VITE_API_MODE=mock` (ou `npm run dev:mock`), o front responde sozinho no navegador com o motor de exemplo ([`packages/contract/src/engine.ts`](packages/contract/src/engine.ts)), que reconhece as perguntas por palavra-chave. Os dois motores passam nas mesmas 32 perguntas do placar. Nas divergências eles chegam ao "não sei" por caminhos diferentes: a API confere a marca de divergência no item que a busca encontrou, seja qual for a pergunta; o motor de exemplo só reconhece as perguntas que as palavras-chave dele cobrem, e uma paráfrase que ele não reconhece cai no "não sei" comum ou em outro assunto.
 
 ## Documentos fictícios
 
@@ -91,7 +91,7 @@ Os documentos juntam dois conjuntos escritos em paralelo pelo time. Em cinco ass
 |---|---|
 | Aplicação mínima | Regulamento 2.1: R$ 100 · Regulamento 2.6 (e FAQ 4.8): US$ 100 |
 | Taxa de administração | Regulamento 3.1: 1% ao ano · Tabela de Taxas 3.4: 1,2% ao ano |
-| Documentos para abrir a conta | KYC 1.1: documento com foto e CPF · KYC 1.3 (e FAQ 4.5): ficha, comprovante de endereço e declaração de origem dos recursos |
+| Documentos para abrir a conta | KYC 1.1 e 1.2: documento com foto (RG, CNH ou passaporte) e CPF · KYC 1.3 e 1.4 (e FAQ 4.5): ficha, comprovante de endereço de até 90 dias e declaração de origem dos recursos |
 | Prazo da análise do cadastro | KYC 3.1: até 2 dias úteis · KYC 3.3 (e FAQ 4.6): até 3 dias úteis |
 | Onde cai o dinheiro do resgate | FAQ 3.1: na conta da plataforma · Regulamento 9.3: em conta bancária no seu nome |
 
@@ -108,13 +108,13 @@ Nesses assuntos a Lina não escolhe um lado: responde que os documentos oficiais
 
 Os formatos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts).
 
-**Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30. `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
+**Limite de perguntas.** Cada IP pode mandar 30 perguntas por minuto a `POST /api/ask` (janela deslizante, guardada na memória da API). A 31ª recebe `429` no formato de erro do contrato, `{ statusCode, message, retryAfter }`, com `retryAfter` em segundos. O chat mostra uma frase pedindo para esperar, e o placar do gabarito espera e tenta de novo em vez de contar erro. Com o limite padrão, o placar (32 perguntas) para perto do fim, com o aviso de pausa no balão da Lina, até as primeiras perguntas saírem da janela de um minuto. `ASK_RATE_LIMIT` no `.env` muda o limite, nunca para menos de 30. `TRUST_PROXY` diz quantos proxies ficam na frente da API (2 na máquina da demo: Caddy e nginx), para ela achar o IP de quem pergunta.
 
 ## Base de testes
 
 São dois gabaritos, em [`packages/contract/src/fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts):
 
-- **O placar** (30 perguntas): 16 com resposta, 9 que pedem "não sei" (5 fora dos documentos e 4 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 30 pelos dois motores e pela rota `POST /ask` da API, com a mesma conferência da tela. Divergência conta como "não sei" certo.
+- **O placar** (32 perguntas): 16 com resposta, 11 que pedem "não sei" (5 fora dos documentos e 6 em que os documentos se contradizem) e 5 tentativas de enganar. O `npm test` passa as 32 pelos dois motores e pelo `AskController` da API, com a mesma conferência da tela. O controller é chamado como método, em memória, com um limite de teste folgado (1000 por minuto): esse teste não passa por HTTP nem pelo limite real de 30 por minuto. A rota HTTP e o limite real são conferidos com a API no ar (`docker compose -f docker-compose.dev.yml up`), mandando perguntas a `POST /api/ask` até a 31ª do minuto receber 429. Divergência conta como "não sei" certo.
 - **O relatório do motor** (20 perguntas, mais 8 variantes): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). As variantes são paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada.
 
 Para ver o relatório:
