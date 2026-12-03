@@ -56,3 +56,4 @@ export { GENERIC, STOPWORDS, SYNONYMS, normalize, stem, terms, tokenize } from "
 export { newestFirst } from "./mock";
 export { PROTOCOL_ALPHABET, PROTOCOL_LENGTH, PROTOCOL_PATTERN, isProtocol, protocolFrom } from "./protocol";
 export * from "./ia";
+export * from "./ia-incident";

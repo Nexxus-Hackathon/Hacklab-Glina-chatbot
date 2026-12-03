@@ -1,0 +1,31 @@
+{
+  "status": "ok",
+  "what": [
+    "Nos últimos 60 minutos, houve 66 eventos de segurança e 3 alertas concentrados em 1 rede (198.51.100.0/24 com 66 eventos).",
+    "Foram disparados 1 alerta de varredura (scan), 1 de força bruta (brute_force) e 1 de injeção (injection).",
+    "Contagem por tipo: 20 not_found (404), 15 bad_request (400), 5 rate_limited (429), 25 suspicious, 1 refused e 0 server_error (500)."
+  ],
+  "where": [
+    "Conferir os alertas disparados com: docker compose logs --since 1h api | grep security_alert (campos alert, ip, counts e blocked).",
+    "Inspecionar os eventos da janela com: docker compose logs --since 1h api | grep security_event (campos event, ip, path, status e patterns).",
+    "Auditar respostas com padrão suspeito ou recusa sem expor perguntas: docker compose logs --since 1h api | grep '\"type\":\"answer\"' (campos reason, suspicious, ip e questionHmac)."
+  ],
+  "now": [
+    "Conferir o firewall do provedor e assegurar que as portas 8080 e 3000 não fiquem acessíveis fora do proxy.",
+    "Avaliar ligar SECURITY_BLOCK=1 apenas após validar TRUST_PROXY para não bloquear o próprio proxy.",
+    "Confirmar que todas as consultas ao banco seguem parametrizadas e que não houve resposta 500 durante os testes de injeção.",
+    "Revisar o campo reason dos eventos refused para acompanhar tentativas de manipulação."
+  ],
+  "meta": {
+    "provider": "fake",
+    "model": "fake-model",
+    "latencyMs": 420,
+    "attempts": 1,
+    "tried": [
+      {
+        "name": "fake",
+        "status": "ok"
+      }
+    ]
+  }
+}
