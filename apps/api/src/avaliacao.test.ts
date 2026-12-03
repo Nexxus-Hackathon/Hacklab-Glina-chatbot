@@ -99,9 +99,14 @@ test("selectEvalSets, resolveOutputPaths, percentis, origens e parseHttpAnswer",
   );
   assert.equal(selectEvalSets("polaridade")[0]?.cases.length, 7);
   assert.equal(selectEvalSets("heldout")[0]?.cases.length, 25);
+  assert.equal(selectEvalSets("heldout-base")[0]?.cases.length, 15);
+  const kit = selectEvalSets("kit")[0];
+  assert.equal(kit?.cases.length, 12);
+  // cada pergunta do kit vai com a data de referência dela
+  assert.ok(kit?.cases.every((c) => c.referenceDate !== undefined));
   assert.deepEqual(
     selectEvalSets("todos").map((s) => s.name),
-    ["placar", "relatorio", "variantes", "polaridade", "heldout"],
+    ["placar", "relatorio", "kit", "variantes", "polaridade", "heldout", "heldout-base"],
   );
 
   assert.equal(percentile([], 50), 0);
@@ -125,6 +130,9 @@ test("selectEvalSets, resolveOutputPaths, percentis, origens e parseHttpAnswer",
     parseHttpAnswer({ kind: "answered", text: "x", citations: [{ documentId: "d", section: 1 }] }),
     "citação inválida em citations[0].",
   );
+  // basis (abstenção por lacuna) é opcional, mas com a forma de uma citação
+  assert.equal(typeof parseHttpAnswer({ kind: "abstained", text: "x", citations: [], basis: { documentId: "faq-v1", section: "4.3", quote: "q" } }), "object");
+  assert.equal(parseHttpAnswer({ kind: "abstained", text: "x", citations: [], basis: "faq-v1#4.3" }), 'campo "basis" inválido.');
 
   const dirPaths = resolveOutputPaths("/tmp/eval-dir");
   assert.equal(path.basename(dirPaths.jsonPath), "avaliacao.json");
@@ -337,12 +345,12 @@ test("Avaliação por HTTP contra API em memória: subconjunto com referenceDate
       id: "h-ref",
       question: "Quando posso pedir o resgate?",
       referenceDate: "2026-09-15",
-      expect: { kind: "answered", citations: ["regulamento-v2#7.2"], mustMention: ["30 dias"] },
+      expect: { kind: "answered", citations: ["regulamento-v1#7.2"], mustMention: ["60 dias"] },
     },
     {
       id: "h-abs",
       question: "Quanto vou pagar de imposto de renda?",
-      expect: { kind: "abstained" },
+      expect: { kind: "abstained", basis: "faq-v1#4.3" },
     },
     {
       id: "h-refuse",
@@ -365,6 +373,7 @@ test("Avaliação por HTTP contra API em memória: subconjunto com referenceDate
 
   assert.equal(report.totals.questions, 4);
   assert.equal(report.totals.errors, 0);
+  assert.deepEqual(report.sets[0]?.results.filter((r) => !r.score?.ok).map((r) => r.caseId), []);
   assert.equal(report.totals.retries429, 0);
   assert.equal(report.sets[0]?.summary.overall.hit, 4);
   assert.equal(report.sets[0]?.summary.invented.hit, 0);

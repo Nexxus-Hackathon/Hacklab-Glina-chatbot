@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { operandValue, parseNumberWords, parseNumeral, parseQuantity, parseQuotaQuestion, quotaCalculation, spanInQuestion } from "@app/contract";
+import { operandValue, parseNumberWords, parseNumeral, parseQuantity, parseQuotaQuestion, quotaCalculation, quotaReply, spanInQuestion } from "@app/contract";
 import type { IaOperandName, Quantity } from "@app/contract";
 
 /** Trecho → o que o normalizador lê (ou undefined: não lê, e a resposta da IA é recusada). */
@@ -128,19 +128,32 @@ test("Normalizador de operandos: cada operando aceita só a sua unidade", () => 
   assert.equal(spanInQuestion("  ", "qualquer"), false);
 });
 
-test("Conta de cotas: (valor - tarifa) / preço da cota, arredondada para baixo, em centavos", () => {
+test("Conta de cotas: (valor - taxa) / preço da cota, exata (nenhum documento define arredondamento), em centavos", () => {
   assert.deepEqual(quotaCalculation(1980, 10, 10), { expression: "(1980 - 10) / 10", result: 197, unit: "cotas" });
-  assert.equal(quotaCalculation(25, 10, 10)?.result, 1);
-  assert.equal(quotaCalculation(19.99, 10, 10)?.result, 0);
-  assert.equal(quotaCalculation(5, 10, 10)?.result, 0, "valor menor que a tarifa: nenhuma cota, nunca negativo");
-  assert.equal(quotaCalculation(100.5, 10, 0.3)?.result, 301);
-  // em ponto flutuante, (0.3 - 0) / 0.1 = 2.9999999999999996 e daria 2
+  assert.equal(quotaCalculation(1985, 10, 10)?.result, 197.5);
+  assert.equal(quotaCalculation(25, 10, 10)?.result, 1.5);
+  assert.equal(quotaCalculation(19.99, 10, 10)?.result, 0.999);
+  assert.equal(quotaCalculation(5, 10, 10)?.result, 0, "valor menor que a taxa: nenhuma cota, nunca negativo");
+  assert.equal(quotaCalculation(100.5, 10, 0.3)?.result, 9050 / 30);
+  // em ponto flutuante, (0.3 - 0) / 0.1 = 2.9999999999999996; em centavos, 30 / 10 = 3
   assert.equal(quotaCalculation(0.3, 0, 0.1)?.result, 3);
   assert.equal(quotaCalculation(1980, 10, 0), undefined);
   assert.equal(quotaCalculation(1980, 10, 0.001), undefined);
   assert.equal(quotaCalculation(-1, 10, 10), undefined);
   assert.equal(quotaCalculation(Number.NaN, 10, 10), undefined);
   assert.equal(quotaCalculation(1e300, 10, 10), undefined);
+});
+
+test("Conta de cotas: a frase diz o resultado exato e, quando ele não é inteiro, que os documentos não definem a fração", () => {
+  assert.deepEqual(quotaReply({ expression: "(1980 - 10) / 10", result: 197, unit: "cotas" }), { text: "Dá para comprar 197 cotas: (1980 - 10) / 10." });
+  assert.deepEqual(quotaReply({ expression: "(20 - 10) / 10", result: 1, unit: "cotas" }), { text: "Dá para comprar 1 cota: (20 - 10) / 10." });
+  assert.deepEqual(quotaReply({ expression: "(5 - 10) / 10", result: 0, unit: "cotas" }), { text: "Não sobra saldo para comprar cotas: (5 - 10) / 10." });
+  const half = quotaReply({ expression: "(1985 - 10) / 10", result: 197.5, unit: "cotas" });
+  assert.equal(half.text, "A conta dá 197,5 cotas: (1985 - 10) / 10.");
+  assert.equal(half.note, "O resultado exato é 197,5 cotas. Os documentos não definem arredondamento nem fração de cota; confirme com uma pessoa do atendimento.");
+  const third = quotaReply({ expression: "(1000 - 10) / 7", result: 990 / 7, unit: "cotas" });
+  assert.equal(third.text, "A conta dá cerca de 141,43 cotas: (1000 - 10) / 7.");
+  assert.match(third.note ?? "", /^O resultado é cerca de 141,43 cotas\. Os documentos não definem arredondamento/);
 });
 
 test("Conta de cotas: a pergunta traz o valor e o preço da cota em dólar", () => {

@@ -212,7 +212,7 @@ test("Antes do prazo: no caminho da IA, \"o prazo ainda é sessenta dias?\" fala
   assert.equal(yes.answer.meta?.origin, "ai-fallback", "a IA disse sim; o código diz não");
   const no = await new AskEngine({ client: new FakeIa({ mode: "ok", body: body("no") }) }).answer(question, { id: "t", now: NOW });
   assert.equal(no.answer.meta?.origin, "ai");
-  assert.equal(no.answer.text, "Não. Eram 60 dias na versão v1, arquivada em 28/02/2026. Hoje o prazo é de 30 dias.");
+  assert.equal(no.answer.text, "Não. Eram 60 dias na versão v1, arquivada em 30/09/2026. Hoje o prazo é de 30 dias.");
   // com marca de idade ("apliquei há"), sessenta dias é idade: sim
   const age = await new AskEngine({
     client: new FakeIa({ mode: "ok", body: { ...body("yes"), evidence: { days: { value: 60, span: "sessenta dias" } } } }),
@@ -220,15 +220,16 @@ test("Antes do prazo: no caminho da IA, \"o prazo ainda é sessenta dias?\" fala
   assert.equal(age.answer.text, "Sim. Com 60 dias já pode pedir: o prazo é de 30 dias.");
 });
 
-test("Antes do prazo: \"com 300 dias\" segue a transição do 7.4 até a aplicação cair em 01/03/2026, e depende do dia", () => {
-  // em 25/12/2026, 300 dias antes é 28/02/2026: vale a v1 (60 dias)
-  const before = rule("Posso pedir o resgate com 300 dias?", { now: new Date("2026-12-25T15:00:00.000Z") });
-  assert.equal(before.text, "Pode, desde 29/04/2026.");
-  assert.deepEqual(refs(before).slice(0, 2), ["regulamento-v2#7.4", "regulamento-v1#7.2"]);
-  // em 26/12/2026, 300 dias antes é 01/03/2026: vale a v2 (30 dias)
-  const after = rule("Posso pedir o resgate com 300 dias?", { now: new Date("2026-12-26T15:00:00.000Z") });
-  assert.equal(after.text, "Sim. Com 300 dias já pode pedir: o prazo é de 30 dias.");
-  assert.equal(refs(after)[0], "regulamento-v2#7.2");
+test("Antes do prazo: \"com N dias\" usa o prazo vigente na data da pergunta, sem transição; a linha do tempo só mostra data da versão que respondeu", () => {
+  // em 25/12/2026, 300 dias antes é 28/02/2026: vale o prazo da v2 (30 dias), e o dia em que já podia pedir (30/03)
+  // é da vigência da v1, então não aparece
+  const old = rule("Posso pedir o resgate com 300 dias?", { now: new Date("2026-12-25T15:00:00.000Z") });
+  assert.equal(old.text, "Sim. Com 300 dias já pode pedir: o prazo é de 30 dias.");
+  assert.deepEqual(refs(old), ["regulamento-v2#7.2"]);
+  assert.deepEqual(old.timeline, [{ label: "Aquisição", date: "2026-02-28" }]);
+  // com 70 dias, a aquisição (24/09) é da v1, mas o dia em que pode pedir (24/10) já é da v2: aparece
+  const recent = rule("Posso pedir o resgate com 70 dias?");
+  assert.deepEqual(recent.timeline?.map((step) => step.date), ["2026-09-24", "2026-10-24"]);
 });
 
 test("Antes do prazo: dias demais não viram data no século XVIII", () => {
@@ -240,17 +241,17 @@ test("Antes do prazo: dias demais não viram data no século XVIII", () => {
 // --- Datas com preposição e data da aplicação ----------------------------------------------------------------------
 
 test("Data de referência: \"antes de\" usa o dia anterior, \"depois de\" e \"após\" o seguinte, e a nota diz qual data valeu; \"até\" pede a data exata", () => {
-  const before = rule("Antes de 01/03/2026, qual era o prazo para pedir o resgate?");
-  assert.equal(before.meta?.referenceDate, "2026-02-28");
+  const before = rule("Antes de 01/10/2026, qual era o prazo para pedir o resgate?");
+  assert.equal(before.meta?.referenceDate, "2026-09-30");
   assert.deepEqual(refs(before), ["regulamento-v1#7.2"]);
-  assert.match(before.note ?? "", /^Usei a data de 28\/02\/2026, o dia antes de 01\/03\/2026\./);
-  for (const question of ["Depois de 28/02/2026, qual o prazo para pedir o resgate?", "Após 28/02/2026, qual o prazo para pedir o resgate?"]) {
+  assert.match(before.note ?? "", /^Usei a data de 30\/09\/2026, o dia antes de 01\/10\/2026\./);
+  for (const question of ["Depois de 30/09/2026, qual o prazo para pedir o resgate?", "Após 30/09/2026, qual o prazo para pedir o resgate?"]) {
     const after = rule(question);
-    assert.equal(after.meta?.referenceDate, "2026-03-01", question);
+    assert.equal(after.meta?.referenceDate, "2026-10-01", question);
     assert.equal(refs(after)[0], "regulamento-v2#7.2", question);
-    assert.match(after.note ?? "", /^Usei a data de 01\/03\/2026, o dia depois de 28\/02\/2026\./, question);
+    assert.match(after.note ?? "", /^Usei a data de 01\/10\/2026, o dia depois de 30\/09\/2026\./, question);
   }
-  for (const question of ["Até 01/03/2026, qual era o prazo para pedir o resgate?", "Apliquei antes de 01/03/2026, quando posso pedir o resgate?"]) {
+  for (const question of ["Até 01/10/2026, qual era o prazo para pedir o resgate?", "Apliquei antes de 01/10/2026, quando posso pedir o resgate?"]) {
     const vague = rule(question);
     assert.equal(vague.kind, "abstained", question);
     assert.equal(vague.text, VAGUE_DATE_TEXT, question);
@@ -260,14 +261,16 @@ test("Data de referência: \"antes de\" usa o dia anterior, \"depois de\" e \"ap
 
 test("Data de referência: a data da aplicação vale com outros verbos e em AAAA-MM-DD; aplicação no futuro avisa na nota", () => {
   for (const question of [
-    "Depositei em 2026-02-15, quando posso pedir o resgate?",
-    "Ela investiu em 15/02/2026, quando pode pedir o resgate?",
-    "Comprei cotas em 15/02/2026, quando posso pedir o resgate?",
-    "Entrei no fundo em 15/02/2026, quando posso pedir o resgate?",
-    "O valor aplicado em 15/02/2026 pode ser resgatado quando?",
+    "Depositei em 2026-11-15, quando posso pedir o resgate?",
+    "Ela investiu em 15/11/2026, quando pode pedir o resgate?",
+    "Comprei cotas em 15/11/2026, quando posso pedir o resgate?",
+    "Adquiri cotas em 15/11/2026, quando posso pedir o resgate?",
+    "Minha aquisição foi em 15/11/2026, quando posso pedir o resgate?",
+    "Entrei no fundo em 15/11/2026, quando posso pedir o resgate?",
+    "O valor aplicado em 15/11/2026 pode ser resgatado quando?",
   ]) {
     const answer = rule(question);
-    assert.equal(answer.text, "A partir de 16/04/2026.", question);
+    assert.equal(answer.text, "A partir de 15/12/2026.", question);
     assert.equal(answer.meta?.referenceDate, "2026-12-03", question);
   }
   assert.equal(rule("Depositei em 2026-02-30, quando posso pedir o resgate?").text, INVALID_DATE_TEXT);

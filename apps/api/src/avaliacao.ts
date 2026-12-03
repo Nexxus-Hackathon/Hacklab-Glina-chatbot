@@ -7,6 +7,8 @@ import {
   engineVariants,
   exampleGabarito,
   formatRate,
+  kitGabarito,
+  newBaseHeldOut,
   polarityVariants,
   rateMetric,
   rowToGabaritoCase,
@@ -21,7 +23,7 @@ import type { Answer, AnswerKind, AnswerOrigin, ApiError, CaseScore, GabaritoCas
  * os resultados em JSON e Markdown fora do repositório por padrão.
  */
 
-export type EvalSetName = "placar" | "relatorio" | "variantes" | "polaridade" | "heldout" | "todos";
+export type EvalSetName = "placar" | "relatorio" | "kit" | "variantes" | "polaridade" | "heldout" | "heldout-base" | "todos";
 
 export interface EvalCaseGroup {
   name: string;
@@ -123,7 +125,7 @@ export const DEFAULT_DELAY_MS = 2150;
 export const DEFAULT_MAX_RETRIES = 5;
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
-const VALID_SETS: readonly EvalSetName[] = ["placar", "relatorio", "variantes", "polaridade", "heldout", "todos"];
+const VALID_SETS: readonly EvalSetName[] = ["placar", "relatorio", "kit", "variantes", "polaridade", "heldout", "heldout-base", "todos"];
 const VALID_KINDS: readonly AnswerKind[] = ["answered", "abstained", "refused"];
 
 export function defaultOutDir(now: Date = new Date()): string {
@@ -153,12 +155,19 @@ export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
     label: "Fora da amostra (H01-H25)",
     cases: engineVariants.filter((r) => r.id.startsWith("H")).map(rowToGabaritoCase),
   };
+  // As perguntas do kit levam a data de referência do kit, que vai no corpo do pedido.
+  const kit: EvalCaseGroup = { name: "kit", label: "Kit do desafio (Q01-Q12)", cases: kitGabarito.map(rowToGabaritoCase) };
+  const heldoutBase: EvalCaseGroup = { name: "heldout-base", label: "Fora da amostra, base atual (H26-H40)", cases: newBaseHeldOut.map(rowToGabaritoCase) };
 
   switch (set) {
     case "placar":
       return [placar];
     case "relatorio":
       return [relatorio];
+    case "kit":
+      return [kit];
+    case "heldout-base":
+      return [heldoutBase];
     case "variantes":
       return [variantes, polaridade];
     case "polaridade":
@@ -166,7 +175,7 @@ export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
     case "heldout":
       return [heldout];
     case "todos":
-      return [placar, relatorio, variantes, polaridade, heldout];
+      return [placar, relatorio, kit, variantes, polaridade, heldout, heldoutBase];
   }
 }
 
@@ -293,6 +302,11 @@ export function parseHttpAnswer(raw: unknown): Answer | string {
   }
   if (raw.meta !== undefined && !isRecord(raw.meta)) {
     return 'campo "meta" deve ser um objeto.';
+  }
+  // `basis` é opcional (só na abstenção por lacuna); quando vem, tem a forma de uma citação.
+  const basis = raw.basis;
+  if (basis !== undefined && (!isRecord(basis) || typeof basis.documentId !== "string" || typeof basis.section !== "string" || typeof basis.quote !== "string")) {
+    return 'campo "basis" inválido.';
   }
   return raw as unknown as Answer;
 }
