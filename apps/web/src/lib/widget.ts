@@ -92,18 +92,16 @@ export function widgetCss(position: WidgetPosition): string {
 .launcher {
   bottom: 20px; width: 64px; height: 64px; padding: 0; margin: 0; overflow: hidden;
   border: 0; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent;
-  background:
-    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 42%),
-    radial-gradient(circle at 32% 28%, #7fd3b0 0%, #1f8f6b 42%, #0b5a45 100%);
-  box-shadow: 0 10px 24px rgba(11, 107, 82, 0.4), 0 2px 6px rgba(28, 26, 22, 0.2);
+  /* o Rosto da Lina oficial, num círculo com o anel verde; aberto, o X sobre o verde */
+  background: var(--lina-face, none) center / cover no-repeat, #fffdf7;
+  box-shadow: 0 0 0 3px #0b6b52, 0 10px 24px rgba(11, 107, 82, 0.35), 0 2px 6px rgba(28, 26, 22, 0.2);
   transition: transform 0.2s ease;
 }
+.launcher[aria-expanded="true"] { background: #0b6b52; }
 .launcher:hover { transform: scale(1.06); }
 .launcher:focus-visible { outline: 3px solid #0b6b52; outline-offset: 3px; }
 .launcher svg { display: block; width: 100%; height: 100%; }
 .launcher__open { transition: opacity 0.2s; }
-.launcher__eyes { transform-origin: 32px 32px; animation: lina-blink 5s infinite; }
-@keyframes lina-blink { 0%, 95%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.1); } }
 .launcher__close { opacity: 0; transition: opacity 0.2s; }
 .launcher[aria-expanded="true"] .launcher__open { opacity: 0; }
 .launcher[aria-expanded="true"] .launcher__close { opacity: 1; }
@@ -122,7 +120,6 @@ export function widgetCss(position: WidgetPosition): string {
 }
 @media (prefers-reduced-motion: reduce) {
   .launcher, .launcher__open, .launcher__close { transition: none; }
-  .launcher__eyes { animation: none; }
 }
 `;
 }

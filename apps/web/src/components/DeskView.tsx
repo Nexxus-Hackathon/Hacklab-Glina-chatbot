@@ -8,7 +8,7 @@ import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { angerLevel, linaLook } from "../lib/lina";
+import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { speech } from "../lib/speech";
 import { spokenText } from "../lib/voice";
 import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
@@ -52,7 +52,7 @@ export function DeskView({
   const phase = phaseOf(turn);
   const index = turn ? conv.turns.indexOf(turn) : -1;
   const anger = angerLevel(kindsOf(conv.turns), index);
-  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick, gabarito: gab.status, listening });
+  const look = linaLook({ poke: poke.mood, hover, typing, phase, trick: conv.trick, gabarito: gab.status, listening, anger, topic: topicOf(turn?.answer?.citations) });
   const said = speech(t, {
     phase,
     poke: poke.mood,

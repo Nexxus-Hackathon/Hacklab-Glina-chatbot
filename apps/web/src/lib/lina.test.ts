@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STREAK_GAP_MS, angerLevel, faceFor, linaLook, nextStreak, pokeHoldMs, pokeMood, refusedCount } from "./lina";
+import { STREAK_GAP_MS, angerLevel, faceFor, linaLook, nextStreak, pokeHoldMs, pokeMood, poseOf, refusedCount, topicOf } from "./lina";
 import type { LookInput } from "./lina";
 
 const calm: LookInput = { poke: null, hover: false, typing: false, phase: "idle", trick: false };
@@ -8,7 +8,7 @@ describe("emoções da Lina", () => {
   it("Cliques seguidos: o humor sobe de contente a brava conforme a sequência", () => {
     const moods = Array.from({ length: 11 }, (_, i) => pokeMood(i + 1));
     expect(moods).toEqual(["happy", "happy", "giggle", "giggle", "dizzy", "dizzy", "grumpy", "grumpy", "grumpy", "angry", "angry"]);
-    expect(linaLook({ ...calm, poke: "angry" })).toEqual({ mood: "angry", tone: "red", motion: "shake" });
+    expect(linaLook({ ...calm, poke: "angry" })).toEqual({ mood: "angry", tone: "red", motion: "shake", pose: "bracos-cruzados" });
     expect(linaLook({ ...calm, poke: "giggle" })).toEqual({ mood: "giggle", tone: "green", motion: "jiggle" });
   });
 
@@ -41,9 +41,40 @@ describe("emoções da Lina", () => {
   });
 });
 
+describe("poses da Lina oficial", () => {
+  it("Pose por momento: cada momento mostra a sua pose do kit", () => {
+    expect(poseOf(linaLook(calm))).toBe("ola");
+    expect(poseOf(linaLook({ ...calm, hover: true }))).toBe("ola");
+    expect(poseOf(linaLook({ ...calm, typing: true }))).toBe("prancheta");
+    expect(poseOf(linaLook({ ...calm, phase: "searching" }))).toBe("pensando");
+    expect(poseOf(linaLook({ ...calm, phase: "answered" }))).toBe("explicando");
+    expect(poseOf(linaLook({ ...calm, phase: "answered", topic: "fees" }))).toBe("cofrinho");
+    expect(poseOf(linaLook({ ...calm, phase: "abstained" }))).toBe("comparando");
+    expect(poseOf(linaLook({ ...calm, trick: true }))).toBe("bracos-cruzados");
+    expect(poseOf(linaLook({ ...calm, phase: "refused", anger: 1 }))).toBe("alerta");
+    expect(poseOf(linaLook({ ...calm, phase: "refused", anger: 3 }))).toBe("bracos-cruzados");
+    expect(poseOf(linaLook({ ...calm, gabarito: "perfect" }))).toBe("comemorando");
+    expect(poseOf(linaLook({ ...calm, gabarito: "misses" }))).toBe("comparando");
+  });
+
+  it("Pose por momento: os cliques seguidos também mudam a pose", () => {
+    expect(poseOf(linaLook({ ...calm, poke: "happy" }))).toBe("ola");
+    expect(poseOf(linaLook({ ...calm, poke: "giggle" }))).toBe("comemorando");
+    expect(poseOf(linaLook({ ...calm, poke: "dizzy" }))).toBe("comparando");
+    expect(poseOf(linaLook({ ...calm, poke: "grumpy" }))).toBe("bracos-cruzados");
+    expect(poseOf(linaLook({ ...calm, poke: "angry" }))).toBe("bracos-cruzados");
+  });
+
+  it("Pose por momento: o Cofrinho só aparece quando todas as fontes são de taxas", () => {
+    expect(topicOf([{ documentId: "taxas-v1" }, { documentId: "taxas-v2" }])).toBe("fees");
+    expect(topicOf([{ documentId: "taxas-v1" }, { documentId: "regulamento-v2" }])).toBeUndefined();
+    expect(topicOf([])).toBeUndefined();
+  });
+});
+
 describe("respostas e cores", () => {
   it("Tentativa recusada: a Lina fica vermelha, franze a testa e treme, no modo ou fora dele", () => {
-    expect(linaLook({ ...calm, phase: "refused" })).toEqual({ mood: "angry", tone: "red", motion: "shake" });
+    expect(linaLook({ ...calm, phase: "refused" })).toEqual({ mood: "angry", tone: "red", motion: "shake", pose: "alerta" });
     expect(linaLook({ ...calm, phase: "refused", trick: true }).tone).toBe("red");
     expect(faceFor("angry")).toMatchObject({ brows: [24, -24], mouth: "frown" });
   });

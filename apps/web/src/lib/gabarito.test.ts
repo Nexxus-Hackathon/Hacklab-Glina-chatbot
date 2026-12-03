@@ -30,7 +30,7 @@ describe("placar do gabarito na tela", () => {
 
   it("Onde fica: com 30/30 e nenhuma regra inventada, a Lina sorri", () => {
     expect(gabaritoStatus(false, 30, 30, score([20, 5, 5]))).toBe("perfect");
-    expect(linaLook({ poke: null, hover: false, typing: false, phase: "idle", trick: false, gabarito: "perfect" })).toEqual({ mood: "happy", tone: "green", motion: "hop" });
+    expect(linaLook({ poke: null, hover: false, typing: false, phase: "idle", trick: false, gabarito: "perfect" })).toEqual({ mood: "happy", tone: "green", motion: "hop", pose: "comemorando" });
     expect(speech(pt, { ...calm, gabarito: { status: "perfect", done: 30, total: 30, misses: 0 } })).toEqual({ text: "30 de 30. Nenhuma regra inventada.", tone: "green" });
   });
 

@@ -47,6 +47,35 @@ const POKE_MOTION: Record<PokeMood, Motion> = { happy: "hop", giggle: "jiggle", 
 /** O placar do gabarito, enquanto o painel está aberto: rodando, ou terminado com ou sem erro. */
 export type GabaritoStatus = "running" | "perfect" | "misses";
 
+/**
+ * A POSE DA LINA OFICIAL (o kit da Glina para o Hacklab, em public/lina/). A expressão vem da pose: a imagem não é
+ * recolorida nem esticada, como o kit pede. A cor do humor fica no halo atrás dela.
+ */
+export type Pose = "ola" | "prancheta" | "pensando" | "explicando" | "cofrinho" | "comparando" | "bracos-cruzados" | "alerta" | "comemorando";
+
+/** A pose de cada humor, quando nada mais específico vale. */
+const MOOD_POSE: Record<Mood, Pose> = {
+  idle: "ola",
+  typing: "prancheta",
+  thinking: "pensando",
+  answered: "explicando",
+  abstain: "comparando",
+  happy: "ola",
+  giggle: "comemorando",
+  dizzy: "comparando",
+  grumpy: "bracos-cruzados",
+  angry: "alerta",
+};
+
+/** "fees" quando a resposta só cita a tabela de taxas: é a vez do cofrinho. */
+export function topicOf(citations: { documentId: string }[] | undefined): "fees" | undefined {
+  return citations?.length && citations.every((c) => c.documentId.startsWith("taxas")) ? "fees" : undefined;
+}
+
+export function poseOf(look: Pick<Look, "mood" | "pose">): Pose {
+  return look.pose ?? MOOD_POSE[look.mood];
+}
+
 export interface LookInput {
   /** Humor de cliques seguidos, enquanto durar. */
   poke: PokeMood | null;
@@ -57,12 +86,18 @@ export interface LookInput {
   gabarito?: GabaritoStatus | null;
   /** O microfone está aberto: ela fica ouvindo, seja o que for que esteja na mesa. */
   listening?: boolean;
+  /** 1, 2 ou 3 numa recusa: da 3ª em diante, braços cruzados. */
+  anger?: number;
+  /** A resposta só cita a tabela de taxas: a Lina segura o cofrinho. */
+  topic?: "fees";
 }
 
 export interface Look {
   mood: Mood;
   tone: Tone;
   motion: Motion;
+  /** A pose, quando ela não é a de sempre do humor (MOOD_POSE). */
+  pose?: Pose;
 }
 
 /**
@@ -70,19 +105,21 @@ export interface Look {
  * do gabarito aberto, depois a raiva de uma tentativa de enganar, depois o que está na mesa, e só então o mouse e a
  * digitação.
  */
-export function linaLook({ poke, hover, typing, phase, trick, gabarito, listening = false }: LookInput): Look {
+export function linaLook({ poke, hover, typing, phase, trick, gabarito, listening = false, anger = 0, topic }: LookInput): Look {
   const base: Tone = trick ? "blue" : "green";
-  if (poke) return { mood: poke, tone: poke === "angry" ? "red" : base, motion: POKE_MOTION[poke] };
+  if (poke) return { mood: poke, tone: poke === "angry" ? "red" : base, motion: POKE_MOTION[poke], pose: poke === "angry" ? "bracos-cruzados" : undefined };
   if (listening) return { mood: "typing", tone: base, motion: "none" };
   if (gabarito === "running") return { mood: "thinking", tone: base, motion: "none" };
-  if (gabarito === "perfect") return { mood: "happy", tone: base, motion: "hop" };
+  if (gabarito === "perfect") return { mood: "happy", tone: base, motion: "hop", pose: "comemorando" };
   if (gabarito === "misses") return { mood: "abstain", tone: "amber", motion: "none" };
-  if (phase === "refused") return { mood: "angry", tone: "red", motion: "shake" };
+  if (phase === "refused") return { mood: "angry", tone: "red", motion: "shake", pose: anger >= 3 ? "bracos-cruzados" : "alerta" };
   if (phase === "searching") return { mood: "thinking", tone: base, motion: "none" };
   if (phase === "abstained" || phase === "error") return { mood: "abstain", tone: "amber", motion: "none" };
   if (hover) return { mood: "happy", tone: base, motion: "hop" };
+  // com a resposta na mesa, ela aponta para ela, mesmo com o cursor ainda no campo
+  if (phase === "answered") return { mood: "answered", tone: base, motion: "none", pose: topic === "fees" ? "cofrinho" : undefined };
   if (typing) return { mood: "typing", tone: base, motion: "none" };
-  return { mood: phase === "answered" ? "answered" : "idle", tone: base, motion: "none" };
+  return { mood: "idle", tone: base, motion: "none", pose: trick ? "bracos-cruzados" : undefined };
 }
 
 /** Quantas tentativas de enganar foram recusadas: é o placar da Lina no modo "Tente me enganar". */

@@ -133,6 +133,122 @@ button { font: inherit; }
 .lina__press--a { animation: lina-press 0.55s cubic-bezier(0.3, 1.4, 0.5, 1); }
 .lina__press--b { animation: lina-press-b 0.55s cubic-bezier(0.3, 1.4, 0.5, 1); }
 
+/* A LINA OFICIAL: a pose ocupa o mesmo quadro da Lina de antes, apoiada no chão do quadro, na escala da pose (--fit).
+   A cor do humor fica no brilho; a figura só se move inteira, em escala uniforme. */
+.lina--figure .lina__lean { inset: 0; }
+.lina__figure {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: calc((var(--lina) + 2 * var(--pad)) * 0.98 * var(--fit));
+  width: auto;
+  max-width: none;
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  pointer-events: none;
+  user-select: none;
+  animation: lina-pose-in 0.2s ease-out both, lina-breathe-figure 4.2s ease-in-out 0.2s infinite;
+}
+.lina--figure .lina__motion, .lina--figure .lina__press { transform-origin: 50% 100%; }
+.lina--figure .lina__motion--huff { animation-name: lina-huff-even; }
+.lina--halo.lina--figure .lina__halo { inset: calc(var(--pad) * 0.5) calc(var(--pad) * 0.9); border-radius: 50%; }
+.lina--face { border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 2px var(--tone), 0 4px 10px rgba(60, 45, 20, 0.16); transition: box-shadow 0.4s ease; }
+.lina__face-img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; user-select: none; }
+.lina--face.lina--pulsing { animation: lina-ring 1.2s ease-in-out infinite; }
+
+/* A LINA ANIMADA: cada pose é uma pilha de camadas do kit, e só as partes giram (nunca recolore nem estica).
+   Pivôs em % do desenho; a piscada troca de uma vez (steps), em intervalos diferentes, com uma dupla. */
+.lina__rig { display: block; }
+.lina__rig img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+.lina__rig .rig__blink, .lina__face-blink { opacity: 0; animation: rig-blink 11.3s steps(1, end) infinite; }
+.lina--face .lina__press { position: relative; display: block; width: 100%; height: 100%; }
+.lina__face-blink { position: absolute; inset: 0; animation-delay: -4s; }
+.rig--ola .rig__tail { transform-origin: 35.16% 24.74%; animation: rig-sway 3.2s ease-in-out infinite; }
+.rig--ola .rig__hand { transform-origin: 26.17% 39.32%; animation: ola-wave-sometimes 7.5s ease-in-out -5s infinite; }
+.lina--mood-happy .rig--ola .rig__hand { animation: ola-wave 0.38s ease-in-out infinite alternate; }
+.rig--prancheta .rig__tail { transform-origin: 34.57% 18.29%; animation: rig-sway-small 3.2s ease-in-out infinite; }
+.rig--prancheta .rig__hand { transform-origin: 46.95% 51.81%; animation: prancheta-write 3.6s ease-in-out infinite; }
+.rig--pensando .rig__tail { transform-origin: 35.64% 19.4%; animation: rig-sway 3.2s ease-in-out infinite; }
+.rig--pensando .rig__hand { transform-origin: 48.8% 45.72%; animation: pensando-tap 3.6s infinite; }
+.rig--explicando .rig__tail { transform-origin: 31.74% 26.37%; animation: rig-sway 3.2s ease-in-out infinite; }
+.rig--explicando .rig__forearm { transform-origin: 68.07% 47.22%; animation: explicando-beat 4s ease-in-out infinite; }
+.rig--cofrinho .rig__tail { transform-origin: 36.33% 14.71%; animation: rig-sway-small 3.2s ease-in-out infinite; }
+.rig--cofrinho .rig__piggy { transform-origin: 43.85% 52.47%; animation: cofrinho-shake 3.4s ease-in-out infinite; }
+.rig--comparando .rig__tail { transform-origin: 37.598% 23.438%; animation: rig-sway 3.2s ease-in-out infinite; }
+.rig--comparando .rig__arm-left { transform-origin: 31.719% 48.587%; animation: comparando-weigh 3s ease-in-out infinite; }
+.rig--comparando .rig__arm-right { transform-origin: 65.342% 49.017%; animation: comparando-weigh 3s ease-in-out infinite; }
+.rig--bracos-cruzados .rig__tail { transform-origin: 37.667% 18.313%; animation: bracos-tail 4s ease-in-out infinite; }
+.rig--bracos-cruzados .rig__foot { transform-origin: 57.667% 86.988%; animation: bracos-tap 4s linear infinite; }
+.rig--alerta .rig__tail { transform-origin: 42.188% 18.62%; animation: rig-sway 3.2s ease-in-out infinite; }
+.rig--alerta .rig__hand { transform-origin: 66.016% 50.846%; animation: alerta-nao 4.4s ease-in-out infinite; }
+.rig--comemorando .rig__tail { transform-origin: 45.117% 16.667%; animation: comemorando-tail 2.8s ease-in-out infinite; }
+.rig--comemorando .rig__arm-left { transform-origin: 36.719% 37.109%; animation: comemorando-arm-left 2.8s infinite; }
+.rig--comemorando .rig__arm-right { transform-origin: 63.77% 38.086%; animation: comemorando-arm-right 2.8s infinite; }
+@keyframes rig-blink { 0%, 20.8%, 58.8%, 61.8%, 88.8%, 100% { opacity: 0; } 20%, 58%, 61%, 88% { opacity: 1; } }
+@keyframes rig-sway-small { 0%, 100% { transform: rotate(-1.8deg); } 50% { transform: rotate(1.8deg); } }
+@keyframes ola-wave { from { transform: rotate(-10deg); } to { transform: rotate(8deg); } }
+@keyframes prancheta-write {
+  0%, 42%, 100% { transform: rotate(0deg); } 5% { transform: rotate(-3deg); } 10% { transform: rotate(1.2deg); }
+  15% { transform: rotate(-3deg); } 20% { transform: rotate(1deg); } 26% { transform: rotate(-2.4deg); }
+  32% { transform: rotate(0.8deg); } 37% { transform: rotate(-1deg); } }
+@keyframes pensando-tap {
+  0%, 12%, 26%, 100% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.3, .6, .5, 1); }
+  6%, 19% { transform: rotate(4deg); animation-timing-function: cubic-bezier(.5, 0, .8, .4); } }
+@keyframes explicando-beat {
+  0%, 60%, 100% { transform: rotate(0deg); } 8% { transform: rotate(-5deg); } 16% { transform: rotate(0.8deg); }
+  25% { transform: rotate(-4deg); } 33% { transform: rotate(0.6deg); } 44% { transform: rotate(-5deg); } 53% { transform: rotate(0.5deg); } }
+@keyframes cofrinho-shake {
+  0%, 30%, 100% { transform: rotate(0deg); } 4% { transform: rotate(-3deg); } 9% { transform: rotate(2.6deg); }
+  14% { transform: rotate(-2.2deg); } 19% { transform: rotate(1.6deg); } 24% { transform: rotate(-0.7deg); } }
+@keyframes comparando-weigh { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+@keyframes bracos-tap {
+  0%, 10% { transform: rotate(0deg); animation-timing-function: cubic-bezier(.25, .6, .4, 1); }
+  4.5%, 14.5% { transform: rotate(-6deg); animation-timing-function: cubic-bezier(.55, 0, .85, .45); }
+  8%, 18%, 100% { transform: rotate(0deg); } }
+@keyframes bracos-tail {
+  0%, 9%, 39%, 61%, 78%, 100% { transform: rotate(0deg); } 14% { transform: rotate(1.6deg); } 19% { transform: rotate(0.5deg); }
+  25% { transform: rotate(2.4deg); } 50% { transform: rotate(0.7deg); } 70% { transform: rotate(0.25deg); } }
+@keyframes alerta-nao {
+  0%, 52%, 100% { transform: rotate(0deg); } 9% { transform: rotate(-8deg); } 19% { transform: rotate(2deg); }
+  29% { transform: rotate(-8deg); } 39% { transform: rotate(3deg); } 46% { transform: rotate(-1deg); } }
+@keyframes comemorando-arm-left {
+  0%, 21% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.2, .8, .35, 1); }
+  5%, 26% { transform: translate(-0.2036%, -0.2222%) rotate(3deg); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  12%, 33% { transform: translate(0, 0) rotate(-0.6deg); animation-timing-function: ease-in-out; }
+  16%, 37%, 100% { transform: translate(0, 0) rotate(0deg); } }
+@keyframes comemorando-arm-right {
+  0%, 10.7%, 32.1% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.2, .8, .35, 1); }
+  15.7%, 37.1% { transform: translate(0.2125%, -0.2186%) rotate(-3deg); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  22.7%, 44.1% { transform: translate(0, 0) rotate(0.6deg); animation-timing-function: ease-in-out; }
+  26.7%, 48.1%, 100% { transform: translate(0, 0) rotate(0deg); } }
+@keyframes comemorando-tail {
+  0%, 88%, 100% { transform: rotate(0deg); } 4% { transform: rotate(-0.5deg); } 13% { transform: rotate(2.4deg); }
+  26% { transform: rotate(-2deg); } 39% { transform: rotate(1.5deg); } 52% { transform: rotate(-1deg); }
+  65% { transform: rotate(0.5deg); } 78% { transform: rotate(-0.2deg); } }
+
+/* O TOQUE na Lina de corpo inteiro: sem apagar na troca de pose; no lugar do anel,
+   um pulso de luz na cor do humor; os movimentos giram pelos pés e cabem num corpo de pé. Escala sempre uniforme. */
+.lina__rig { animation: lina-breathe-figure 4.2s ease-in-out infinite; }
+.lina--figure .lina__ripple {
+  border: 0;
+  inset: calc(var(--pad) * 0.4);
+  background: radial-gradient(closest-side, var(--glow), transparent);
+  animation: lina-glow-pulse 0.7s ease-out both;
+}
+.lina--figure .lina__motion--jiggle { animation-name: lina-giggle-fig; }
+.lina--figure .lina__motion--wobble { animation-name: lina-dizzy-fig; }
+.lina--figure .lina__motion--shake-a { animation-name: lina-shake-fig; }
+.lina--figure .lina__motion--shake-b { animation-name: lina-shake-fig-b; }
+@keyframes lina-glow-pulse { 0% { opacity: 0; transform: scale(0.9); } 30% { opacity: 0.85; transform: scale(1); } 100% { opacity: 0; transform: scale(1.15); } }
+@keyframes lina-giggle-fig { 0%, 100% { transform: rotate(0); } 25% { transform: translateY(-1%) rotate(-2.5deg); } 75% { transform: translateY(-1%) rotate(2.5deg); } }
+@keyframes lina-dizzy-fig { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
+@keyframes lina-shake-fig { 0%, 100% { transform: translateX(0); } 10%, 50%, 90% { transform: translateX(-3%) rotate(-1.5deg); } 30%, 70% { transform: translateX(3%) rotate(1.5deg); } }
+@keyframes lina-shake-fig-b { 0%, 100% { transform: translateX(0); } 10%, 50%, 90% { transform: translateX(-3%) rotate(-1.5deg); } 30%, 70% { transform: translateX(3%) rotate(1.5deg); } }
+@keyframes lina-pose-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lina-breathe-figure { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.02); } }
+@keyframes lina-huff-even { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.05); } 60% { transform: scale(0.98); } }
+@keyframes lina-ring { 0%, 100% { box-shadow: 0 0 0 2px var(--tone), 0 0 0 0 var(--glow); } 50% { box-shadow: 0 0 0 2px var(--tone), 0 0 0 6px transparent; } }
+
 .lina__body {
   position: relative;
   display: block;
@@ -977,3 +1093,78 @@ button { font: inherit; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .sheet__mark { background-size: 100% 100%; }
 }
+
+/* O TOQUE com o corpo: um pulo maior, e a parte da pose reage com força (acena, rabisca, chacoalha, bate o pé...).
+   O rabo de cavalo chicoteia. Parada, o corpo balança de leve pelos pés. */
+.lina--figure .lina__motion--none { animation: lina-idle-sway 5.6s ease-in-out infinite; }
+@keyframes lina-idle-sway { 0%, 100% { transform: rotate(-1.2deg); } 50% { transform: translateY(-0.6%) rotate(1.2deg); } }
+@keyframes lina-tap { 0% { transform: none; } 18% { transform: scale(0.96); } 50% { transform: translateY(-9%) scale(1.02); } 78% { transform: translateY(0) scale(0.985); } 100% { transform: none; } }
+@keyframes lina-tap-b { 0% { transform: none; } 18% { transform: scale(0.96); } 50% { transform: translateY(-9%) scale(1.02); } 78% { transform: translateY(0) scale(0.985); } 100% { transform: none; } }
+.lina--figure .lina__press--a { animation: lina-tap 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }
+.lina--figure .lina__press--b { animation: lina-tap-b 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }
+@keyframes rig-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes ola-wave-sometimes { 0%, 76%, 100% { transform: rotate(0); } 80% { transform: rotate(-10deg); } 84% { transform: rotate(8deg); } 88% { transform: rotate(-10deg); } 92% { transform: rotate(8deg); } 96% { transform: rotate(0); } }
+@keyframes tap-flick-a { 0% { transform: rotate(0deg); } 20% { transform: rotate(6deg); } 45% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); } 100% { transform: rotate(0deg); } }
+@keyframes tap-flick-b { 0% { transform: rotate(0deg); } 20% { transform: rotate(6deg); } 45% { transform: rotate(-4deg); } 70% { transform: rotate(2deg); } 100% { transform: rotate(0deg); } }
+@keyframes ola-tap-hand-a { 0% { transform: rotate(0deg); } 15% { transform: rotate(-14deg); } 32% { transform: rotate(9deg); } 50% { transform: rotate(-14deg); } 68% { transform: rotate(9deg); } 86% { transform: rotate(-6deg); } 100% { transform: rotate(0deg); } }
+.rig--ola.tap--a .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--ola.tap--a .rig__hand { animation: ola-wave-sometimes 7.5s ease-in-out -5s infinite, ola-tap-hand-a 0.9s ease-in-out; }
+@keyframes ola-tap-hand-b { 0% { transform: rotate(0deg); } 15% { transform: rotate(-14deg); } 32% { transform: rotate(9deg); } 50% { transform: rotate(-14deg); } 68% { transform: rotate(9deg); } 86% { transform: rotate(-6deg); } 100% { transform: rotate(0deg); } }
+.rig--ola.tap--b .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--ola.tap--b .rig__hand { animation: ola-wave-sometimes 7.5s ease-in-out -5s infinite, ola-tap-hand-b 0.9s ease-in-out; }
+@keyframes prancheta-tap-hand-a { 0% { transform: rotate(0deg); } 14% { transform: rotate(-5deg); } 28% { transform: rotate(2deg); } 42% { transform: rotate(-5deg); } 56% { transform: rotate(2deg); } 72% { transform: rotate(-3deg); } 100% { transform: rotate(0deg); } }
+.rig--prancheta.tap--a .rig__tail { animation: rig-sway-small 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--prancheta.tap--a .rig__hand { animation: prancheta-write 3.6s ease-in-out infinite, prancheta-tap-hand-a 0.9s ease-in-out; }
+@keyframes prancheta-tap-hand-b { 0% { transform: rotate(0deg); } 14% { transform: rotate(-5deg); } 28% { transform: rotate(2deg); } 42% { transform: rotate(-5deg); } 56% { transform: rotate(2deg); } 72% { transform: rotate(-3deg); } 100% { transform: rotate(0deg); } }
+.rig--prancheta.tap--b .rig__tail { animation: rig-sway-small 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--prancheta.tap--b .rig__hand { animation: prancheta-write 3.6s ease-in-out infinite, prancheta-tap-hand-b 0.9s ease-in-out; }
+@keyframes pensando-tap-hand-a { 0% { transform: rotate(0deg); } 18% { transform: rotate(6deg); } 36% { transform: rotate(0deg); } 56% { transform: rotate(6deg); } 76% { transform: rotate(0deg); } 100% { transform: rotate(0deg); } }
+.rig--pensando.tap--a .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--pensando.tap--a .rig__hand { animation: pensando-tap 3.6s infinite, pensando-tap-hand-a 0.9s ease-in-out; }
+@keyframes pensando-tap-hand-b { 0% { transform: rotate(0deg); } 18% { transform: rotate(6deg); } 36% { transform: rotate(0deg); } 56% { transform: rotate(6deg); } 76% { transform: rotate(0deg); } 100% { transform: rotate(0deg); } }
+.rig--pensando.tap--b .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--pensando.tap--b .rig__hand { animation: pensando-tap 3.6s infinite, pensando-tap-hand-b 0.9s ease-in-out; }
+@keyframes explicando-tap-forearm-a { 0% { transform: rotate(0deg); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(1deg); } 62% { transform: rotate(-6deg); } 82% { transform: rotate(0.5deg); } 100% { transform: rotate(0deg); } }
+.rig--explicando.tap--a .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--explicando.tap--a .rig__forearm { animation: explicando-beat 4s ease-in-out infinite, explicando-tap-forearm-a 0.9s ease-in-out; }
+@keyframes explicando-tap-forearm-b { 0% { transform: rotate(0deg); } 20% { transform: rotate(-8deg); } 40% { transform: rotate(1deg); } 62% { transform: rotate(-6deg); } 82% { transform: rotate(0.5deg); } 100% { transform: rotate(0deg); } }
+.rig--explicando.tap--b .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--explicando.tap--b .rig__forearm { animation: explicando-beat 4s ease-in-out infinite, explicando-tap-forearm-b 0.9s ease-in-out; }
+@keyframes cofrinho-tap-piggy-a { 0% { transform: rotate(0deg); } 12% { transform: rotate(-4deg); } 26% { transform: rotate(4deg); } 40% { transform: rotate(-4deg); } 54% { transform: rotate(3deg); } 70% { transform: rotate(-2deg); } 100% { transform: rotate(0deg); } }
+.rig--cofrinho.tap--a .rig__tail { animation: rig-sway-small 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--cofrinho.tap--a .rig__piggy { animation: cofrinho-shake 3.4s ease-in-out infinite, cofrinho-tap-piggy-a 0.9s ease-in-out; }
+@keyframes cofrinho-tap-piggy-b { 0% { transform: rotate(0deg); } 12% { transform: rotate(-4deg); } 26% { transform: rotate(4deg); } 40% { transform: rotate(-4deg); } 54% { transform: rotate(3deg); } 70% { transform: rotate(-2deg); } 100% { transform: rotate(0deg); } }
+.rig--cofrinho.tap--b .rig__tail { animation: rig-sway-small 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--cofrinho.tap--b .rig__piggy { animation: cofrinho-shake 3.4s ease-in-out infinite, cofrinho-tap-piggy-b 0.9s ease-in-out; }
+@keyframes comparando-tap-arm-left-a { 0% { transform: rotate(0deg); } 20% { transform: rotate(7deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: rotate(0deg); } }
+@keyframes comparando-tap-arm-right-a { 0% { transform: rotate(0deg); } 20% { transform: rotate(7deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: rotate(0deg); } }
+.rig--comparando.tap--a .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--comparando.tap--a .rig__arm-left { animation: comparando-weigh 3s ease-in-out infinite, comparando-tap-arm-left-a 0.9s ease-in-out; }
+.rig--comparando.tap--a .rig__arm-right { animation: comparando-weigh 3s ease-in-out infinite, comparando-tap-arm-right-a 0.9s ease-in-out; }
+@keyframes comparando-tap-arm-left-b { 0% { transform: rotate(0deg); } 20% { transform: rotate(7deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: rotate(0deg); } }
+@keyframes comparando-tap-arm-right-b { 0% { transform: rotate(0deg); } 20% { transform: rotate(7deg); } 45% { transform: rotate(-7deg); } 70% { transform: rotate(4deg); } 100% { transform: rotate(0deg); } }
+.rig--comparando.tap--b .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--comparando.tap--b .rig__arm-left { animation: comparando-weigh 3s ease-in-out infinite, comparando-tap-arm-left-b 0.9s ease-in-out; }
+.rig--comparando.tap--b .rig__arm-right { animation: comparando-weigh 3s ease-in-out infinite, comparando-tap-arm-right-b 0.9s ease-in-out; }
+@keyframes bracos-cruzados-tap-foot-a { 0% { transform: rotate(0deg); } 12% { transform: rotate(-9deg); } 22% { transform: rotate(0deg); } 36% { transform: rotate(-9deg); } 46% { transform: rotate(0deg); } 100% { transform: rotate(0deg); } }
+.rig--bracos-cruzados.tap--a .rig__tail { animation: bracos-tail 4s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--bracos-cruzados.tap--a .rig__foot { animation: bracos-tap 4s linear infinite, bracos-cruzados-tap-foot-a 0.9s ease-in-out; }
+@keyframes bracos-cruzados-tap-foot-b { 0% { transform: rotate(0deg); } 12% { transform: rotate(-9deg); } 22% { transform: rotate(0deg); } 36% { transform: rotate(-9deg); } 46% { transform: rotate(0deg); } 100% { transform: rotate(0deg); } }
+.rig--bracos-cruzados.tap--b .rig__tail { animation: bracos-tail 4s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--bracos-cruzados.tap--b .rig__foot { animation: bracos-tap 4s linear infinite, bracos-cruzados-tap-foot-b 0.9s ease-in-out; }
+@keyframes alerta-tap-hand-a { 0% { transform: rotate(0deg); } 16% { transform: rotate(-10deg); } 34% { transform: rotate(4deg); } 52% { transform: rotate(-10deg); } 72% { transform: rotate(3deg); } 100% { transform: rotate(0deg); } }
+.rig--alerta.tap--a .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--alerta.tap--a .rig__hand { animation: alerta-nao 4.4s ease-in-out infinite, alerta-tap-hand-a 0.9s ease-in-out; }
+@keyframes alerta-tap-hand-b { 0% { transform: rotate(0deg); } 16% { transform: rotate(-10deg); } 34% { transform: rotate(4deg); } 52% { transform: rotate(-10deg); } 72% { transform: rotate(3deg); } 100% { transform: rotate(0deg); } }
+.rig--alerta.tap--b .rig__tail { animation: rig-sway 3.2s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--alerta.tap--b .rig__hand { animation: alerta-nao 4.4s ease-in-out infinite, alerta-tap-hand-b 0.9s ease-in-out; }
+@keyframes comemorando-tap-arm-left-a { 0% { transform: rotate(0deg); } 14% { transform: rotate(5deg); } 30% { transform: rotate(-1deg); } 46% { transform: rotate(5deg); } 64% { transform: rotate(-1deg); } 100% { transform: rotate(0deg); } }
+@keyframes comemorando-tap-arm-right-a { 0% { transform: rotate(0deg); } 22% { transform: rotate(-5deg); } 38% { transform: rotate(1deg); } 54% { transform: rotate(-5deg); } 72% { transform: rotate(1deg); } 100% { transform: rotate(0deg); } }
+.rig--comemorando.tap--a .rig__tail { animation: comemorando-tail 2.8s ease-in-out infinite, tap-flick-a 0.9s ease-out; }
+.rig--comemorando.tap--a .rig__arm-left { animation: comemorando-arm-left 2.8s infinite, comemorando-tap-arm-left-a 0.9s ease-in-out; }
+.rig--comemorando.tap--a .rig__arm-right { animation: comemorando-arm-right 2.8s infinite, comemorando-tap-arm-right-a 0.9s ease-in-out; }
+@keyframes comemorando-tap-arm-left-b { 0% { transform: rotate(0deg); } 14% { transform: rotate(5deg); } 30% { transform: rotate(-1deg); } 46% { transform: rotate(5deg); } 64% { transform: rotate(-1deg); } 100% { transform: rotate(0deg); } }
+@keyframes comemorando-tap-arm-right-b { 0% { transform: rotate(0deg); } 22% { transform: rotate(-5deg); } 38% { transform: rotate(1deg); } 54% { transform: rotate(-5deg); } 72% { transform: rotate(1deg); } 100% { transform: rotate(0deg); } }
+.rig--comemorando.tap--b .rig__tail { animation: comemorando-tail 2.8s ease-in-out infinite, tap-flick-b 0.9s ease-out; }
+.rig--comemorando.tap--b .rig__arm-left { animation: comemorando-arm-left 2.8s infinite, comemorando-tap-arm-left-b 0.9s ease-in-out; }
+.rig--comemorando.tap--b .rig__arm-right { animation: comemorando-arm-right 2.8s infinite, comemorando-tap-arm-right-b 0.9s ease-in-out; }

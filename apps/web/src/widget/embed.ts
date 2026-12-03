@@ -10,7 +10,6 @@ import { isWidgetMessage, widgetCss, widgetFrameUrl, widgetLang, widgetMessage, 
  */
 
 const LAUNCHER_SVG = `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-<g class="launcher__open"><g class="launcher__eyes" fill="#fff"><rect x="21.5" y="25" width="6" height="14" rx="3"/><rect x="36.5" y="25" width="6" height="14" rx="3"/></g></g>
 <g class="launcher__close" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round"><path d="M25 25l14 14M39 25L25 39"/></g>
 </svg>`;
 
@@ -43,6 +42,8 @@ function mountWidget(script: HTMLScriptElement): void {
   launcher.className = "launcher";
   launcher.setAttribute("aria-controls", "lina-panel");
   launcher.innerHTML = LAUNCHER_SVG;
+  // o Rosto da Lina vem do mesmo endereço do widget.js
+  launcher.style.setProperty("--lina-face", `url("${new URL("lina/rosto.webp", script.src).href}")`);
 
   root.append(style, panel, launcher);
 

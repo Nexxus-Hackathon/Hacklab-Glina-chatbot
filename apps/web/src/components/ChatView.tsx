@@ -8,7 +8,7 @@ import type { Gabarito } from "../hooks/useGabarito";
 import { useGaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { angerLevel, linaLook } from "../lib/lina";
+import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { abstainedBadge } from "../lib/support";
 import type { Look } from "../lib/lina";
 import { spokenText } from "../lib/voice";
@@ -56,7 +56,7 @@ export function ChatView({
 
   const kinds = kindsOf(conv.turns);
   const last = conv.turns[conv.turns.length - 1];
-  const headLook = linaLook({ poke: poke.mood, hover, typing: false, phase: phaseOf(last), trick: conv.trick, gabarito: gab.status, listening });
+  const headLook = linaLook({ poke: poke.mood, hover, typing: false, phase: phaseOf(last), trick: conv.trick, gabarito: gab.status, listening, anger: angerLevel(kinds, conv.turns.length - 1), topic: topicOf(last?.answer?.citations) });
   const welcomeLook = linaLook({ poke: poke.mood, hover, typing, phase: "idle", trick: conv.trick, listening });
   const caption = poke.mood
     ? poke.mood === "happy"
