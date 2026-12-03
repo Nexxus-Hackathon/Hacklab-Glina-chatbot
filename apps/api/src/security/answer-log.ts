@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import { normalize, todayIn } from "@app/contract";
 import type { Answer, ExplainReason } from "@app/contract";
 import { truncateIp } from "./ip";
@@ -6,8 +6,12 @@ import type { SuspiciousPattern } from "./patterns";
 
 /**
  * REGISTRO DE CADA RESPOSTA. Uma linha `{"type":"answer",...}` por resposta de POST /ask: o que foi respondido, de
- * onde veio e quanto demorou, sem a pergunta. A pergunta entra só como sha256 da forma normalizada (sem acento,
- * minúscula, espaços juntados): dá para contar perguntas repetidas sem guardar o que a pessoa escreveu.
+ * onde veio e quanto demorou, sem a pergunta. A pergunta entra só como HMAC-SHA256 da forma normalizada (sem acento,
+ * minúscula, espaços juntados): dá para contar perguntas repetidas sem guardar o que a pessoa escreveu. Com hash puro,
+ * pergunta curta seria descoberta por dicionário; com a chave, só quem a tem consegue conferir.
+ *
+ * A chave vem de LOG_HASH_KEY. Sem ela, cada processo sorteia a sua ao subir: os hashes só se comparam dentro da mesma
+ * execução da API.
  */
 export interface AnswerRecord {
   type: "answer";
@@ -24,7 +28,8 @@ export interface AnswerRecord {
   ip: string;
   /** O motivo da decisão do motor (explainQuestion). */
   reason: ExplainReason;
-  questionSha256: string;
+  /** HMAC-SHA256 (hex) da pergunta normalizada, com a chave do registro. */
+  questionHmac: string;
   /** Protocolo do atendimento, quando o "não sei" encaminhou para uma pessoa. */
   handoff?: string;
   /** Padrões suspeitos achados na pergunta. */
@@ -36,8 +41,16 @@ export function normalizedQuestion(question: string): string {
   return normalize(question).trim().replace(/\s+/g, " ");
 }
 
-export function questionHash(question: string): string {
-  return createHash("sha256").update(normalizedQuestion(question), "utf8").digest("hex");
+/** A chave do HMAC: LOG_HASH_KEY, ou uma sorteada por processo. */
+export function logHashKeyFrom(env: Record<string, string | undefined> = process.env): string {
+  const key = env.LOG_HASH_KEY?.trim();
+  return key ? key : randomBytes(32).toString("hex");
+}
+
+const LOG_HASH_KEY = logHashKeyFrom();
+
+export function questionHmac(question: string, key: string = LOG_HASH_KEY): string {
+  return createHmac("sha256", key).update(normalizedQuestion(question), "utf8").digest("hex");
 }
 
 export function answerRecord(input: {
@@ -47,6 +60,8 @@ export function answerRecord(input: {
   latencyMs: number;
   ip: string;
   suspicious?: SuspiciousPattern[];
+  /** Só para teste; a API usa a chave do processo. */
+  hashKey?: string;
 }): AnswerRecord {
   const { answer } = input;
   const record: AnswerRecord = {
@@ -59,7 +74,7 @@ export function answerRecord(input: {
     latencyMs: Math.max(0, Math.round(input.latencyMs * 10) / 10),
     ip: truncateIp(input.ip),
     reason: input.reason,
-    questionSha256: questionHash(answer.question),
+    questionHmac: questionHmac(answer.question, input.hashKey),
   };
   if (answer.handoff) record.handoff = answer.handoff.protocol;
   if (input.suspicious && input.suspicious.length > 0) record.suspicious = input.suspicious;

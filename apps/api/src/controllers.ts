@@ -7,12 +7,12 @@ import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 import { ASK_WINDOW_MS, ROUTE_LIMITS, RateLimiter, RouteLimits, askLimitFrom } from "./rate-limit";
 import type { LimitedRoute } from "./rate-limit";
-import { answerRecord } from "./security/answer-log";
+import { answerRecord, questionHmac } from "./security/answer-log";
 import { ANSWER_LOG, stdoutSink } from "./security/log";
 import type { LogSink } from "./security/log";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { suspiciousInText } from "./security/patterns";
-import { SUPPORT_DESK, SupportDesk, quoted } from "./support";
+import { SUPPORT_DESK, SupportDesk } from "./support";
 
 /**
  * ROTAS. Cada uma devolve o formato de packages/contract/src/types.ts.
@@ -108,7 +108,8 @@ export class AskController {
         const motivo = reason === "divergent" ? "documentos divergentes" : "fora dos documentos";
         answer.handoff = this.desk.handoff({ answerId: answer.id, question }, motivo).handoff;
       } else {
-        this.logger.log(`abstained (data que não existe): ${quoted(question)}`);
+        // sem a pergunta em texto: o motivo e o mesmo HMAC da linha da resposta
+        this.logger.log(`abstained (data que não existe): reason=${reason} questionHmac=${questionHmac(question)}`);
       }
     }
     const suspicious = suspiciousInText(question);

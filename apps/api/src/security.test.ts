@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { test } from "node:test";
-import { HttpException } from "@nestjs/common";
+import { createHmac } from "node:crypto";
+import { mock, test } from "node:test";
+import { HttpException, Logger } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { engineGabarito, engineVariants, exampleGabarito } from "@app/contract";
 import { AskController, FeedbackController, HandoffController, ItemsController, VoiceController } from "./controllers";
 import { MemoryItemsStore } from "./items.store";
 import { ROUTE_LIMIT_DEFAULTS, RouteLimits, routeLimitFrom } from "./rate-limit";
-import { normalizedQuestion, questionHash } from "./security/answer-log";
+import { logHashKeyFrom, normalizedQuestion, questionHmac } from "./security/answer-log";
 import { truncateIp } from "./security/ip";
 import { BLOCKED_TEXT, securityMiddleware } from "./security/http";
 import { jsonLine } from "./security/log";
@@ -52,10 +52,11 @@ test("Registro: cada resposta de /ask gera uma linha JSON com id, origem, citaç
   assert.ok((line.latencyMs as number) >= 0);
   assert.equal(line.ip, "203.0.113.0/24");
   assert.equal(line.reason, "match");
-  // o hash é da forma normalizada: sem acento, minúscula, espaços juntados
+  // o HMAC é da forma normalizada: sem acento, minúscula, espaços juntados
   assert.equal(normalizedQuestion(question), "posso pedir o resgate com 20 dias?");
-  assert.equal(line.questionSha256, createHash("sha256").update("posso pedir o resgate com 20 dias?").digest("hex"));
-  assert.equal(questionHash("Posso pedir o resgate com 20 dias?"), line.questionSha256);
+  assert.match(String(line.questionHmac), /^[0-9a-f]{64}$/);
+  assert.equal(questionHmac("Posso pedir o resgate com 20 dias?"), line.questionHmac, "mesma pergunta, mesmo HMAC no processo");
+  assert.equal("questionSha256" in line, false);
   // a pergunta não aparece em lugar nenhum da linha
   const text = jsonLine(line);
   for (const piece of ["resgate", "RESGATE", "20 dias", "Posso"]) assert.equal(text.includes(piece), false, piece);
@@ -326,4 +327,35 @@ test("Bloqueio no HTTP: com SECURITY_BLOCK=1, o IP bloqueado recebe 429 no forma
   assert.equal(second.sent.status, 429);
   assert.equal(second.sent.headers["Retry-After"], "120");
   assert.deepEqual(second.sent.body, { statusCode: 429, message: BLOCKED_TEXT, retryAfter: 120 });
+});
+
+test("Registro: o HMAC usa LOG_HASH_KEY; sem ela, cada processo sorteia uma chave", () => {
+  const normalized = "posso pedir o resgate com 20 dias?";
+  assert.equal(questionHmac("Posso pedir o RESGATE com 20 dias?", "segredo"), createHmac("sha256", "segredo").update(normalized).digest("hex"));
+  assert.notEqual(questionHmac(normalized, "segredo"), questionHmac(normalized, "outra"));
+  assert.equal(logHashKeyFrom({ LOG_HASH_KEY: " segredo " }), "segredo");
+  const a = logHashKeyFrom({});
+  const b = logHashKeyFrom({ LOG_HASH_KEY: "  " });
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.notEqual(a, b);
+});
+
+test("Registro: \"não sei\" de data que não existe vai ao log sem a pergunta", () => {
+  const logged: string[] = [];
+  const spy = mock.method(Logger.prototype, "log", (message: unknown) => {
+    logged.push(String(message));
+  });
+  try {
+    const ask = new AskController(undefined, new SupportDesk(), undefined, () => {});
+    const answer = ask.ask({ question: "Apliquei em 31/02/2026, quando posso resgatar?" }, "203.0.113.7");
+    assert.equal(answer.kind, "abstained");
+    assert.equal(answer.handoff, undefined);
+  } finally {
+    spy.mock.restore();
+  }
+  const line = logged.find((m) => m.startsWith("abstained (data que não existe)"));
+  assert.ok(line, "a linha existe");
+  assert.match(line, /reason=invalid-date questionHmac=[0-9a-f]{64}$/);
+  assert.equal(line.includes("31/02"), false);
+  assert.equal(line.includes("Apliquei"), false);
 });
