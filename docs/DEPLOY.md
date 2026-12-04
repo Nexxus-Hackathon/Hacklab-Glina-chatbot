@@ -20,7 +20,7 @@ O caminho inteiro, na ordem, para a máquina da demo. As seções seguintes expl
 | `DEV_ROUTES` no `.env` | `0`. Tira do ar `POST /api/dev/seed` e `POST /api/dev/reset` (respondem 404): na máquina pública, qualquer visitante poderia apagar os itens. O `docker-compose.yml` liga as rotas quando a variável falta, então ela precisa estar no `.env` |
 | `TRUST_PROXY` no `.env` | `2`: o Caddy e o nginx do front ficam na frente da API |
 | `VITE_API_MODE` no `.env` | `http`: o front pergunta à API, não ao motor de exemplo do navegador |
-| `VITE_VOICE_MODE` no `.env` | `off`: a demo pública sai sem voz |
+| `VITE_VOICE_MODE` no `.env` | `api`: o "Ouvir" e o microfone passam pela API, que chama o ElevenLabs. Pede `ELEVENLABS_API_KEY` e `ELEVENLABS_VOICE_ID` no mesmo `.env`; sem a chave, deixe `off` |
 | `health` esperado | `{"ok":true,"data":"memory"}`. Certo para a demo: a Lina não usa o banco, só os itens de exemplo usam |
 
 **1. Preparar a máquina** (uma vez, com um usuário que tenha sudo; muitos provedores não deixam entrar como root). O script não precisa do repositório: copie só ele.
@@ -43,7 +43,7 @@ sudo -iu deploy
 ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub   # colar em Settings > Deploy keys, sem escrita
 git clone git@github.com:Nexxus-Hackathon/Hacklab-Glina-chatbot.git app && cd app
 cp .env.example .env
-sed -i 's/^ASK_RATE_LIMIT=.*/ASK_RATE_LIMIT=120/; s/^DEV_ROUTES=.*/DEV_ROUTES=0/; s/^TRUST_PROXY=.*/TRUST_PROXY=2/; s/^VITE_API_MODE=.*/VITE_API_MODE=http/; s/^VITE_VOICE_MODE=.*/VITE_VOICE_MODE=off/' .env
+sed -i 's/^ASK_RATE_LIMIT=.*/ASK_RATE_LIMIT=120/; s/^DEV_ROUTES=.*/DEV_ROUTES=0/; s/^TRUST_PROXY=.*/TRUST_PROXY=2/; s/^VITE_API_MODE=.*/VITE_API_MODE=http/; s/^VITE_VOICE_MODE=.*/VITE_VOICE_MODE=api/' .env
 grep -E '^(ASK_RATE_LIMIT|DEV_ROUTES|TRUST_PROXY|VITE_API_MODE|VITE_VOICE_MODE)=' .env   # confere as cinco linhas da tabela
 bash deploy/vm/deploy.sh
 ```
@@ -199,7 +199,8 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 | `deploy.sh` diz que a API não respondeu à pergunta de teste | O health passou, mas `/api/ask` deu erro (429, 500) ou outro `kind` | O código HTTP, a resposta e o log aparecem na saída; `docker compose logs api` |
 | Página abre, `/api` responde 502 | A API não subiu ou ainda está esperando o banco | `docker compose logs api` |
 | `health` mostra `"data":"memory"` e o banco devia estar ligado | `DATABASE_URL` vazia no `.env`, ou `db` fora de `COMPOSE_PROFILES` | Corrija o `.env` e rode o deploy de novo. Para a demo, `memory` basta |
-| O microfone e o "Ouvir" aparecem na demo | `.env` antigo com `VITE_VOICE_MODE=browser` (a demo pública sai sem voz) | `VITE_VOICE_MODE=off` no `.env` e o deploy de novo |
+| O "Ouvir" lê com a voz do navegador, ou o microfone avisa que não conseguiu ouvir | A API não alcança o serviço de voz: `ELEVENLABS_API_KEY` ou `ELEVENLABS_VOICE_ID` faltando ou erradas (rota responde 501 ou 503), ou o teto do dia acabou | `docker compose logs api \| grep Voice` mostra o motivo (`status 401`, `daily budget`...). Corrija o `.env` e rode o deploy de novo |
+| O microfone e o "Ouvir" não aparecem na demo | `.env` com `VITE_VOICE_MODE=off` | `VITE_VOICE_MODE=api` no `.env` e o deploy de novo (a variável entra no build do front) |
 | Mudei o `.env` e nada mudou | As variáveis `VITE_*` entram no build; as outras, quando o container é recriado | `docker compose up -d --build` |
 | O Docker diz que a porta está em uso | Outra coisa na 8080 ou na 3000 | `WEB_PORT` e `API_PORT` no `.env` (e a porta no Caddyfile). Com outra aplicação na mesma máquina, acrescente um bloco do site da Lina ao Caddyfile que já existe, em vez de trocar o arquivo |
 | A porta do front aparece aberta para fora | O compose publica o front em todas as interfaces por padrão | `WEB_BIND=127.0.0.1` no `.env`: só o Caddy da própria máquina chega no front |

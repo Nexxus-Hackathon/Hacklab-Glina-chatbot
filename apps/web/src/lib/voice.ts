@@ -1,4 +1,3 @@
-import { LIMITS } from "@app/contract";
 import type { Lang } from "@app/contract";
 
 /**
@@ -51,14 +50,8 @@ export function voiceLangs(screen: Lang): { listen: Lang; read: Lang } {
   return { listen: screen, read: ANSWER_LANG };
 }
 
-/** O que o "Ouvir" lê: o texto da resposta e a observação, se houver, até o limite do serviço de voz. */
-export function spokenText(answer: { text: string; note?: string }): string {
-  const text = [answer.text, answer.note].filter(Boolean).join(" ").trim();
-  if (text.length <= LIMITS.speak) return text;
-  const cut = text.slice(0, LIMITS.speak);
-  const space = cut.lastIndexOf(" ");
-  return space > LIMITS.speak / 2 ? cut.slice(0, space) : cut;
-}
+/** O que o "Ouvir" lê de uma resposta. A conta fica no contrato: a API só lê em voz alta o texto que sai dela. */
+export { spokenText } from "@app/contract";
 
 /** Uma voz instalada no navegador, só com o que importa para escolher. */
 export interface VoiceOption {

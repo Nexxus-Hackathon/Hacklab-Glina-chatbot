@@ -29,10 +29,13 @@ Algumas perguntas nem chegam à IA (regras fechadas, `meta.origin = "rule"`):
 | Cloudflare Workers AI (cota gratuita) | `@cf/openai/gpt-oss-20b` | O mesmo, quando a chave está configurada (na demo, não está) | API da Cloudflare | Não: "Cloudflare does not use Customer Content processed by Workers AI to train AI models" | [Data usage](https://developers.cloudflare.com/workers-ai/platform/data-usage/) |
 | Anthropic API | `claude-haiku-5-5` | O mesmo, só quando nomeado em `IA_PROVIDERS` (na demo, vem depois da Groq) | API da Anthropic | Não: "Anthropic may not train models on Customer Content from Services" | [Commercial Terms](https://www.anthropic.com/legal/commercial-terms) |
 | Sentence Transformers | `paraphrase-multilingual-MiniLM-L12-v2` | Embeddings da busca por significado (busca híbrida com BM25) | Dentro do contêiner `ia`, sem rede | Não se aplica: roda localmente | [Model card](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2), Apache 2.0 |
+| ElevenLabs (plano pago Starter) | `eleven_multilingual_v2` e `scribe_v2` | Voz, só com `VITE_VOICE_MODE=api`: ler em voz alta a resposta que o código montou e transcrever a pergunta falada | API do ElevenLabs, chamada pela nossa API | Pode: os termos permitem usar o conteúdo para melhorar o serviço, a menos que a conta desligue isso em "Data use" | [Terms of Use](https://elevenlabs.io/terms-of-use), seções 1(c), 4(c), 4(d) e 4(i) |
 
 Os pesos do `gpt-oss-20b` são abertos, sob Apache 2.0 ([model card](https://huggingface.co/openai/gpt-oss-20b)). A ordem dos provedores vem de `IA_PROVIDERS`; vazio, vale Groq e depois Cloudflare, cada um só com a chave configurada. Cada provedor tem orçamento próprio (`IA_BUDGET_<PROVEDOR>`), e, sem cota, a pergunta passa ao próximo da cadeia ou ao motor de regras. As chaves só chegam ao serviço `ia`; a API e o front nunca as recebem.
 
-Nada que identifique quem pergunta vai ao provedor: a pergunta e os itens candidatos, só. O registro de cada resposta guarda o HMAC da pergunta, nunca o texto. Os documentos e as perguntas de teste são fictícios.
+A voz não decide nada: a transcrição entra como pergunta digitada e passa pelos mesmos detectores e pela mesma conferência, e a leitura recebe o texto já montado. Ao ElevenLabs vão o áudio da pergunta falada e o texto da resposta; a chave fica só na API.
+
+Nada que identifique quem pergunta vai ao provedor de IA: a pergunta e os itens candidatos, só. O registro de cada resposta guarda o HMAC da pergunta, nunca o texto. Os documentos e as perguntas de teste são fictícios.
 
 ## No desenvolvimento
 
@@ -50,6 +53,7 @@ Os termos de todas as ferramentas acima deixam o resultado com quem usa:
 - **Cloudflare:** "You own, and are responsible for, your Customer Content".
 - **Anthropic, na API e no Claude Code:** cede ao usuário os direitos que tiver sobre as saídas.
 - **Google:** "Google won't claim ownership over that content".
+- **ElevenLabs:** "you retain all rights in and to your Output"; o plano pago inclui licença de uso comercial.
 
 Não achamos cláusula que impeça ceder ou licenciar esse resultado à organização do evento. Os modelos abertos usados em execução (`gpt-oss-20b` e o MiniLM) são Apache 2.0, licença permissiva.
 

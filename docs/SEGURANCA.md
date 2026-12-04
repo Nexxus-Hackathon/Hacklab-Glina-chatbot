@@ -32,11 +32,13 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
 - A demo não pede login nem dado pessoal.
 - O registro de cada resposta guarda o HMAC-SHA256 da pergunta, nunca o texto, e o IP truncado (IPv4 /24, IPv6 /48). Só o monitor de segurança vê o IP inteiro, na memória, para contar alertas.
 - O que vai ao provedor de IA é a pergunta e os itens candidatos. Os provedores usados não treinam com esses dados (ver [`IA.md`](IA.md)).
+- Com a voz ligada, o áudio da pergunta falada vai ao ElevenLabs para transcrição e o texto da resposta vai ao mesmo serviço para a leitura. A rota de leitura só aceita o texto de uma resposta que a própria API deu, e a de transcrição, só a gravação da tela (WebM com Opus de até 35 segundos, com a duração lida do arquivo, porque o serviço cobra por segundo). As duas têm teto de uso por dia e por IP: não servem de leitor ou de transcritor para um conteúdo qualquer nem deixam um visitante gastar a cota inteira. A API não guarda o áudio da pergunta, e o log da voz não leva texto nem áudio. O que o ElevenLabs pode fazer com esse conteúdo está em [`IA.md`](IA.md).
 
 ## A máquina e as chaves
 
 - **Chaves:**
   - as chaves dos provedores de IA só chegam ao contêiner `ia`; a API e o front nunca as recebem;
+  - a chave do serviço de voz só chega ao contêiner `api`;
   - variável `VITE_*` vai para o navegador e não leva segredo;
   - o histórico do repositório foi varrido com gitleaks antes da publicação, em todas as branches, sem nenhum segredo encontrado.
 - **Rede da demo** ([`DEPLOY.md`](DEPLOY.md)):

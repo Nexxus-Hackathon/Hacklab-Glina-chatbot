@@ -65,7 +65,8 @@ export function textsOf(body: unknown, maxChars = 5000, depth = 3): string[] {
   const out: string[] = [];
   let used = 0;
   const walk = (value: unknown, level: number): void => {
-    if (used >= maxChars) return;
+    // áudio (o corpo de /voice/transcribe) não tem texto para olhar
+    if (used >= maxChars || Buffer.isBuffer(value)) return;
     if (typeof value === "string") {
       const text = value.slice(0, maxChars - used);
       used += text.length;
