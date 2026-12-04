@@ -89,6 +89,17 @@ Somando por grupo, como a seção "Totais por grupo" da avaliação:
 - Na segunda rodada, "Posso resgatar em bitcoin?" (V5) recebeu o prazo do item 7.2, com o trecho literal, em vez de "não sei": o item não trata de bitcoin, e a métrica conta isso como regra inventada. Na primeira, a mesma pergunta deu "não sei". A conferência do código garante trecho literal e vigente, não que o item trate do assunto ([`IA.md`](IA.md#limites)).
 - Com `openai/gpt-oss-20b` na Groq, a mesma medição ficou no placar do motor de regras porque 45 das 54 perguntas que iriam à IA caíram na reserva por limite de requisições do provedor: o resultado não mede o modelo ([`IA.md`](IA.md#medições)).
 
+### Na versão publicada, contra a demo
+
+As 119 perguntas, por HTTP contra a demo pública (`--url https://lina.nexxus.earth/api`), com a cadeia `groq, anthropic`, em 04/12/2026, depois que a forma do pedido fora da base ("resgatar em bitcoin") virou regra fechada:
+
+| Rodada | Commit | Acerto | Regra inventada | Origem (regra / IA / reserva) | Modelos que responderam | p50 / p95 |
+|---|---|---|---|---|---|---|
+| 1ª | `f862880` | 119/119 | 0/119 | 67 / 52 / 0 | `openai/gpt-oss-20b` e `claude-haiku-5-5` | 138 ms / 1.529 ms |
+| 2ª | `f30e65d` | 119/119 | 0/119 | 67 / 52 / 0 | `claude-haiku-5-5` | 146 ms / 1.629 ms |
+
+Nas duas, todos os conjuntos fecham: placar 32/32, relatório do motor 20/20, kit 12/12, variantes 8/8, polaridade 7/7, H01–H25 25/25 e H26–H40 15/15.
+
 Para avaliar uma API no ar por HTTP:
 
 ```bash
