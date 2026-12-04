@@ -14,8 +14,8 @@ O caminho inteiro, na ordem, para a máquina da demo. As seções seguintes expl
 
 | O quê | Valor |
 |---|---|
-| IP da máquina | `[PREENCHER: IP da máquina]` |
-| Domínio | `[PREENCHER: domínio do time]`, ou o IP com hífens no lugar dos pontos e `.sslip.io` no fim enquanto não houver domínio (`203.0.113.10` vira `203-0-113-10.sslip.io`) |
+| IP da máquina | `<IP da máquina>` |
+| Domínio | `<domínio do time>`, ou o IP com hífens no lugar dos pontos e `.sslip.io` no fim enquanto não houver domínio (`203.0.113.10` vira `203-0-113-10.sslip.io`) |
 | `ASK_RATE_LIMIT` no `.env` | `120`. O placar do gabarito manda 32 perguntas de uma vez, e quem está na mesma rede Wi-Fi sai pelo mesmo IP e divide o mesmo limite. Com o valor do `.env.example` (32), uma pergunta no chat no mesmo minuto já faz o placar pausar no palco |
 | `DEV_ROUTES` no `.env` | `0`. Tira do ar `POST /api/dev/seed` e `POST /api/dev/reset` (respondem 404): na máquina pública, qualquer visitante poderia apagar os itens. O `docker-compose.yml` liga as rotas quando a variável falta, então ela precisa estar no `.env` |
 | `TRUST_PROXY` no `.env` | `2`: o Caddy e o nginx do front ficam na frente da API |
@@ -26,15 +26,15 @@ O caminho inteiro, na ordem, para a máquina da demo. As seções seguintes expl
 **1. Preparar a máquina** (uma vez, com um usuário que tenha sudo; muitos provedores não deixam entrar como root). O script não precisa do repositório: copie só ele.
 
 ```bash
-scp deploy/vm/setup.sh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina]:     # da sua máquina, na pasta do repositório
-ssh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina] sudo bash setup.sh
+scp deploy/vm/setup.sh <usuário com sudo>@<IP da máquina>:     # da sua máquina, na pasta do repositório
+ssh <usuário com sudo>@<IP da máquina> sudo bash setup.sh
 ```
 
-Os passos 2 e 3 também rodam na máquina, com esse usuário: `ssh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina]`.
+Os passos 2 e 3 também rodam na máquina, com esse usuário: `ssh <usuário com sudo>@<IP da máquina>`.
 
 Instala o Docker, o Caddy e cria o usuário `deploy` no grupo `docker`. Pode rodar de novo sem estragar nada. Se o apt da máquina não tiver o pacote do Caddy, o script avisa, mostra onde está a instalação manual e segue.
 
-No firewall do provedor (security group), libere só as portas 22, 80 e 443 e deixe a 8080 bloqueada. O front publica a 8080 em todas as interfaces, e as regras de iptables do Docker passam por cima do `ufw` da própria máquina: só o firewall do provedor fecha essa porta. Aberta, uma chamada direta a `http://[PREENCHER: IP da máquina]:8080/api/ask` passa por um proxy só (o nginx), e com `TRUST_PROXY=2` quem pergunta escolhe o próprio IP no `X-Forwarded-For` e escapa do limite por IP.
+No firewall do provedor (security group), libere só as portas 22, 80 e 443 e deixe a 8080 bloqueada. O front publica a 8080 em todas as interfaces, e as regras de iptables do Docker passam por cima do `ufw` da própria máquina: só o firewall do provedor fecha essa porta. Aberta, uma chamada direta a `http://<IP da máquina>:8080/api/ask` passa por um proxy só (o nginx), e com `TRUST_PROXY=2` quem pergunta escolhe o próprio IP no `X-Forwarded-For` e escapa do limite por IP.
 
 **2. Clonar e subir** (como `deploy`, na máquina). Repositório privado: uma chave só de leitura em Settings > Deploy keys.
 
@@ -50,10 +50,10 @@ bash deploy/vm/deploy.sh
 
 O deploy termina com `No ar: {"ok":true,"data":"memory"}` e `A Lina respondeu à pergunta de teste.`
 
-**3. HTTPS** (de volta ao usuário com sudo: `exit` sai do `deploy`). Troque `[PREENCHER: domínio]` pelo domínio ou pelo endereço do sslip.io da tabela (`203-0-113-10.sslip.io` para o IP `203.0.113.10`), que aponta para o IP sem registrar nada. O Caddy tira o certificado do sslip.io como de qualquer domínio, desde que as portas 80 e 443 estejam abertas.
+**3. HTTPS** (de volta ao usuário com sudo: `exit` sai do `deploy`). Troque `<domínio>` pelo domínio ou pelo endereço do sslip.io da tabela (`203-0-113-10.sslip.io` para o IP `203.0.113.10`), que aponta para o IP sem registrar nada. O Caddy tira o certificado do sslip.io como de qualquer domínio, desde que as portas 80 e 443 estejam abertas.
 
 ```bash
-sed 's/exemplo.com, www.exemplo.com/[PREENCHER: domínio]/' /home/deploy/app/deploy/vm/Caddyfile | sudo tee /etc/caddy/Caddyfile
+sed 's/exemplo.com, www.exemplo.com/<domínio>/' /home/deploy/app/deploy/vm/Caddyfile | sudo tee /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
@@ -62,10 +62,10 @@ O widget colado num site com HTTPS só carrega se a Lina também estiver em HTTP
 **4. Conferir de fora** (da sua máquina, não da máquina da demo).
 
 ```bash
-curl https://[PREENCHER: domínio]/api/health
-curl -s -X POST https://[PREENCHER: domínio]/api/ask -H 'Content-Type: application/json' \
+curl https://<domínio>/api/health
+curl -s -X POST https://<domínio>/api/ask -H 'Content-Type: application/json' \
   -d '{"question":"Qual o prazo para pedir o resgate?"}' | grep -o '"kind":"[a-z]*"'    # espera "kind":"answered"
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://[PREENCHER: domínio]/api/dev/reset   # espera 404
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://<domínio>/api/dev/reset   # espera 404
 ```
 
 Depois abra o link no celular, pelo 4G, e rode o placar uma vez: 32/32 sem pausa.
@@ -73,7 +73,7 @@ Depois abra o link no celular, pelo 4G, e rode o placar uma vez: 32/32 sem pausa
 **5. Deploy em um clique** (da sua máquina, com o `gh`). O par `deploy_key` é outro, só para o GitHub Actions entrar na máquina: ver a seção 4.
 
 ```bash
-gh secret set DEPLOY_HOST -b "[PREENCHER: IP da máquina]"
+gh secret set DEPLOY_HOST -b "<IP da máquina>"
 gh secret set DEPLOY_USER -b deploy
 gh secret set DEPLOY_SSH_KEY < deploy_key
 gh secret set DEPLOY_KNOWN_HOSTS < known_hosts
@@ -159,11 +159,11 @@ A chave do GitHub só consegue rodar o deploy. O usuário `deploy` está no grup
 ssh-keygen -t ed25519 -f deploy_key -N "" -C "github-actions-deploy"
 # O usuário deploy não tem senha, então o ssh-copy-id não entra: quem tem sudo acrescenta a linha.
 { printf 'command="bash /home/deploy/app/deploy/vm/ci-deploy.sh",restrict '; cat deploy_key.pub; } |
-  ssh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina] 'sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh &&
+  ssh <usuário com sudo>@<IP da máquina> 'sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh &&
   sudo tee -a /home/deploy/.ssh/authorized_keys >/dev/null &&
   sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys'
 # A chave pública da própria máquina, para o workflow recusar outra no lugar dela.
-ssh-keyscan -t ed25519 [PREENCHER: IP da máquina] > known_hosts
+ssh-keyscan -t ed25519 <IP da máquina> > known_hosts
 ```
 
 Confira a impressão digital de `known_hosts` (`ssh-keygen -lf known_hosts`) com a que a máquina mostra (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, nela).
@@ -184,7 +184,7 @@ Apague `deploy_key` da sua máquina depois de colar no GitHub.
 ## 5. Conferir
 
 ```bash
-curl https://[PREENCHER: domínio]/api/health
+curl https://<domínio>/api/health
 ```
 
 A resposta diz o que está no ar: `{"ok":true,"data":"postgres"}` ou `{"ok":true,"data":"memory"}`. Com `memory`, os itens de exemplo somem a cada deploy; a Lina não usa o banco, então para a demo `memory` está certo.
