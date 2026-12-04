@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import { LIMITS } from "@app/contract";
 import type { Lang } from "@app/contract";
+import { webmOpusSeconds } from "./webm";
 
 /**
  * O SERVIÇO DE VOZ. As rotas /voice/speak e /voice/transcribe chamam o ElevenLabs daqui, com a chave que só a API
  * conhece. A rota é pública e cada pedido gasta a cota do plano, então:
  * - só é lido em voz alta o texto de uma resposta que a própria API deu (SpokenAnswers);
  * - o áudio de uma frase já lida fica na memória, e a mesma frase não é pedida duas vezes;
- * - há um teto de caracteres por dia, para todos e para cada IP, e um teto de transcrições por dia;
+ * - a pergunta falada tem de ser a gravação que a tela faz (WebM com Opus, até 35 s): a duração é lida do arquivo
+ *   antes de ele ir ao serviço, que cobra por segundo (webm.ts);
+ * - há um teto por dia, para todos e para cada IP: caracteres lidos e segundos de áudio transcritos;
  * - cada chamada tem tempo máximo, e só algumas correm ao mesmo tempo.
  * Nada do que é lido ou dito vai para o log.
  */
@@ -51,20 +54,31 @@ export class VoiceUnavailable extends Error {
   }
 }
 
+/** O áudio mandado não é a gravação que a tela faz: outro formato, outro codec ou longo demais. */
+export class VoiceRejected extends Error {
+  constructor(readonly reason: string) {
+    super(`voice rejected: ${reason}`);
+    this.name = "VoiceRejected";
+  }
+}
+
 /** O que as rotas de voz precisam. `canSpeak` é falso enquanto a voz não foi escolhida (ELEVENLABS_VOICE_ID). */
 export interface VoiceService {
   readonly canSpeak: boolean;
   /** O áudio (audio/mpeg) do texto. `who` é quem pede (o IP), para o teto de cada um. */
   speak(text: string, lang: Lang, who?: string): Promise<Buffer>;
-  /** O que foi dito no áudio gravado. `type` é o Content-Type do pedido (audio/webm). */
-  transcribe(audio: Buffer, type: string, lang: Lang): Promise<string>;
+  /** O que foi dito no áudio gravado (WebM com Opus). `who` é quem pede (o IP), para o teto de cada um. */
+  transcribe(audio: Buffer, lang: Lang, who?: string): Promise<string>;
 }
 
 /** Token do serviço de voz. Sem ele no módulo, o controller responde 501. */
 export const VOICE_SERVICE = Symbol("VOICE_SERVICE");
 
-/** O maior áudio aceito em /voice/transcribe: 30 s de gravação do navegador ficam bem abaixo disso. */
+/** O maior áudio aceito em /voice/transcribe: 30 s de gravação do navegador, em estéreo, ficam em cerca de 500 kB. */
 export const VOICE_AUDIO_LIMIT = "1mb";
+
+/** A gravação mais longa aceita, em segundos: a tela para de ouvir aos 30 s. */
+export const VOICE_MAX_SECONDS = 35;
 
 export const VOICE_DEFAULTS = {
   url: "https://api.elevenlabs.io",
@@ -73,10 +87,11 @@ export const VOICE_DEFAULTS = {
   timeoutMs: 12_000,
   dailyChars: 10_000,
   dailyCharsPerIp: 3_000,
-  dailyTranscripts: 300,
+  dailyAudioSeconds: 1_800,
+  dailyAudioSecondsPerIp: 300,
   maxConcurrent: 6,
   cacheBytes: 32 * 1024 * 1024,
-  /** Quantos IPs o teto por IP acompanha num dia. Passou disso, IP novo fica sem leitura até o dia virar. */
+  /** Quantos IPs o teto por IP acompanha num dia. Passou disso, IP novo fica sem voz até o dia virar. */
   maxTracked: 10_000,
 } as const;
 
@@ -92,8 +107,10 @@ export interface ElevenLabsOptions {
   dailyChars?: number;
   /** Caracteres lidos por dia para cada IP (a memória não conta). */
   dailyCharsPerIp?: number;
-  /** Transcrições por dia. */
-  dailyTranscripts?: number;
+  /** Segundos de áudio transcritos por dia, somando todo mundo. */
+  dailyAudioSeconds?: number;
+  /** Segundos de áudio transcritos por dia para cada IP. */
+  dailyAudioSecondsPerIp?: number;
   /** Chamadas ao serviço correndo ao mesmo tempo. */
   maxConcurrent?: number;
   cacheBytes?: number;
@@ -114,6 +131,9 @@ const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 /** Só os modelos v2.5 aceitam o idioma forçado; o multilingual v2 recusa o campo e reconhece o idioma pelo texto. */
 const takesLanguage = (model: string): boolean => model.endsWith("_v2_5");
 
+/** O que o teto do dia conta: caracteres lidos e segundos de áudio transcritos. */
+type Spent = "chars" | "seconds";
+
 /** Falha em que o serviço não chegou a trabalhar: o que foi descontado do teto volta. */
 const notCharged = (error: unknown): boolean => error instanceof VoiceUnavailable && (error.reason === "network" || error.reason.startsWith("status "));
 
@@ -126,7 +146,8 @@ export class ElevenLabsVoice implements VoiceService {
   private readonly timeoutMs: number;
   private readonly dailyChars: number;
   private readonly dailyCharsPerIp: number;
-  private readonly dailyTranscripts: number;
+  private readonly dailyAudioSeconds: number;
+  private readonly dailyAudioSecondsPerIp: number;
   private readonly maxConcurrent: number;
   private readonly cacheBytes: number;
   private readonly fetch: typeof fetch;
@@ -141,8 +162,9 @@ export class ElevenLabsVoice implements VoiceService {
   private active = 0;
   private day = "";
   private chars = 0;
-  private transcripts = 0;
-  private readonly charsBy = new Map<string, number>();
+  private seconds = 0;
+  /** O que cada IP já gastou hoje. */
+  private readonly usedBy = new Map<string, Record<Spent, number>>();
 
   constructor(options: ElevenLabsOptions) {
     this.apiKey = options.apiKey;
@@ -153,7 +175,8 @@ export class ElevenLabsVoice implements VoiceService {
     this.timeoutMs = options.timeoutMs ?? VOICE_DEFAULTS.timeoutMs;
     this.dailyChars = options.dailyChars ?? VOICE_DEFAULTS.dailyChars;
     this.dailyCharsPerIp = options.dailyCharsPerIp ?? VOICE_DEFAULTS.dailyCharsPerIp;
-    this.dailyTranscripts = options.dailyTranscripts ?? VOICE_DEFAULTS.dailyTranscripts;
+    this.dailyAudioSeconds = options.dailyAudioSeconds ?? VOICE_DEFAULTS.dailyAudioSeconds;
+    this.dailyAudioSecondsPerIp = options.dailyAudioSecondsPerIp ?? VOICE_DEFAULTS.dailyAudioSecondsPerIp;
     this.maxConcurrent = options.maxConcurrent ?? VOICE_DEFAULTS.maxConcurrent;
     this.cacheBytes = options.cacheBytes ?? VOICE_DEFAULTS.cacheBytes;
     this.fetch = options.fetch ?? fetch;
@@ -174,7 +197,8 @@ export class ElevenLabsVoice implements VoiceService {
       timeoutMs: positive(env.VOICE_TIMEOUT_MS, VOICE_DEFAULTS.timeoutMs),
       dailyChars: positive(env.VOICE_DAILY_CHARS, VOICE_DEFAULTS.dailyChars),
       dailyCharsPerIp: positive(env.VOICE_DAILY_CHARS_PER_IP, VOICE_DEFAULTS.dailyCharsPerIp),
-      dailyTranscripts: positive(env.VOICE_DAILY_TRANSCRIPTS, VOICE_DEFAULTS.dailyTranscripts),
+      dailyAudioSeconds: positive(env.VOICE_DAILY_AUDIO_SECONDS, VOICE_DEFAULTS.dailyAudioSeconds),
+      dailyAudioSecondsPerIp: positive(env.VOICE_DAILY_AUDIO_SECONDS_PER_IP, VOICE_DEFAULTS.dailyAudioSecondsPerIp),
       maxConcurrent: positive(env.VOICE_MAX_CONCURRENT, VOICE_DEFAULTS.maxConcurrent),
       log,
     });
@@ -207,7 +231,7 @@ export class ElevenLabsVoice implements VoiceService {
   private async read(key: string, text: string, lang: string, who: string): Promise<Buffer> {
     const leave = this.enter("speak");
     try {
-      this.spendChars(text.length, who);
+      this.spend("speak", "chars", text.length, who);
       const started = this.now();
       const body: Record<string, string> = { text, model_id: this.ttsModel };
       if (lang) body.language_code = lang;
@@ -220,7 +244,7 @@ export class ElevenLabsVoice implements VoiceService {
         });
         audio = Buffer.from(await this.body("speak", () => res.arrayBuffer()));
       } catch (error) {
-        if (notCharged(error)) this.refundChars(text.length, who);
+        if (notCharged(error)) this.refund("chars", text.length, who);
         throw error;
       }
       if (audio.length === 0) throw this.failed("speak", "empty audio");
@@ -232,29 +256,38 @@ export class ElevenLabsVoice implements VoiceService {
     }
   }
 
-  async transcribe(audio: Buffer, type: string, lang: Lang): Promise<string> {
+  async transcribe(audio: Buffer, lang: Lang, who = ""): Promise<string> {
+    // a duração vem do próprio arquivo, antes de qualquer gasto: o serviço cobra por segundo de áudio
+    const length = webmOpusSeconds(audio, VOICE_MAX_SECONDS);
+    if (length === null) {
+      this.log(`transcribe refused: not a webm/opus recording bytes=${audio.length}`);
+      throw new VoiceRejected("not a recording");
+    }
+    if (length > VOICE_MAX_SECONDS) {
+      this.log(`transcribe refused: too long bytes=${audio.length}`);
+      throw new VoiceRejected("too long");
+    }
+    const billed = Math.max(1, Math.ceil(length));
     const leave = this.enter("transcribe");
     try {
-      this.today();
-      if (this.transcripts + 1 > this.dailyTranscripts) throw this.failed("transcribe", "daily budget");
-      this.transcripts += 1;
+      this.spend("transcribe", "seconds", billed, who);
       const started = this.now();
       const form = new FormData();
       form.set("model_id", this.sttModel);
       form.set("language_code", lang);
       // sem "(risos)" e "(música)" no meio da pergunta
       form.set("tag_audio_events", "false");
-      form.set("file", new Blob([new Uint8Array(audio)], { type: type.split(";")[0]?.trim() || "audio/webm" }), "pergunta.webm");
+      form.set("file", new Blob([new Uint8Array(audio)], { type: "audio/webm" }), "pergunta.webm");
       let data: { text?: unknown };
       try {
         const res = await this.call("transcribe", "/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": this.apiKey }, body: form });
         data = await this.body("transcribe", () => res.json() as Promise<{ text?: unknown }>);
       } catch (error) {
-        if (notCharged(error)) this.transcripts -= 1;
+        if (notCharged(error)) this.refund("seconds", billed, who);
         throw error;
       }
       const text = typeof data?.text === "string" ? data.text.replace(/\s+/g, " ").trim().slice(0, LIMITS.question) : "";
-      this.log(`transcribe bytes=${audio.length} chars=${text.length} ms=${this.now() - started}`);
+      this.log(`transcribe bytes=${audio.length} seconds=${billed} chars=${text.length} ms=${this.now() - started}`);
       return text;
     } finally {
       leave();
@@ -276,27 +309,34 @@ export class ElevenLabsVoice implements VoiceService {
     if (today === this.day) return;
     this.day = today;
     this.chars = 0;
-    this.transcripts = 0;
-    this.charsBy.clear();
+    this.seconds = 0;
+    this.usedBy.clear();
   }
 
-  /** Desconta a leitura do teto do dia, o de todos e o de quem pede, ou recusa. */
-  private spendChars(amount: number, who: string): void {
+  /** Desconta do teto do dia, o de todos e o de quem pede, ou recusa. */
+  private spend(route: string, what: Spent, amount: number, who: string): void {
     this.today();
-    const mine = this.charsBy.get(who) ?? 0;
-    const untracked = !this.charsBy.has(who) && this.charsBy.size >= VOICE_DEFAULTS.maxTracked;
-    if (this.chars + amount > this.dailyChars || mine + amount > this.dailyCharsPerIp || untracked) throw this.failed("speak", "daily budget");
-    this.chars += amount;
-    this.charsBy.set(who, mine + amount);
+    const mine = this.usedBy.get(who) ?? (this.usedBy.size < VOICE_DEFAULTS.maxTracked ? { chars: 0, seconds: 0 } : null);
+    const [total, limit, limitEach] = what === "chars" ? [this.chars, this.dailyChars, this.dailyCharsPerIp] : [this.seconds, this.dailyAudioSeconds, this.dailyAudioSecondsPerIp];
+    if (!mine || total + amount > limit || mine[what] + amount > limitEach) throw this.failed(route, "daily budget");
+    this[what] += amount;
+    mine[what] += amount;
+    this.usedBy.set(who, mine);
   }
 
-  private refundChars(amount: number, who: string): void {
-    this.chars = Math.max(0, this.chars - amount);
-    this.charsBy.set(who, Math.max(0, (this.charsBy.get(who) ?? 0) - amount));
+  private refund(what: Spent, amount: number, who: string): void {
+    this[what] = Math.max(0, this[what] - amount);
+    const mine = this.usedBy.get(who);
+    if (mine) mine[what] = Math.max(0, mine[what] - amount);
   }
 
   private keep(key: string, audio: Buffer): void {
     if (audio.length > this.cacheBytes) return;
+    const before = this.cache.get(key);
+    if (before) {
+      this.cache.delete(key);
+      this.cached -= before.length;
+    }
     this.cache.set(key, audio);
     this.cached += audio.length;
     for (const [oldest, bytes] of this.cache) {
@@ -331,8 +371,8 @@ export class ElevenLabsVoice implements VoiceService {
   private async body<T>(route: string, read: () => Promise<T>): Promise<T> {
     try {
       return await read();
-    } catch {
-      throw this.failed(route, "unreadable answer");
+    } catch (error) {
+      throw this.failed(route, error instanceof Error && error.name === "TimeoutError" ? "timeout" : "unreadable answer");
     }
   }
 }

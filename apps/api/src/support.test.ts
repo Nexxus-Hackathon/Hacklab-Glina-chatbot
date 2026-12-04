@@ -6,6 +6,9 @@ import { FeedbackController, HandoffController, NO_VOICE_TEXT, VoiceController }
 import { RateLimiter } from "./rate-limit";
 import { SupportDesk, quoted } from "./support";
 import { askController } from "./testing";
+import { SpokenAnswers } from "./voice";
+import type { VoiceService } from "./voice";
+import { webmOpus } from "./voice.fixture";
 
 // Os registros escrevem no log; nos testes, só atrapalham a saída.
 Logger.overrideLogger(false);
@@ -165,6 +168,28 @@ test("De onde vem a voz: sem serviço de voz ligado, as rotas da API respondem 5
     status: HttpStatus.NOT_IMPLEMENTED,
     body: { statusCode: 501, message: NO_VOICE_TEXT },
   });
+});
+
+test("De onde vem a voz: com a chave e sem a voz escolhida, o microfone funciona e o Ouvir responde 501", async () => {
+  const heard: string[] = [];
+  const half: VoiceService = {
+    canSpeak: false,
+    speak: () => Promise.reject(new Error("não deve ser chamado")),
+    transcribe: (_audio, lang, who) => {
+      heard.push(`${lang} ${who}`);
+      return Promise.resolve("Posso resgatar?");
+    },
+  };
+  const spoken = new SpokenAnswers();
+  spoken.remember("Ainda não.");
+  const voice = new VoiceController(undefined, half, spoken);
+  assert.deepEqual(failure(() => voice.speak({ text: "Ainda não.", lang: "pt" })), {
+    status: HttpStatus.NOT_IMPLEMENTED,
+    body: { statusCode: 501, message: NO_VOICE_TEXT },
+  });
+  const audio = webmOpus(50);
+  assert.deepEqual(await voice.transcribe("pt", "audio/webm", String(audio.length), undefined, "198.51.100.7", audio), { text: "Posso resgatar?", lang: "pt" });
+  assert.deepEqual(heard, ["pt 198.51.100.7"]);
 });
 
 test("De onde vem a voz: pedido sem áudio, idioma desconhecido ou texto vazio responde 400", () => {

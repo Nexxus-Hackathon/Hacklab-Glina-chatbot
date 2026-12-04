@@ -51,8 +51,10 @@ export function configureApp(app: NestExpressApplication): void {
   app.set("trust proxy", Number.parseInt(process.env.TRUST_PROXY ?? "0", 10) || false);
   // antes das rotas: vale também para caminho que não existe (varredura)
   app.use(securityMiddleware(app.get<SecurityMonitor>(SECURITY_MONITOR)));
-  // o áudio da pergunta falada (POST /voice/transcribe) chega inteiro, em bytes; maior que o limite, 413
-  app.useBodyParser("raw", { type: "audio/*", limit: VOICE_AUDIO_LIMIT });
-  app.setGlobalPrefix("api");
+  // antes do leitor de áudio: o 413 dele também sai com os cabeçalhos de CORS
   app.enableCors();
+  // o áudio da pergunta falada (POST /voice/transcribe) chega inteiro, em bytes; maior que o limite, 413. Corpo
+  // comprimido não é aceito: um arquivo pequeno não vira 1 MB na memória
+  app.useBodyParser("raw", { type: "audio/webm", limit: VOICE_AUDIO_LIMIT, inflate: false });
+  app.setGlobalPrefix("api");
 }

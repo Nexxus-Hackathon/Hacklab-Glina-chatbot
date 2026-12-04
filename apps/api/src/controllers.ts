@@ -15,7 +15,7 @@ import type { LogSink } from "./security/log";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { suspiciousInText } from "./security/patterns";
 import { SUPPORT_DESK, SupportDesk } from "./support";
-import { SPOKEN_ANSWERS, SpokenAnswers, VOICE_SERVICE, VoiceUnavailable } from "./voice";
+import { SPOKEN_ANSWERS, SpokenAnswers, VOICE_SERVICE, VoiceRejected, VoiceUnavailable } from "./voice";
 import type { VoiceService } from "./voice";
 
 /**
@@ -214,8 +214,15 @@ function noVoiceService(): never {
   throw new HttpException(error, HttpStatus.NOT_IMPLEMENTED);
 }
 
-/** Falha do serviço de voz vira 503 no formato do contrato; qualquer outro erro segue como está. */
+/** A resposta de /voice/transcribe a um áudio que não é a gravação da tela (WebM com Opus, até 35 s). */
+export const NOT_A_RECORDING_TEXT = "Body must be a recording of up to 35 seconds (audio/webm with Opus).";
+
+/**
+ * Falha do serviço de voz vira 503 no formato do contrato, e áudio que não é a gravação da tela, 400; qualquer outro
+ * erro segue como está.
+ */
 function voiceDown(error: unknown): never {
+  if (error instanceof VoiceRejected) throw new BadRequestException(NOT_A_RECORDING_TEXT);
   if (!(error instanceof VoiceUnavailable)) throw error;
   const down: ApiError = { statusCode: HttpStatus.SERVICE_UNAVAILABLE, message: VOICE_DOWN_TEXT };
   throw new HttpException(down, HttpStatus.SERVICE_UNAVAILABLE);
@@ -248,12 +255,12 @@ export class VoiceController {
   ): Promise<Transcript> {
     limited(this.limits, "voice", ip);
     if (lang !== "pt" && lang !== "en") throw new BadRequestException('lang must be "pt" or "en".');
-    const hasAudio = (type ?? "").toLowerCase().startsWith("audio/") && (Number(length) > 0 || Boolean(chunked));
+    const hasAudio = (type ?? "").toLowerCase().startsWith("audio/webm") && (Number(length) > 0 || Boolean(chunked));
     if (!hasAudio) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
     if (!this.voice) noVoiceService();
     // o corpo chega inteiro, em bytes, pelo leitor de áudio ligado em configureApp
     if (!Buffer.isBuffer(audio) || audio.length === 0) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
-    return this.voice.transcribe(audio, type ?? "audio/webm", lang).then((text) => ({ text, lang }), voiceDown);
+    return this.voice.transcribe(audio, lang, ip).then((text) => ({ text, lang }), voiceDown);
   }
 
   /** Corpo: SpeakRequest. Responde o áudio do texto (audio/mpeg). */

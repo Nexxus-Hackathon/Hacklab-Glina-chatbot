@@ -9,13 +9,14 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import { spokenText } from "@app/contract";
 import type { Answer, ApiError, Transcript } from "@app/contract";
 import { AppModule, configureApp } from "./app.module";
-import { NOT_AN_ANSWER_TEXT, VOICE_DOWN_TEXT } from "./controllers";
+import { NOT_AN_ANSWER_TEXT, NOT_A_RECORDING_TEXT, VOICE_DOWN_TEXT } from "./controllers";
+import { chromeRecording, webmOpus } from "./voice.fixture";
 
 /**
  * AS ROTAS DE VOZ, DE PONTA A PONTA. A API inteira sobe na própria máquina, como em main.ts, e fala com um ElevenLabs
  * de mentira, também na própria máquina (ELEVENLABS_URL): sem rede. Confere que só a resposta dada pelo /ask é lida,
- * que o áudio chega inteiro à rota, que a resposta sai como audio/mpeg e que a falha do serviço vira 503 no formato
- * do contrato.
+ * que só a gravação da tela (WebM com Opus, até 35 s) chega ao serviço, inteira, que a resposta sai como audio/mpeg e
+ * que a falha do serviço vira 503 no formato do contrato.
  */
 
 const MP3 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 21, 7, 7]);
@@ -45,11 +46,9 @@ before(async () => {
       const body = Buffer.concat(chunks);
       const key = req.headers["xi-api-key"];
       calls.push({ path: req.url ?? "", key: typeof key === "string" ? key : undefined, type: req.headers["content-type"] ?? "", body });
-      if (req.url === "/v1/text-to-speech/voz-da-lina") {
-        if (down) {
-          res.writeHead(500, { "Content-Type": "application/json" }).end('{"detail":"erro do serviço"}');
-          return;
-        }
+      if (down) {
+        res.writeHead(500, { "Content-Type": "application/json" }).end('{"detail":"erro do serviço"}');
+      } else if (req.url === "/v1/text-to-speech/voz-da-lina") {
         res.writeHead(200, { "Content-Type": "audio/mpeg" }).end(MP3);
       } else if (req.url === "/v1/speech-to-text") {
         res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ language_code: "por", text: " Posso pedir o resgate\ncom 20 dias? ", words: [] }));
@@ -93,7 +92,7 @@ async function answerText(question: string): Promise<string> {
   assert.equal(res.status, 200);
   return spokenText((await res.json()) as Answer);
 }
-const transcribe = (audio: Uint8Array<ArrayBuffer>, type = "audio/webm") => fetch(`${base}/voice/transcribe?lang=pt`, { method: "POST", headers: { "Content-Type": type }, body: audio });
+const transcribe = (audio: Uint8Array, type = "audio/webm") => fetch(`${base}/voice/transcribe?lang=pt`, { method: "POST", headers: { "Content-Type": type }, body: new Uint8Array(audio) });
 
 test("Ouvir a resposta: POST /api/voice/speak devolve o áudio da resposta da Lina como audio/mpeg", async () => {
   const text = await answerText("Posso pedir o resgate com 20 dias?");
@@ -128,7 +127,7 @@ test("Só lê o que a Lina respondeu: texto que não é de nenhuma resposta rece
 
 test("Ditar a pergunta: POST /api/voice/transcribe manda o áudio inteiro ao serviço e devolve { text, lang }", async () => {
   const start = calls.length;
-  const audio = new Uint8Array(4096).map((_, i) => (i * 31) % 251);
+  const audio = chromeRecording();
   const res = await transcribe(audio, "audio/webm;codecs=opus");
   assert.equal(res.status, 200);
   const body = (await res.json()) as Transcript;
@@ -138,7 +137,7 @@ test("Ditar a pergunta: POST /api/voice/transcribe manda o áudio inteiro ao ser
   assert.equal(call?.path, "/v1/speech-to-text");
   assert.equal(call?.key, KEY);
   assert.match(call!.type, /^multipart\/form-data; boundary=/);
-  assert.ok(call!.body.includes(Buffer.from(audio)), "o áudio chega ao serviço byte a byte");
+  assert.ok(call!.body.includes(audio), "o áudio chega ao serviço byte a byte");
   assert.ok(call!.body.includes('name="model_id"') && call!.body.includes("scribe_v2"));
 });
 
@@ -154,6 +153,37 @@ test("Serviço fora do ar, 503: o erro do serviço vira 503 no formato do contra
   }
   // o serviço voltou: a mesma resposta é lida, e a falha não gastou o teto
   assert.equal((await speak(text)).status, 200);
+});
+
+test("Serviço fora do ar, 503: a pergunta falada também recebe 503, e volta quando o serviço volta", async () => {
+  down = true;
+  try {
+    const res = await transcribe(webmOpus(150));
+    assert.equal(res.status, 503);
+    assert.deepEqual((await res.json()) as ApiError, { statusCode: 503, message: VOICE_DOWN_TEXT });
+  } finally {
+    down = false;
+  }
+  assert.equal((await transcribe(webmOpus(150))).status, 200);
+});
+
+test("Áudio que não é a gravação da tela: outro conteúdo, outro codec ou mais de 35 s recebe 400 e não chega ao serviço", async () => {
+  const start = calls.length;
+  const refused = [
+    new Uint8Array(4096).map((_, i) => (i * 31) % 251),
+    webmOpus(150, { codec: "A_VORBIS" }),
+    // 10 minutos em menos de 200 kB
+    webmOpus(10_000, { toc: 0x18, packetBytes: 2 }),
+  ];
+  for (const audio of refused) {
+    const res = await transcribe(audio);
+    assert.equal(res.status, 400);
+    assert.deepEqual((await res.json()) as ApiError, { statusCode: 400, message: NOT_A_RECORDING_TEXT, error: "Bad Request" });
+  }
+  assert.equal(calls.length, start);
+  // no limite: 35 s passam
+  assert.equal((await transcribe(webmOpus(1750))).status, 200);
+  assert.equal(calls.length, start + 1);
 });
 
 test("Áudio grande demais: mais de 1 MB responde 413 sem chamar o serviço", async () => {

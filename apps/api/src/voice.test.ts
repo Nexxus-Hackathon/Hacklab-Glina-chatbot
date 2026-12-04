@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ElevenLabsVoice, SpokenAnswers, VoiceUnavailable } from "./voice";
+import { ElevenLabsVoice, SpokenAnswers, VoiceRejected, VoiceUnavailable } from "./voice";
 import type { ElevenLabsOptions } from "./voice";
+import { chromeRecording, webmOpus } from "./voice.fixture";
 
 /**
  * O serviço de voz (voice.ts) com um ElevenLabs de mentira no lugar do `fetch`: nenhum teste chama a rede.
@@ -14,6 +15,8 @@ interface Call {
 
 const MP3 = new Uint8Array([0x49, 0x44, 0x33, 1, 2, 3, 4, 5]);
 const KEY = "chave-de-teste";
+/** Uma pergunta falada de 3 s: 150 pacotes Opus de 20 ms, na forma do que o navegador grava. */
+const AUDIO = webmOpus(150);
 
 /** Um `fetch` de mentira: anota cada chamada e responde o que `answer` devolver. */
 function fakeFetch(answer: (call: Call) => Response | Promise<Response> = () => new Response(MP3, { status: 200 })) {
@@ -31,6 +34,7 @@ function voice(options: Partial<ElevenLabsOptions> = {}): ElevenLabsVoice {
 }
 
 const unavailable = (reason: string) => (error: unknown) => error instanceof VoiceUnavailable && error.reason === reason;
+const rejected = (reason: string) => (error: unknown) => error instanceof VoiceRejected && error.reason === reason;
 
 test("Ouvir a resposta: pede o áudio ao serviço com a chave, a voz e o modelo, e devolve os bytes", async () => {
   const upstream = fakeFetch();
@@ -89,24 +93,28 @@ test("Mesma frase, um pedido só: no multilingual v2 o idioma não muda o áudio
   assert.equal(flash.calls.length, 2);
 });
 
-test("Mesma frase, um pedido só: a memória tem tamanho máximo e solta o áudio mais antigo", async () => {
+test("Mesma frase, um pedido só: a memória tem tamanho máximo e solta o áudio pedido há mais tempo", async () => {
   const upstream = fakeFetch();
   const service = voice({ fetch: upstream.fetch, cacheBytes: MP3.length * 2 });
   await service.speak("um", "pt");
   await service.speak("dois", "pt");
   await service.speak("três", "pt");
   assert.equal(upstream.calls.length, 3);
-  await service.speak("três", "pt");
+  // "um" saiu; pedir "dois" de novo deixa "três" como o pedido há mais tempo
   await service.speak("dois", "pt");
   assert.equal(upstream.calls.length, 3, "os dois mais novos continuam na memória");
   await service.speak("um", "pt");
-  assert.equal(upstream.calls.length, 4, "o mais antigo saiu");
+  assert.equal(upstream.calls.length, 4, "o mais antigo tinha saído");
+  await service.speak("dois", "pt");
+  assert.equal(upstream.calls.length, 4, "o pedido de novo ficou");
+  await service.speak("três", "pt");
+  assert.equal(upstream.calls.length, 5, "o pedido há mais tempo saiu");
 });
 
 test("Ditar a pergunta: manda o áudio com o modelo e o idioma, e devolve o texto limpo, com no máximo 500 caracteres", async () => {
   const upstream = fakeFetch(() => Response.json({ language_code: "por", text: "  Posso pedir o resgate\n com 20 dias?  ", words: [] }));
   const service = voice({ fetch: upstream.fetch });
-  const text = await service.transcribe(Buffer.from([9, 8, 7, 6]), "audio/webm;codecs=opus", "pt");
+  const text = await service.transcribe(AUDIO, "pt");
   assert.equal(text, "Posso pedir o resgate com 20 dias?");
   const { url, init } = upstream.calls[0]!;
   assert.equal(url, "https://api.elevenlabs.io/v1/speech-to-text");
@@ -117,25 +125,58 @@ test("Ditar a pergunta: manda o áudio com o modelo e o idioma, e devolve o text
   assert.equal(form.get("tag_audio_events"), "false");
   const file = form.get("file") as File;
   assert.equal(file.type, "audio/webm");
-  assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [9, 8, 7, 6]);
+  assert.ok(Buffer.from(await file.arrayBuffer()).equals(AUDIO), "o áudio chega ao serviço como foi gravado");
 
   const long = fakeFetch(() => Response.json({ text: "a".repeat(800) }));
-  assert.equal((await voice({ fetch: long.fetch }).transcribe(Buffer.from([1]), "audio/webm", "en")).length, 500);
+  assert.equal((await voice({ fetch: long.fetch }).transcribe(AUDIO, "en")).length, 500);
   const silent = fakeFetch(() => Response.json({ text: "" }));
-  assert.equal(await voice({ fetch: silent.fetch }).transcribe(Buffer.from([1]), "audio/webm", "pt"), "");
+  assert.equal(await voice({ fetch: silent.fetch }).transcribe(AUDIO, "pt"), "");
+});
+
+test("Ditar a pergunta: a gravação de verdade do Chrome passa, e o teto desconta os segundos dela", async () => {
+  const upstream = fakeFetch(() => Response.json({ text: "oi" }));
+  const service = voice({ fetch: upstream.fetch, dailyAudioSeconds: 2 });
+  // 0,6 s de gravação contam 1 segundo: cabem duas no teto de 2
+  assert.equal(await service.transcribe(chromeRecording(), "pt"), "oi");
+  assert.equal(await service.transcribe(chromeRecording(), "pt"), "oi");
+  await assert.rejects(service.transcribe(chromeRecording(), "pt"), unavailable("daily budget"));
+  assert.equal(upstream.calls.length, 2);
+});
+
+test("Áudio que não é a gravação da tela: outro formato, outro codec ou mais de 35 s não chega ao serviço nem gasta o teto", async () => {
+  const lines: string[] = [];
+  const upstream = fakeFetch(() => Response.json({ text: "oi" }));
+  const service = voice({ fetch: upstream.fetch, dailyAudioSeconds: 3, log: (line) => lines.push(line) });
+  await assert.rejects(service.transcribe(Buffer.from("RIFF\0\0\0\0WAVEfmt "), "pt"), rejected("not a recording"));
+  await assert.rejects(service.transcribe(webmOpus(150, { codec: "A_VORBIS" }), "pt"), rejected("not a recording"));
+  await assert.rejects(service.transcribe(webmOpus(150, { lacing: true }), "pt"), rejected("not a recording"));
+  // 10 minutos em menos de 200 kB: o serviço cobraria os 10 minutos
+  await assert.rejects(service.transcribe(webmOpus(10_000, { toc: 0x18, packetBytes: 2 }), "pt"), rejected("too long"));
+  assert.equal(upstream.calls.length, 0);
+  assert.deepEqual(
+    lines.map((line) => line.replace(/bytes=\d+/, "bytes=N")),
+    [
+      "transcribe refused: not a webm/opus recording bytes=N",
+      "transcribe refused: not a webm/opus recording bytes=N",
+      "transcribe refused: not a webm/opus recording bytes=N",
+      "transcribe refused: too long bytes=N",
+    ],
+  );
+  // nada foi descontado: a gravação de 3 s ainda cabe no teto de 3
+  assert.equal(await service.transcribe(AUDIO, "pt"), "oi");
 });
 
 test("Serviço fora do ar, 503: erro do serviço, chave recusada, rede e demora viram VoiceUnavailable", async () => {
   const broken = fakeFetch(() => new Response('{"detail":"quota"}', { status: 500 }));
   await assert.rejects(voice({ fetch: broken.fetch }).speak("Oi.", "pt"), unavailable("status 500"));
   const denied = fakeFetch(() => new Response("{}", { status: 401 }));
-  await assert.rejects(voice({ fetch: denied.fetch }).transcribe(Buffer.from([1]), "audio/webm", "pt"), unavailable("status 401"));
+  await assert.rejects(voice({ fetch: denied.fetch }).transcribe(AUDIO, "pt"), unavailable("status 401"));
   const offline = fakeFetch(() => Promise.reject(new TypeError("fetch failed")));
   await assert.rejects(voice({ fetch: offline.fetch }).speak("Oi.", "pt"), unavailable("network"));
   const empty = fakeFetch(() => new Response(new Uint8Array(0), { status: 200 }));
   await assert.rejects(voice({ fetch: empty.fetch }).speak("Oi.", "pt"), unavailable("empty audio"));
   const garbled = fakeFetch(() => new Response("<html>", { status: 200 }));
-  await assert.rejects(voice({ fetch: garbled.fetch }).transcribe(Buffer.from([1]), "audio/webm", "pt"), unavailable("unreadable answer"));
+  await assert.rejects(voice({ fetch: garbled.fetch }).transcribe(AUDIO, "pt"), unavailable("unreadable answer"));
 
   // o serviço que nunca responde é cortado no tempo máximo
   const slow = fakeFetch(
@@ -155,18 +196,18 @@ test("Serviço fora do ar, 503: erro do serviço, chave recusada, rede e demora 
 test("Teto do dia: passou do teto, recusa sem chamar o serviço; no dia seguinte, volta", async () => {
   let now = Date.parse("2026-12-04T22:00:00Z");
   const upstream = fakeFetch((call) => (call.url.endsWith("/v1/speech-to-text") ? Response.json({ text: "oi" }) : new Response(MP3, { status: 200 })));
-  const service = voice({ fetch: upstream.fetch, dailyChars: 10, dailyTranscripts: 2, now: () => now });
+  const service = voice({ fetch: upstream.fetch, dailyChars: 10, dailyAudioSeconds: 6, now: () => now });
 
   await service.speak("12345678", "pt");
   await assert.rejects(service.speak("abcdefgh", "pt"), unavailable("daily budget"));
-  await service.transcribe(Buffer.from([1]), "audio/webm", "pt");
-  await service.transcribe(Buffer.from([1]), "audio/webm", "pt");
-  await assert.rejects(service.transcribe(Buffer.from([1]), "audio/webm", "pt"), unavailable("daily budget"));
+  await service.transcribe(AUDIO, "pt");
+  await service.transcribe(AUDIO, "pt");
+  await assert.rejects(service.transcribe(AUDIO, "pt"), unavailable("daily budget"));
   assert.equal(upstream.calls.length, 3, "as recusadas não chegam ao serviço");
 
   now = Date.parse("2026-12-05T00:00:01Z");
   await service.speak("abcdefgh", "pt");
-  await service.transcribe(Buffer.from([1]), "audio/webm", "pt");
+  await service.transcribe(AUDIO, "pt");
   assert.equal(upstream.calls.length, 5);
 });
 
@@ -179,6 +220,14 @@ test("Teto do dia: cada IP tem o seu, e um IP não gasta o dos outros", async ()
   // o que já está na memória não conta para ninguém
   await service.speak("abcdefgh", "pt", "198.51.100.1");
   assert.equal(upstream.calls.length, 2);
+
+  // o microfone também: 3 s de áudio por IP neste teste
+  const heard = fakeFetch(() => Response.json({ text: "oi" }));
+  const listening = voice({ fetch: heard.fetch, dailyAudioSeconds: 100, dailyAudioSecondsPerIp: 3 });
+  await listening.transcribe(AUDIO, "pt", "198.51.100.1");
+  await assert.rejects(listening.transcribe(AUDIO, "pt", "198.51.100.1"), unavailable("daily budget"));
+  await listening.transcribe(AUDIO, "pt", "198.51.100.2");
+  assert.equal(heard.calls.length, 2);
 });
 
 test("Teto do dia: falha em que o serviço não trabalhou devolve o que foi descontado", async () => {
@@ -187,12 +236,12 @@ test("Teto do dia: falha em que o serviço não trabalhou devolve o que foi desc
     if (down) return new Response("{}", { status: 500 });
     return call.url.endsWith("/v1/speech-to-text") ? Response.json({ text: "oi" }) : new Response(MP3, { status: 200 });
   });
-  const service = voice({ fetch: upstream.fetch, dailyChars: 10, dailyTranscripts: 1 });
+  const service = voice({ fetch: upstream.fetch, dailyChars: 10, dailyAudioSeconds: 3 });
   await assert.rejects(service.speak("12345678", "pt"), unavailable("status 500"));
-  await assert.rejects(service.transcribe(Buffer.from([1]), "audio/webm", "pt"), unavailable("status 500"));
+  await assert.rejects(service.transcribe(AUDIO, "pt"), unavailable("status 500"));
   down = false;
   await service.speak("12345678", "pt");
-  assert.equal(await service.transcribe(Buffer.from([1]), "audio/webm", "pt"), "oi");
+  assert.equal(await service.transcribe(AUDIO, "pt"), "oi");
 });
 
 test("Serviço ocupado: além das chamadas simultâneas permitidas, recusa sem chamar o serviço e sem gastar o teto", async () => {
@@ -204,7 +253,7 @@ test("Serviço ocupado: além das chamadas simultâneas permitidas, recusa sem c
   const second = service.speak("dois", "pt");
   await new Promise((resolve) => setImmediate(resolve));
   await assert.rejects(service.speak("três", "pt"), unavailable("busy"));
-  await assert.rejects(service.transcribe(Buffer.from([1]), "audio/webm", "pt"), unavailable("busy"));
+  await assert.rejects(service.transcribe(AUDIO, "pt"), unavailable("busy"));
   assert.equal(upstream.calls.length, 2);
   hold = false;
   for (const answer of waiting) answer(new Response(MP3, { status: 200 }));
@@ -238,13 +287,13 @@ test("Nada do que foi dito fica no log: nem o texto lido, nem o transcrito, nem 
   await service.speak("texto secreto", "pt");
   await service.speak("texto secreto", "pt");
   await assert.rejects(service.speak("texto secreto que quebra", "pt"));
-  await service.transcribe(Buffer.from([1, 2, 3]), "audio/webm", "pt");
+  await service.transcribe(AUDIO, "pt");
 
   assert.equal(lines.length, 4);
   assert.match(lines[0]!, /^speak chars=13 cache=miss bytes=8 ms=\d+$/);
   assert.equal(lines[1], "speak chars=13 cache=hit");
   assert.equal(lines[2], "speak failed: status 422");
-  assert.match(lines[3]!, /^transcribe bytes=3 chars=24 ms=\d+$/);
+  assert.match(lines[3]!, /^transcribe bytes=\d+ seconds=3 chars=24 ms=\d+$/);
   for (const line of lines) {
     assert.ok(!line.includes("secreto") && !line.includes("sacar") && !line.includes(KEY), line);
   }
@@ -258,7 +307,7 @@ test("Sem serviço, 501: sem chave não há serviço, e sem a voz escolhida só 
   const noVoice = new ElevenLabsVoice({ apiKey: KEY, fetch: upstream.fetch });
   assert.equal(noVoice.canSpeak, false);
   await assert.rejects(noVoice.speak("Oi.", "pt"), unavailable("no voice chosen"));
-  assert.equal(await noVoice.transcribe(Buffer.from([1]), "audio/webm", "pt"), "oi");
+  assert.equal(await noVoice.transcribe(AUDIO, "pt"), "oi");
 
   const fromEnv = ElevenLabsVoice.fromEnv({ ELEVENLABS_API_KEY: KEY, ELEVENLABS_VOICE_ID: "voz", VOICE_DAILY_CHARS: "abc", VOICE_TIMEOUT_MS: "-1" });
   assert.ok(fromEnv?.canSpeak);

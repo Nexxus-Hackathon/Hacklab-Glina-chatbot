@@ -232,7 +232,8 @@ A Lina lê a resposta em voz alta ("Ouvir") e aceita a pergunta falada (microfon
 - A chave do ElevenLabs fica só na API (`ELEVENLABS_API_KEY`); o navegador nunca a vê.
 - A rota só lê em voz alta o texto de uma resposta que a própria API deu: texto de fora recebe `400`. Ela não serve de leitor para um texto qualquer.
 - O áudio de uma resposta já lida fica na memória da API, e a mesma frase não é pedida duas vezes.
-- Há limite de pedidos por IP (`VOICE_RATE_LIMIT`) e um teto por dia, para todos e para cada IP (`VOICE_DAILY_CHARS`, `VOICE_DAILY_CHARS_PER_IP`, `VOICE_DAILY_TRANSCRIPTS`), porque cada pedido gasta a cota do plano.
+- O microfone só manda ao serviço a gravação da própria tela: WebM com Opus de até 35 segundos, com a duração lida do arquivo pela API. Outro formato, outro codec ou gravação mais longa recebe `400`, porque o serviço cobra por segundo de áudio e um arquivo pequeno pode esconder muitos minutos.
+- Há limite de pedidos por IP (`VOICE_RATE_LIMIT`) e um teto por dia, para todos e para cada IP, de caracteres lidos (`VOICE_DAILY_CHARS`, `VOICE_DAILY_CHARS_PER_IP`) e de segundos de áudio transcritos (`VOICE_DAILY_AUDIO_SECONDS`, `VOICE_DAILY_AUDIO_SECONDS_PER_IP`), porque cada pedido gasta a cota do plano.
 - Se o serviço falha, demora ou o teto acaba, a rota responde `503` e o "Ouvir" cai para a voz do navegador. O microfone avisa que não conseguiu ouvir e a pessoa digita.
 - O log da voz guarda tamanho, tempo e status, nunca o texto lido, o texto transcrito ou o áudio.
 
