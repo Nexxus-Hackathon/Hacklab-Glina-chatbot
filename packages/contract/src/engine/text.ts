@@ -65,6 +65,13 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   conjunto: ["conjunto", "conjuntos"],
   // "taxa de adm" é como muita gente escreve a taxa de administração; o termo é o radical de "administração".
   admini: ["adm"],
+  // Palavras de cliente para o que a base chama de manutenção de conta e de documento ilegível. "mensal" fica de fora:
+  // é o extrato mensal. "apagado" também: "cadastro apagado" não é documento ilegível.
+  manute: ["manutencao", "mensalidade", "mensalidades"],
+  ilegiv: [
+    "ilegivel", "ilegiveis", "borrado", "borrada", "borrados", "borradas", "rasurado", "rasurada", "rasurados", "rasuradas",
+    "embacado", "embacada", "desfocado", "desfocada",
+  ],
 };
 
 /** Palavra → termo canônico. "tax" fica de fora de propósito: "income tax" precisa ficar sem resposta. */
@@ -83,6 +90,8 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   "ate", "apos", "entre", "sobre", "so", "tambem", "muito", "posso", "pode", "podem", "preciso", "precisa", "devo",
   "deve", "consigo", "vou", "vai", "tem", "tenho", "ha", "ser", "sou", "sao", "estou", "foi", "ver", "item", "itens",
   "algum", "alguma", "alguns", "algumas", "nenhum", "nenhuma", "coisa", "coisas",
+  // pronome de pessoa depois de preposição: "por mim", "para ti", "comigo" dizem quem, não a forma do pedido
+  "mim", "ti", "si", "comigo", "contigo", "conosco",
   // tempo passado: "ano passado" não é o assunto "rentabilidade passada"
   "passado", "passada", "passados", "passadas",
   // verbos de comando
