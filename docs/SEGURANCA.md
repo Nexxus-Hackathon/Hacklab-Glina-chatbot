@@ -42,7 +42,6 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
 - **Rede da demo** ([`DEPLOY.md`](DEPLOY.md)):
   - só o front é publicado, pelo Caddy, atrás da Cloudflare;
   - a API escuta só em `127.0.0.1` e o banco não publica porta;
-  - o firewall do provedor abre só 22, 80 e 443;
   - as rotas de demonstração (`/api/dev/*`) ficam desligadas.
 - **IP de quem pergunta:**
   - o Caddy só aceita o IP do cabeçalho `CF-Connecting-IP` quando o pedido vem de um endereço da Cloudflare;
