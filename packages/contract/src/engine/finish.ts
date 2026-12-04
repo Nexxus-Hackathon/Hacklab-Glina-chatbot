@@ -7,7 +7,7 @@ import { locateInForce, refOf } from "./corpus";
 import type { Located } from "./corpus";
 import { operandValue, spanInQuestion } from "./operands";
 import { feeItem, parseQuotaQuestion } from "./quota";
-import { namesCharge } from "./subject";
+import { namesCharge, namesQualifier } from "./subject";
 
 /**
  * CONFERIR A IA E MONTAR A RESPOSTA. A IA só diz o que entendeu: os itens, se a base cobre, o veredito e os números
@@ -21,9 +21,10 @@ import { namesCharge } from "./subject";
  * - um número não tem trecho, o trecho não está na pergunta ou não se lê como aquele número;
  * - o veredito não bate com a conta do código (dias ou cotas);
  * - a IA diz que há conflito em itens que a base não marca como divergentes;
- * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts).
+ * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts);
+ * - a pergunta diz a forma do pedido ("em dólar", "por Pix") e o item escolhido não a nomeia (`namesQualifier`).
  *
- * Em pergunta de cobrança, citação extra que não nomeia nada do assunto sai da resposta.
+ * Citação extra que não nomeia o assunto da cobrança ou a forma do pedido sai da resposta.
  */
 
 export type Finished =
@@ -76,6 +77,10 @@ export function checkOperands(question: string, understood: IaUnderstandResponse
 /** O motivo da recusa quando o item não nomeia o que se cobra. Sem radicais da busca e sem sugerir "não coberto". */
 export const CHARGE_FEEDBACK =
   "the question asks about a charge, and the chosen item does not name what is charged. Choose the item that names it.";
+
+/** O motivo da recusa quando o item não nomeia a forma do pedido. Sem radicais da busca e sem sugerir "não coberto". */
+export const QUALIFIER_FEEDBACK =
+  "the question says how or in what the request is made, and the chosen item does not name it. Choose the item that names it.";
 
 /** A pergunta da FAQ vira o item oficial que ela aponta, se ele vale na data. */
 function official(prepared: Prepared, item: Located): Located | undefined {
@@ -141,6 +146,7 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const asked = searchTextOf(prepared);
   if (!namesCharge(asked, [first, main])) return reject(CHARGE_FEEDBACK);
+  if (!namesQualifier(asked, [first, main])) return reject(QUALIFIER_FEEDBACK);
 
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {
@@ -152,7 +158,7 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const extra = rest
     .map((item) => official(prepared, item))
-    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && namesCharge(asked, [item]));
+    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && namesCharge(asked, [item]) && namesQualifier(asked, [item]));
   const viaFaq = viaFaqNote(first);
   return done(itemAnswer(ctx, base, main, day ? { day, viaFaq, extra } : { viaFaq, extra }), "match");
 }

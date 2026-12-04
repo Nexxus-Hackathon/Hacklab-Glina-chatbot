@@ -22,7 +22,7 @@ import {
 } from "./corpus";
 import type { Hit, Index, Located } from "./corpus";
 import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
-import { namesCharge, unknownSubject } from "./subject";
+import { namesCharge, namesQualifier, unknownSubject } from "./subject";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
@@ -855,7 +855,8 @@ export function decide(question: string, ctx: Context): Decision {
   const searchText = daySearchQuestion(searchQuestionOf(ctx, question));
   const searchTerms = terms(searchText);
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
-  // Cobrança ou existência de coisa que nenhum item vigente nomeia ("taxa de corretagem", "vocês têm aplicativo?"):
+  // Cobrança, existência ou forma do pedido com coisa que nenhum item vigente nomeia ("taxa de corretagem", "vocês têm
+  // aplicativo?", "resgatar em bitcoin"):
   // regra fechada, antes da busca, porque "taxa" sozinha casaria com a tabela de taxas e o resto com um item vizinho
   // (subject.ts). Pergunta com prazo em dias segue para a conta: "Posso resgatar com 20 dias e pago taxa de saída?"
   // responde o prazo pelo 7.2, que é regra, e não a cobrança.
@@ -897,8 +898,11 @@ export function decide(question: string, ctx: Context): Decision {
     const source = clause.divergent ? best.entry : cited;
     return { kind: "divergent", divergence, source, explanation: explanation("divergent", searchTerms, best) };
   }
-  // Pergunta de cobrança: o item encontrado tem de nomear o assunto da cobrança, não só casar a palavra "taxa".
-  if (!namesCharge(searchText, [best.entry, cited])) return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  // Pergunta de cobrança: o item encontrado tem de nomear o assunto da cobrança, não só casar a palavra "taxa". Pedido
+  // com forma ("em dólar", "por Pix"): o item tem de nomear a forma, não só casar o pedido ("resgate").
+  if (!namesCharge(searchText, [best.entry, cited]) || !namesQualifier(searchText, [best.entry, cited])) {
+    return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  }
   return { kind: "answered", hit: best, cited, explanation: explanation("match", searchTerms, best) };
 }
 

@@ -2,7 +2,7 @@ import type { Index, Located } from "./corpus";
 import { SYNONYMS, normalize, terms, textTerms, tokenize } from "./text";
 
 /**
- * ASSUNTO QUE A BASE NÃO NOMEIA. Dois tipos de pergunta dependem de uma coisa ter nome nos documentos:
+ * ASSUNTO QUE A BASE NÃO NOMEIA. Três tipos de pergunta dependem de uma coisa ter nome nos documentos:
  *
  * - COBRANÇA ("Qual a taxa de corretagem?", "Quanto custa o TED?"). A Tabela de Taxas é uma lista fechada de cobranças
  *   com nome (taxa fixa por aquisição, abertura e manutenção de conta, administração, performance, Pix para outro
@@ -22,7 +22,13 @@ import { SYNONYMS, normalize, terms, textTerms, tokenize } from "./text";
  *   mandar dinheiro por Pix?" → o item do Pix). Item que não nomeia nada dele não responde a pergunta;
  * - sem assunto ("Tem taxa?", "Quanto custa?"): nada a conferir.
  *
- * Pergunta sem cobrança nem existência não passa por aqui: entender paráfrase sem as palavras do item é o que a IA faz.
+ * - FORMA DO PEDIDO ("Posso resgatar em bitcoin?", "Posso comprar cotas por boleto?", "Pago com cheque?"). A palavra
+ *   logo depois de "em", "por" ("pelo", "pela"), "com" ou "via" diz a moeda, o meio, a forma ou o lugar do pedido. O item do prazo de
+ *   resgate é verdadeiro, mas não diz nada sobre resgatar em bitcoin. Palavra que nenhum item vigente usa: "não sei",
+ *   como no assunto da cobrança. Palavra que a base usa: o item citado tem de nomeá-la ("Posso pedir o resgate em
+ *   dólar?" não se responde com o 7.2, que não fala da moeda do resgate).
+ *
+ * Fora disso, entender paráfrase sem as palavras do item é o que a IA faz.
  */
 
 /**
@@ -56,6 +62,31 @@ const CLAUSE_BREAK = /[,;:?!]+|\.(?!\d)/;
  */
 const CODE = /^(?!v\d+$)[a-z]+\d[a-z0-9]*$/;
 
+/**
+ * Preposição que qualifica o pedido: "resgatar em bitcoin", "comprar por boleto", "pagar pelo boleto", "pagar com
+ * cartão", "via TED". "no" e "na" ficam de fora: em "aplicar no meu nome sem mexer no app" dizem lugar de outra coisa.
+ */
+const QUALIFIER_PREPOSITION: ReadonlySet<string> = new Set(["em", "por", "pelo", "pela", "pelos", "pelas", "com", "via"]);
+
+/**
+ * Artigo, possessivo, "cada" e "qualquer" entre a preposição e a palavra que qualifica: "com o meu cartão", "em cada
+ * aporte".
+ */
+const DETERMINER: ReadonlySet<string> = new Set([
+  "a", "o", "as", "os", "um", "uma", "uns", "umas", "meu", "minha", "meus", "minhas", "seu", "sua", "seus", "suas",
+  "nosso", "nossa", "cada", "qualquer", "este", "esta", "esse", "essa", "aquele", "aquela",
+]);
+
+/**
+ * Locuções e palavras de tempo que vêm depois das mesmas preposições sem qualificar o pedido: "por exemplo", "em
+ * geral", "com certeza", "em janeiro", "por vez".
+ */
+const NOT_QUALIFIER = new RegExp(
+  "^(?:exemplo|geral|seguida|breve|caso|relacao|certeza|vez|vezes|tudo|todo|toda|todos|todas|diante|frente|" +
+    "vigor|media|cento|antecedencia|principio|inicio|fim|final|ano|anos|hora|horas|minuto|minutos|" +
+    "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$",
+);
+
 /** Os termos canônicos do glossário: são palavras que a base conhece, mesmo que nenhum item as escreva. */
 const GLOSSARY: ReadonlySet<string> = new Set(SYNONYMS.values());
 
@@ -76,14 +107,39 @@ function itemTerms(item: Located): string[] {
 }
 
 /**
+ * A forma do pedido: o termo da primeira palavra depois de "em", "por", "pelo", "com" ou "via" (passando artigo e
+ * possessivo), ou a sigla com algarismo. Número, palavra de apoio, palavra de cobrança, mês e locução ("por exemplo")
+ * não contam.
+ */
+export function qualifierTerms(text: string): string[] {
+  const words = tokenize(text);
+  const found: string[] = [];
+  words.forEach((word, at) => {
+    if (!QUALIFIER_PREPOSITION.has(word)) return;
+    let next = at + 1;
+    while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
+    const qualifier = words[next];
+    if (qualifier === undefined || NOT_SUBJECT.has(qualifier) || ADVERB.test(qualifier) || NOT_QUALIFIER.test(qualifier) || CHARGE_WORD.test(qualifier)) return;
+    found.push(...(CODE.test(qualifier) ? [qualifier] : terms(qualifier)));
+  });
+  return [...new Set(found)];
+}
+
+/** Termo que nenhum item vigente usa nem o glossário conhece. */
+function unknownTerm(term: string, index: Index): boolean {
+  return !index.documentFrequency.has(term) && !GLOSSARY.has(term);
+}
+
+/**
  * Algum trecho de cobrança ou de existência tem, no assunto, palavra que nenhum item vigente usa nem o glossário
- * conhece. A resposta é "não sei", sem item.
+ * conhece; ou a forma do pedido é palavra assim ("em bitcoin"). A resposta é "não sei", sem item.
  */
 export function unknownSubject(question: string, index: Index): boolean {
-  return question
-    .split(CLAUSE_BREAK)
+  const clauses = question.split(CLAUSE_BREAK);
+  const unknownCharge = clauses
     .filter((clause) => asksCharge(clause) || EXISTENCE.test(normalize(clause)))
-    .some((clause) => subjectTerms(clause).some((term) => !index.documentFrequency.has(term) && !GLOSSARY.has(term)));
+    .some((clause) => subjectTerms(clause).some((term) => unknownTerm(term, index)));
+  return unknownCharge || qualifierTerms(question).some((term) => unknownTerm(term, index));
 }
 
 /**
@@ -96,4 +152,15 @@ export function namesCharge(question: string, items: readonly Located[]): boolea
   if (subject.length === 0) return true;
   const named = new Set(items.flatMap(itemTerms));
   return subject.some((term) => named.has(term));
+}
+
+/**
+ * Os itens (o escolhido e, se ele é da FAQ, o oficial) nomeiam cada forma do pedido. Verdadeiro também quando a
+ * pergunta não qualifica o pedido.
+ */
+export function namesQualifier(question: string, items: readonly Located[]): boolean {
+  const qualifiers = qualifierTerms(question);
+  if (qualifiers.length === 0) return true;
+  const named = new Set(items.flatMap(itemTerms));
+  return qualifiers.every((term) => named.has(term));
 }
