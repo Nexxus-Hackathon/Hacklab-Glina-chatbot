@@ -1,63 +1,53 @@
-import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import type { Turn } from "../hooks/useConversation";
 import { formatAsked } from "../lib/format";
 
 /**
- * TODAS AS PERGUNTAS ANTERIORES, da mais nova para a mais antiga, por cima da mesa. Cada linha traz o tipo da
- * resposta, a pergunta inteira e quando ela foi feita; clicar traz a resposta de volta para a mesa. Esc fecha.
+ * AS PERGUNTAS ANTERIORES, numa barra à direita da mesa, da mais nova para a mais antiga. O botão de menu abre e
+ * fecha a barra; fechada, ele mostra quantas perguntas há. Cada linha traz o tipo da resposta, a pergunta inteira e
+ * quando ela foi feita; clicar traz a resposta de volta para a mesa.
  */
-export function HistoryPanel({ turns, onPick, onClose }: { turns: Turn[]; onPick: (id: string) => void; onClose: () => void }) {
+export function HistoryPanel({ turns, open, onToggle, onPick }: { turns: Turn[]; open: boolean; onToggle: () => void; onPick: (id: string) => void }) {
   const { t, lang } = useI18n();
-  const heading = useRef<HTMLHeadingElement>(null);
-
-  // abre com o foco no título; ao fechar, o foco volta para o botão que abriu
-  useEffect(() => {
-    const before = document.activeElement;
-    heading.current?.focus();
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   return (
-    <section className="history" aria-labelledby="history-title">
-      <header className="history__head">
-        <h2 id="history-title" className="history__title" tabIndex={-1} ref={heading}>
-          {t.pileTitle} <span className="history__count">{turns.length}</span>
-        </h2>
-        <button type="button" className="history__close" aria-label={t.historyClose} onClick={onClose}>
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-      </header>
-      <ol className="history__list">
-        {[...turns].reverse().map((turn) => {
-          const kind = turn.answer?.kind ?? "abstained";
-          return (
-            <li key={turn.id}>
-              <button type="button" className={`history__item history__item--${kind}`} aria-label={t.bringBack(turn.question)} onClick={() => onPick(turn.id)}>
-                <span className="history__tag">{t.pileTag[kind]}</span>
-                <span className="history__question">{turn.question}</span>
-                {turn.answer && (
-                  <time className="history__when" dateTime={turn.answer.createdAt}>
-                    {formatAsked(turn.answer.createdAt, lang)}
-                  </time>
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-    </section>
+    <aside className={`side${open ? " side--open" : ""}`} aria-label={t.pileTitle}>
+      <button type="button" className="side__toggle" aria-expanded={open} aria-controls="history-panel" aria-label={open ? t.historyClose : t.historyOpen} title={open ? t.historyClose : t.historyOpen} onClick={onToggle}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+          <path d="M4 7h16M4 12h16M4 17h16" />
+        </svg>
+        {!open && turns.length > 0 && <span className="side__badge">{turns.length}</span>}
+      </button>
+      {open && (
+        <div id="history-panel" className="side__panel">
+          <h2 className="side__title">
+            {t.pileTitle} {turns.length > 0 && <span className="history__count">{turns.length}</span>}
+          </h2>
+          {turns.length === 0 ? (
+            <p className="side__empty">{t.historyEmpty}</p>
+          ) : (
+            <ol className="history__list">
+              {[...turns].reverse().map((turn) => {
+                const kind = turn.answer?.kind ?? "abstained";
+                return (
+                  <li key={turn.id}>
+                    <button type="button" className={`history__item history__item--${kind}`} aria-label={t.bringBack(turn.question)} onClick={() => onPick(turn.id)}>
+                      <span className="history__meta">
+                        <span className="history__tag">{t.pileTag[kind]}</span>
+                        {turn.answer && (
+                          <time className="history__when" dateTime={turn.answer.createdAt}>
+                            {formatAsked(turn.answer.createdAt, lang)}
+                          </time>
+                        )}
+                      </span>
+                      <span className="history__question">{turn.question}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
+      )}
+    </aside>
   );
 }
