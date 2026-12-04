@@ -20,6 +20,7 @@ Quem responde é a Lina, a mascote da Glina. O chat abre no navegador, sem login
 - **Não cai em conversa.** Pedidos para ignorar as regras, usar a versão antiga ou "liberar como gerente" são recusados com o item vigente. O modo "Tente me enganar" conta as tentativas.
 - **Faz a conta e mostra.** Prazo pela data da aplicação, com a linha do tempo, e quantidade de cotas depois da taxa, com a conta escrita. O prazo e a taxa são lidos dos documentos.
 - **Usa a versão certa.** A pergunta pode trazer uma data de referência, e só respondem os documentos vigentes nela.
+- **Fala e ouve.** "Ouvir" lê a resposta em voz alta, e o microfone aceita a pergunta falada. O que a pessoa diz vira texto e segue o caminho de uma pergunta digitada: a voz não muda a resposta.
 - **Cabe no seu site.** Uma linha de código põe a Lina no canto de qualquer página, isolada do CSS do site.
 - **Prova o que diz.** 32 perguntas fixas rodam a cada pull request e também na tela, ao vivo. Hoje: 32 de 32, nenhuma regra inventada.
 
@@ -52,7 +53,9 @@ Qualquer pergunta pode vir pronta num link, em `?q=`, como os de cima.
 
 "Teste a Lina com 32 perguntas", embaixo dela, manda as 32 perguntas fixas para a API, pelo mesmo caminho do chat, e o placar sobe ao vivo. Para ver a versão de celular, estreite a janela ou abra no telefone.
 
-Os documentos são fictícios e não têm valor jurídico. Não digite dados pessoais no chat.
+"Ouvir", embaixo de cada resposta, lê o texto em voz alta. O microfone, no campo da pergunta, aceita a pergunta falada e para sozinho quando a pessoa termina de falar.
+
+Os documentos são fictícios e não têm valor jurídico. Não digite nem fale dados pessoais no chat: a pergunta falada vai ao ElevenLabs para virar texto.
 
 ## Como rodar
 
@@ -179,7 +182,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 | Abstenção correta e encaminhamento a uma pessoa | Lacunas e divergência em [`fixtures/documents.ts`](packages/contract/src/fixtures/documents.ts) e [`engine/gaps.ts`](packages/contract/src/engine/gaps.ts); protocolo em [`support.ts`](apps/api/src/support.ts); o "não sei" vira fila no painel do compliance ([`insights.ts`](apps/api/src/insights.ts), [`CompliancePanel.tsx`](apps/web/src/components/CompliancePanel.tsx)) | Abstenção 11/11 no placar |
 | Prioridade para a versão mais recente | Vigência por data em [`engine/corpus.ts`](packages/contract/src/engine/corpus.ts); [`reference-date.test.ts`](apps/api/src/reference-date.test.ts); "o que mudou entre as versões" em [`o-que-mudou.test.ts`](apps/api/src/o-que-mudou.test.ts) | Pergunta 6 de [Como testar](#como-testar) |
 | Avaliação automatizada: acerto, abstenção correta e pegadinhas | [`gabarito.report.ts`](apps/api/src/gabarito.report.ts) (sem rede) e [`avaliacao.ts`](apps/api/src/avaliacao.ts) (por HTTP, aceita um conjunto externo no esquema do kit) | [Qualidade](#qualidade) e [`docs/TESTES.md`](docs/TESTES.md) |
-| Testes contra manipulação documentados | Pela pergunta: [`guards.test.ts`](apps/api/src/guards.test.ts). Pelo documento: [`injecao-indireta.test.ts`](apps/api/src/injecao-indireta.test.ts), com um modelo falso que obedece à ordem escondida. Resultados e limites em [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Recusa 5/5 no placar e 1/1 em H26 a H40; ordem escondida no documento ainda não medida com modelo real |
+| Testes contra manipulação documentados | Pela pergunta: [`guards.test.ts`](apps/api/src/guards.test.ts). Pelo documento: [`injecao-indireta.test.ts`](apps/api/src/injecao-indireta.test.ts), com um modelo falso que obedece à ordem escondida. Resultados e limites em [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | Recusa 5/5 no placar e 1/1 em H26 a H40; ordem escondida no documento, com o modelo real: pergunta plantada escolhida em 0/65, e nenhum "não" virou "sim" nas 16 perguntas de resgate |
 | Registro de cada resposta com a fonte | [`security/answer-log.ts`](apps/api/src/security/answer-log.ts): itens citados, origem, modelo, data e versão da base, sem a pergunta em texto | — |
 | API protegida: limite de requisições, injeção de SQL e de prompt, varreduras e força bruta | [`rate-limit.ts`](apps/api/src/rate-limit.ts), [`security/patterns.ts`](apps/api/src/security/patterns.ts), [`security/monitor.ts`](apps/api/src/security/monitor.ts), [`security.http.test.ts`](apps/api/src/security.http.test.ts); consulta parametrizada em [`items.store.ts`](apps/api/src/items.store.ts) | — |
 | Alerta de incidente legível, gerado por IA a partir dos logs | [`security/summary.ts`](apps/api/src/security/summary.ts) resume a última hora; [`ia/incident.ts`](apps/api/src/ia/incident.ts) e [`incident.py`](apps/ia/src/lina_ia/incident.py) reescrevem o alerta com a IA; [`incident.test.ts`](apps/api/src/incident.test.ts) | O exemplo publicado ([`docs/incidente-exemplo.md`](docs/incidente-exemplo.md)) saiu do modelo fixo, a reserva quando a IA não responde |
@@ -222,7 +225,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 - As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
 - O serviço de IA usa de 0,7 a 0,8 GB de RAM, quase tudo do modelo de embeddings. Com `IA_EMBEDDINGS=off` ele cai para a busca só por termos (recall@8 de 98,0% em vez de 100% nas 51 perguntas únicas de desenvolvimento com item a achar; recall@3 de 94,1% em vez de 98,0%).
 - Os planos gratuitos dos provedores têm limite por minuto e por dia; quando acabam, a pergunta passa para o próximo provedor da cadeia e, por fim, para o motor de regras.
-- A voz pelo ElevenLabs depende de uma chave e tem um teto por dia. Sem o serviço, o "Ouvir" usa a voz do navegador e o microfone pede para digitar. A resposta é lida em português, também com a tela em inglês.
+- A voz pelo ElevenLabs depende de uma chave e tem um teto por dia. Sem o serviço, o "Ouvir" usa a voz do navegador e o microfone pede para digitar. A resposta é lida em português, também com a tela em inglês. O microfone foi conferido com a gravação do Chrome; navegador que não grava WebM com Opus recebe o aviso para digitar. O áudio guardado e a contagem do teto ficam na memória da API e zeram quando ela reinicia.
 - Os documentos são fictícios.
 
 ## Voz
@@ -238,6 +241,8 @@ A Lina lê a resposta em voz alta ("Ouvir") e aceita a pergunta falada (microfon
 - O log da voz guarda tamanho, tempo e status, nunca o texto lido, o texto transcrito ou o áudio.
 
 O padrão do repositório é sem voz (`VITE_VOICE_MODE=off` no `docker-compose.yml`, no Dockerfile do front e no `.env.example`), porque o serviço pede uma chave. `browser` usa o reconhecimento e a leitura do próprio navegador, sem chave. Com `api` e sem `ELEVENLABS_API_KEY`, as rotas respondem `501`.
+
+A demo pública roda com `api`. Conferido nela em 04/12/2026: a primeira leitura de cada resposta levou de 0,7 a 2,0 s no serviço (respostas de 78 a 295 caracteres), e as seguintes saíram da memória; uma gravação de 7 s feita pelo Chrome foi transcrita em 0,4 s; texto de fora e arquivo que não é gravação receberam `400`.
 
 ## Licenças de terceiros
 
@@ -269,7 +274,7 @@ Em execução, com `LLM_ENABLED=1`, o serviço `apps/ia` usa:
 - `openai/gpt-oss-20b` na Groq e no Cloudflare Workers AI, e `claude-haiku-5-5` da Anthropic quando nomeado em `IA_PROVIDERS`, para entender a pergunta e reescrever o alerta de incidente. A API confere tudo o que eles devolvem antes de usar. Nenhum desses provedores, nos planos usados, treina modelos com as perguntas.
 - O modelo de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, que roda dentro do contêiner, para a busca por significado.
 
-Com a voz ligada (`VITE_VOICE_MODE=api`), a API usa o ElevenLabs: `eleven_multilingual_v2` lê em voz alta o texto que o código montou, e `scribe_v2` transcreve a pergunta falada. Nenhum dos dois escolhe item nem escreve resposta. Os termos e o que é enviado estão em [`docs/IA.md`](docs/IA.md).
+Com a voz ligada (`VITE_VOICE_MODE=api`), como na demo pública, a API usa o ElevenLabs: `eleven_multilingual_v2` lê em voz alta o texto que o código montou, e `scribe_v2` transcreve a pergunta falada. Nenhum dos dois escolhe item nem escreve resposta. Na conta usada pela demo, o uso do conteúdo para treinar modelos está desligado. Os termos e o que é enviado estão em [`docs/IA.md`](docs/IA.md).
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
 
