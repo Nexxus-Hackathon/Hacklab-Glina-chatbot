@@ -18,7 +18,7 @@ export const pt = {
   storeMemory: "dados em memória",
   storePostgres: "PostgreSQL",
   disclaimer: "Cenário e documentos fictícios. Não é recomendação de investimento.",
-  gabaritoShort: "Placar",
+  more: "Mais opções",
   disclaimerShort: "Documentos fictícios · não é recomendação de investimento",
   languageGroup: "Idioma",
 

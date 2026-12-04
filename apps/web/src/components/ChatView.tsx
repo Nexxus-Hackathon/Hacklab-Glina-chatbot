@@ -15,7 +15,7 @@ import { spokenText } from "../lib/voice";
 import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
 import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
-import { Footer } from "./Footer";
+import { Footer, MoreMenu } from "./Footer";
 import { GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
 import { EmptyFolder, Sheet, Timeline } from "./Papers";
@@ -119,6 +119,7 @@ export function ChatView({
         >
           <ShieldIcon />
         </button>
+        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} />
         {onClose && (
           <button type="button" className="icon-button" aria-label={t.widgetClose} onClick={onClose}>
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -167,7 +168,7 @@ export function ChatView({
       <div className="chat-page__bottom">
         {conv.turns.length > 0 && <Pills className="pills--scroll" examples={conv.trick ? t.tricks : t.examples} busy={conv.pending} onPick={conv.send} />}
         <AskForm id="ask-chat" onSend={conv.send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
-        <Footer compact onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} />
+        <Footer compact />
       </div>
 
       {embed?.open ? (
