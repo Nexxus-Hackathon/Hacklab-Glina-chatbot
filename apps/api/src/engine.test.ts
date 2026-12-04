@@ -531,3 +531,26 @@ test("Conta de cotas: aceita for/seja/fosse/será/ficar e não devolve o exemplo
     assert.equal(prepare(question, { id: "teste", now }).closed, false, question);
   }
 });
+
+test("Prioridade documental: qual documento vale quando se contradizem é o 9.1, sem IA", () => {
+  const priority = [
+    "Se dois documentos oficiais se contradisserem, qual devo seguir?",
+    "Se o regulamento e a FAQ discordarem, qual vale?",
+    "Qual documento prevalece se a tabela e o regulamento falarem coisas diferentes?",
+    "Qual a prioridade entre o regulamento e a FAQ quando há conflito?",
+  ];
+  for (const question of priority) {
+    const prepared = prepare(question, { id: "teste", now });
+    assert.equal(prepared.rule.kind, "answered", question);
+    assert.deepEqual(prepared.rule.citations.map((c) => `${c.documentId}#${c.section}`), ["regulamento-v2#9.1"], question);
+    assert.equal(prepared.closed, true, question);
+    assert.equal(prepared.reason, "priority", question);
+  }
+  // Documentos do cadastro que não batem são o KYC 3.2, e a aplicação mínima é o conflito marcado.
+  for (const question of ["Os documentos do meu cadastro não batem entre si, o que acontece?", "Se os documentos que enviei divergirem, qual vale?"]) {
+    assert.notEqual(prepare(question, { id: "teste", now }).reason, "priority", question);
+  }
+  assert.ok(ask("Qual a aplicação mínima?").conflict);
+  // Antes de 01/10/2026 não há 9.1 vigente: a regra não dispara.
+  assert.notEqual(prepare("Se dois documentos se contradizem, qual vale?", { id: "teste", now, referenceDate: "2026-09-15" }).reason, "priority");
+});
