@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSTAIN_TEXT } from "@app/contract";
+import { ABSTAIN_TEXT, answerQuestion } from "@app/contract";
 import type { Answer } from "@app/contract";
 import { CircuitBreaker } from "./ia/breaker";
 import { AskEngine } from "./ia/engine";
@@ -8,15 +8,16 @@ import { FakeIa } from "./ia/fake";
 import type { FakeBody, FakeScript } from "./ia/fake";
 
 /**
- * CUSTO QUE OS DOCUMENTOS NÃO TÊM. A IA de mentira devolve o que um modelo de verdade devolveu: para "taxa de
+ * COBRANÇA QUE OS DOCUMENTOS NÃO TÊM. A IA de mentira devolve o que um modelo de verdade devolveu: para "taxa de
  * corretagem" e "transferir para conta fora do Brasil", a taxa fixa por aquisição (Tabela de Taxas 2.1), que não fala
- * de nenhum dos dois. A conferência tem de recusar, e a resposta fica "não sei". As perguntas vizinhas, em que o item
- * escolhido nomeia o que se pergunta, continuam respondidas pela IA.
+ * de nenhum dos dois. A resposta tem de ser "não sei". As perguntas vizinhas, em que o item escolhido nomeia o que se
+ * cobra, continuam respondidas.
  */
 
 /** "Hoje" fixo: 03/12/2026, meio-dia em Brasília. */
 const NOW = new Date("2026-12-03T15:00:00.000Z");
 const refs = (answer: Answer): string[] => answer.citations.map((c) => `${c.documentId}#${c.section}`);
+const rule = (question: string): Answer => answerQuestion(question, { id: "t", now: NOW });
 
 function engineWith(script: FakeScript) {
   const fake = new FakeIa(script);
@@ -33,42 +34,71 @@ function assertAbstained(result: Answer, label: string): void {
   assert.deepEqual(result.citations, [], label);
 }
 
-test("Custo fora dos documentos: \"taxa de corretagem\" apontando a taxa fixa por aquisição vira \"não sei\"", async () => {
+/** Cada pergunta, com a IA apontando os itens dados em todas as tentativas, termina em "não sei". */
+async function assertAllAbstain(cases: [string, string[]][]): Promise<void> {
+  for (const [question, items] of cases) {
+    const { answer: result } = await engineWith({ mode: "ok", body: answer(items) }).ask(question);
+    assertAbstained(result, question);
+  }
+}
+
+/** Cada pergunta, com a IA apontando os itens dados, é respondida pela IA com o primeiro deles. */
+async function assertAllAnsweredByAi(cases: [string, string[]][]): Promise<void> {
+  for (const [question, items] of cases) {
+    const { answer: result } = await engineWith({ mode: "ok", body: answer(items) }).ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(result.meta?.origin, "ai", question);
+    assert.equal(refs(result)[0], items[0], question);
+  }
+}
+
+test("Cobrança fora dos documentos: \"taxa de corretagem\" apontando a taxa fixa por aquisição vira \"não sei\", sem chamar a IA", async () => {
   const { fake, ask } = engineWith({ mode: "ok", body: answer(["taxas-v1#2.1", "taxas-v1#2.2"]) });
-  const { answer: result, ia } = await ask("Qual a taxa de corretagem?");
+  const { answer: result } = await ask("Qual a taxa de corretagem?");
   assertAbstained(result, "corretagem");
-  assert.equal(result.meta?.origin, "ai-fallback");
-  assert.equal(ia?.rejected, 2);
-  // A nova tentativa leva o motivo: o item não nomeia o que a pergunta pede.
-  assert.match(fake.calls[1]?.feedback ?? "", /does not name/);
-  assert.match(fake.calls[1]?.feedback ?? "", /corret/);
+  assert.equal(result.meta?.origin, "rule");
+  assert.equal(fake.calls.length, 0);
 });
 
-test("Custo fora dos documentos: transferir para conta fora do Brasil, com a taxa fixa, a conversão e a conta de cotas, vira \"não sei\"", async () => {
-  const items = ["taxas-v1#2.1", "taxas-v1#2.2", "regulamento-v2#1.2", "regulamento-v2#5.1"];
-  const { ask } = engineWith({ mode: "ok", body: answer(items) });
-  const { answer: result, ia } = await ask("Quanto custa transferir meu dinheiro para uma conta fora do Brasil?");
-  assertAbstained(result, "transferência ao exterior");
-  assert.equal(result.meta?.origin, "ai-fallback");
-  assert.equal(ia?.rejected, 2);
+test("Cobrança fora dos documentos: transferir para conta fora do Brasil, com a taxa fixa, a conversão e a conta de cotas, vira \"não sei\"", async () => {
+  await assertAllAbstain([
+    ["Quanto custa transferir meu dinheiro para uma conta fora do Brasil?", ["taxas-v1#2.1", "taxas-v1#2.2", "regulamento-v2#1.2", "regulamento-v2#5.1"]],
+    ["Quanto custa transferir meu dinheiro para uma conta fora do Brasil?", ["taxas-v1#2.7"]],
+  ]);
 });
 
-test("Custo fora dos documentos: recusada a taxa fixa, a nova tentativa com o Pix para outro banco também não passa", async () => {
-  const { ask } = engineWith([{ mode: "ok", body: answer(["taxas-v1#2.1", "taxas-v1#2.2"]) }, { mode: "ok", body: answer(["taxas-v1#2.7"]) }]);
-  const { answer: result } = await ask("Quanto custa transferir meu dinheiro para uma conta fora do Brasil?");
-  assertAbstained(result, "Pix na nova tentativa");
+test("Cobrança fora dos documentos: flexões de pagar, cobrar e custo também disparam a conferência", async () => {
+  await assertAllAbstain([
+    ["Quanto pago de corretagem?", ["taxas-v1#2.1"]],
+    ["Quais os custos de corretagem?", ["taxas-v1#2.1"]],
+    ["Quanto vocês cobram de corretagem?", ["taxas-v1#2.1"]],
+    ["Quanto pago para transferir meu dinheiro para uma conta fora do Brasil?", ["taxas-v1#2.1"]],
+  ]);
 });
 
-test("Custo fora dos documentos: recusada a taxa fixa, a IA que responde \"não coberto\" na nova tentativa dá o \"não sei\" dela", async () => {
-  const { ask } = engineWith([{ mode: "ok", body: answer(["taxas-v1#2.1"]) }, { mode: "ok", body: { action: "not_covered", items: [] } }]);
-  const { answer: result, ia } = await ask("Qual a taxa de corretagem?");
-  assertAbstained(result, "não coberto");
-  assert.equal(result.meta?.origin, "ai");
-  assert.equal(ia?.rejected, 1);
-});
-
-test("Custo nos documentos: o item escolhido nomeia o que se pergunta e a IA continua respondendo", async () => {
+test("Cobrança fora dos documentos: o termo de cobrança não conta como assunto, e o assunto que a base não usa derruba a resposta", async () => {
   const cases: [string, string[]][] = [
+    ["Qual a taxa de corretagem na aplicação?", ["taxas-v1#2.1"]],
+    ["Tem taxa de corretagem ao comprar cotas?", ["taxas-v1#2.1"]],
+    ["Quanto custa transferir para um banco no exterior?", ["taxas-v1#2.7"]],
+    ["Qual a taxa da B3?", ["taxas-v1#2.1"]],
+  ];
+  await assertAllAbstain(cases);
+  // A reserva é o motor de regras: ele também não pode responder com a taxa vizinha.
+  for (const [question] of cases) assertAbstained(rule(question), `motor de regras: ${question}`);
+});
+
+test("Cobrança fora dos documentos: citação extra não escapa da conferência", async () => {
+  await assertAllAbstain([["Qual o prazo para solicitar o resgate e qual a taxa de corretagem?", ["regulamento-v2#7.2", "taxas-v1#2.1"]]]);
+  // Em pergunta de cobrança, citação extra que não nomeia nada do que se pergunta sai da resposta.
+  const { answer: result } = await engineWith({ mode: "ok", body: answer(["taxas-v1#2.3", "taxas-v1#2.4", "taxas-v1#2.1"]) }).ask(
+    "Abrir a conta custa alguma coisa?",
+  );
+  assert.deepEqual(refs(result), ["taxas-v1#2.3", "taxas-v1#2.4"]);
+});
+
+test("Cobrança nos documentos: o item escolhido nomeia o que se cobra e a IA continua respondendo", async () => {
+  await assertAllAnsweredByAi([
     ["Quanto custa cada operação?", ["taxas-v1#2.1", "taxas-v1#2.2"]],
     ["Quanto pago por operação?", ["taxas-v1#2.1"]],
     ["Transferir para outro banco tem custo?", ["taxas-v1#2.7"]],
@@ -77,27 +107,78 @@ test("Custo nos documentos: o item escolhido nomeia o que se pergunta e a IA con
     ["Abrir a conta custa alguma coisa?", ["taxas-v1#2.3", "taxas-v1#2.4", "taxas-v1#2.1"]],
     ["Qual a tarifa cobrada por aplicação?", ["taxas-v1#2.1", "taxas-v1#2.2"]],
     ["A taxa é em reais ou dólares?", ["taxas-v1#2.1", "taxas-v1#2.2"]],
-  ];
-  for (const [question, items] of cases) {
-    const { ask } = engineWith({ mode: "ok", body: answer(items) });
-    const { answer: result } = await ask(question);
-    assert.equal(result.kind, "answered", question);
-    assert.equal(result.meta?.origin, "ai", question);
-    assert.equal(refs(result)[0], items[0], question);
-  }
+    ["Tem taxa?", ["taxas-v1#2.1"]],
+  ]);
 });
 
-test("Paráfrase sem custo: o item da IA não precisa repetir as palavras da pergunta", async () => {
+test("Cobrança nos documentos: o item da segunda via do extrato não diz \"taxa\", e mesmo assim responde", async () => {
+  await assertAllAnsweredByAi([
+    ["Quanto custa o extrato?", ["taxas-v1#2.8"]],
+    ["Pedir extrato impresso tem taxa?", ["taxas-v1#2.8"]],
+    ["Quanto custa retirar o extrato impresso?", ["taxas-v1#2.8"]],
+  ]);
+});
+
+test("Cobrança nos documentos: paráfrase com parte das palavras do item continua respondida pela IA", async () => {
+  await assertAllAnsweredByAi([
+    ["Tem taxa para mandar dinheiro por Pix?", ["taxas-v1#2.7"]],
+    ["Qual a tarifa cobrada em cada aporte?", ["taxas-v1#2.1"]],
+    ["Quando é feita a cobrança da taxa de administração?", ["taxas-v1#2.5"]],
+  ]);
+});
+
+test("Cobrança nos documentos: a IA erra o item e a pergunta termina respondida, pela IA na nova tentativa ou pelo motor de regras", async () => {
+  const question = "Qual a taxa de administração?";
+  const retried = engineWith([{ mode: "ok", body: answer(["taxas-v1#2.1"]) }, { mode: "ok", body: answer(["taxas-v1#2.5"]) }]);
+  const second = await retried.ask(question);
+  assert.equal(second.answer.meta?.origin, "ai");
+  assert.deepEqual(refs(second.answer), ["taxas-v1#2.5"]);
+  // O motivo da recusa não sugere "não coberto" e não mostra radicais da busca.
+  const feedback = retried.fake.calls[1]?.feedback ?? "";
+  assert.match(feedback, /does not name/);
+  assert.doesNotMatch(feedback, /not_covered|admini|taxa/);
+
+  const stubborn = await engineWith({ mode: "ok", body: answer(["taxas-v1#2.1"]) }).ask(question);
+  assert.equal(stubborn.answer.meta?.origin, "ai-fallback");
+  assert.equal(stubborn.answer.kind, "answered");
+  assert.deepEqual(refs(stubborn.answer), ["taxas-v1#2.5"]);
+});
+
+test("Paráfrase sem cobrança: o item da IA não precisa repetir as palavras da pergunta", async () => {
   const cases: [string, string[]][] = [
     ["Meu assessor consegue aplicar no meu nome sem eu mexer no app?", ["regulamento-v2#5.6"]],
     ["O cadastro é revisto de quanto em quanto tempo depois de aprovado?", ["kyc-v1#3.9"]],
     ["O que define a data da minha aplicação: o envio do dinheiro ou a confirmação de vocês?", ["regulamento-v2#5.2", "regulamento-v2#7.2"]],
   ];
   for (const [question, items] of cases) {
-    const { ask } = engineWith({ mode: "ok", body: answer(items) });
-    const { answer: result } = await ask(question);
+    const { answer: result } = await engineWith({ mode: "ok", body: answer(items) }).ask(question);
     assert.equal(result.kind, "answered", question);
     assert.equal(result.meta?.origin, "ai", question);
     assert.deepEqual(refs(result).slice(0, items.length), items, question);
   }
+});
+
+test("Existência de coisa que nenhum item nomeia: \"aplicativo de celular\" com o item do extrato vira \"não sei\", sem chamar a IA", async () => {
+  for (const question of ["Vocês têm aplicativo de celular para acompanhar o fundo?", "Vocês têm cartão de crédito?", "Existe atendimento por WhatsApp?"]) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(["regulamento-v2#10.4"]) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(fake.calls.length, 0, question);
+  }
+  // Existência de coisa que a base nomeia segue para a IA.
+  await assertAllAnsweredByAi([["O fundo tem garantia do FGC?", ["regulamento-v2#6.1"]]]);
+});
+
+test("Palavra de apoio não é assunto: lugar, tempo, pedido e advérbio não derrubam a cobrança que a base nomeia", async () => {
+  await assertAllAnsweredByAi([
+    ["Quanto custa abrir uma conta aqui?", ["taxas-v1#2.3"]],
+    ["Quanto vou pagar por mês de manutenção?", ["taxas-v1#2.4"]],
+    ["Qual o valor da taxa de administração cobrada anualmente?", ["taxas-v1#2.5"]],
+    ["Aumentei para US$ 1.000 minha aplicação, pago a taxa fixa?", ["taxas-v1#2.1"]],
+  ]);
+  // Cobrança com nome que a base não usa, no mesmo trecho, continua "não sei".
+  await assertAllAbstain([
+    ["Quanto custa o TED?", ["taxas-v1#2.7"]],
+    ["Vocês cobram taxa de custódia?", ["taxas-v1#2.1"]],
+  ]);
 });

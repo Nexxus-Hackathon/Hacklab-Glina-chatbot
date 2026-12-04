@@ -22,6 +22,7 @@ import {
 } from "./corpus";
 import type { Hit, Index, Located } from "./corpus";
 import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
+import { namesCharge, unknownSubject } from "./subject";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
@@ -90,6 +91,7 @@ export type ExplainReason =
   | "vague-date"
   | "no-terms"
   | "low-coverage"
+  | "unknown-subject"
   | "not-covered"
   | "divergent"
   | "quota"
@@ -636,8 +638,13 @@ export function decide(question: string, ctx: Context): Decision {
   const deadline = previousDeadlineItem(ctx, question);
   if (deadline) return { kind: "previous-deadline", cited: deadline, explanation: explanation("match", queryTerms) };
 
-  const searchTerms = terms(daySearchQuestion(searchQuestionOf(ctx, question)));
+  const searchText = daySearchQuestion(searchQuestionOf(ctx, question));
+  const searchTerms = terms(searchText);
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
+  // Cobrança ou existência de coisa que nenhum item vigente nomeia ("taxa de corretagem", "vocês têm aplicativo?"):
+  // regra fechada, antes da busca, porque "taxa" sozinha casaria com a tabela de taxas e o resto com um item vizinho
+  // (subject.ts).
+  if (unknownSubject(searchText, ctx.search)) return { kind: "abstained", explanation: explanation("unknown-subject", searchTerms) };
 
   // Termos genéricos de compra/aquisição de cotas: casar só eles, deixando outro termo de fora, não basta;
   // "aplicar US$ 70" sem a palavra "mínimo" também toca o valor mínimo divergente.
@@ -675,6 +682,8 @@ export function decide(question: string, ctx: Context): Decision {
     const source = clause.divergent ? best.entry : cited;
     return { kind: "divergent", divergence, source, explanation: explanation("divergent", searchTerms, best) };
   }
+  // Pergunta de cobrança: o item encontrado tem de nomear o assunto da cobrança, não só casar a palavra "taxa".
+  if (!namesCharge(searchText, [best.entry, cited])) return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
   return { kind: "answered", hit: best, cited, explanation: explanation("match", searchTerms, best) };
 }
 
@@ -873,7 +882,7 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
 function isClosed(decision: Decision, ctx: Context, question: string): boolean {
   switch (decision.kind) {
     case "abstained":
-      return false;
+      return decision.explanation.reason === "unknown-subject";
     case "answered":
       return dayMath(ctx, decision.cited, question) !== undefined;
     case "divergent":
@@ -947,16 +956,16 @@ export function prepare(question: string, opts: AskOptions): Prepared {
   return prepared;
 }
 
-/** Os termos da pergunta como a busca do motor de regras os vê, na data. */
-export function searchTermsOf(prepared: Prepared): string[] {
+/** A pergunta como a busca do motor de regras a vê, na data. */
+export function searchTextOf(prepared: Prepared): string {
   const { ctx } = internalsOf(prepared);
-  return terms(daySearchQuestion(searchQuestionOf(ctx, prepared.question)));
+  return daySearchQuestion(searchQuestionOf(ctx, prepared.question));
 }
 
 /** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
 export function bm25Top(prepared: Prepared, limit: number): string[] {
   const { ctx } = internalsOf(prepared);
-  return rank(ctx.search, searchTermsOf(prepared))
+  return rank(ctx.search, terms(searchTextOf(prepared)))
     .slice(0, limit)
     .map((hit) => refOf(hit.entry));
 }
