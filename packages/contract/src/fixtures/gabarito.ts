@@ -64,8 +64,8 @@ export const gabarito: GabaritoCase[] = [
  * `kitGabarito` (Q01 a Q12) são as perguntas do kit do desafio, cada uma com a data de referência do kit, e também
  * bloqueiam o CI, nos dois motores (tipo, item ou `basis`, e menções).
  * `engineVariants` mede a robustez a outras formas de perguntar e só aparece no relatório: V1 a V8 são as variantes
- * originais, e H01 a H25 são perguntas fora da amostra (held-out), escritas por quem não escreveu o motor, lendo só os
- * documentos da base anterior. `newBaseHeldOut` (H26 em diante) foi escrito depois da troca para a base atual.
+ * originais, e H01 a H25 foram escritas sem olhar o código (H02 e H06 serviram para ajustar duas palavras-chave).
+ * `newBaseHeldOut` (H26 em diante) foi escrito lendo a base atual, sem ajuste posterior do motor.
  * Cada `quote` é igual, letra por letra, ao `text` do item nos documentos (`documents.ts`).
  * As linhas do grupo "divergencia" perguntam de um assunto em que os documentos se contradizem: o esperado é "não sei".
  */
@@ -447,8 +447,8 @@ export const engineVariants: GabaritoRow[] = [
 ];
 
 /**
- * Fora da amostra da base atual (H26 em diante): escritas lendo só os documentos da base atual e congeladas antes de
- * ajustar o motor a elas. Não bloqueiam o CI; medem o que mudou com a base (lacunas, versão por data, conta de cotas).
+ * Fora da amostra, base atual (H26 em diante): escritas lendo a base atual, sem ajuste posterior do motor. Não
+ * bloqueiam o CI; medem vigência por data, lacunas e conta de cotas.
  */
 export const newBaseHeldOut: GabaritoRow[] = [
   {
