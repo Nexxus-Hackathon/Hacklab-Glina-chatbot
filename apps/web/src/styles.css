@@ -466,17 +466,34 @@ button { font: inherit; }
   cursor: pointer;
 }
 
+/* O rodapé da mesa: uma barra só, com o aviso à esquerda e, à direita, os atalhos, o estado da API e o idioma. */
 .footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 8px 16px;
-  padding: 4px 40px 16px;
+  gap: 6px 10px;
+  margin: 0 40px;
+  padding: 10px 0 14px;
+  border-top: 1px solid rgba(60, 45, 20, 0.1);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
-.footer__tools { display: inline-flex; align-items: center; gap: 8px; }
+.footer__disclaimer { display: inline-flex; align-items: center; gap: 8px; margin-right: auto; }
+.footer__disclaimer::before { content: "i"; flex: none; width: 18px; height: 18px; display: inline-grid; place-items: center; border-radius: 50%; background: rgba(60, 45, 20, 0.1); color: var(--ink-soft); font-family: var(--font-doc); font-size: 12px; font-style: italic; font-weight: 700; }
+.footer__tools { display: inline-flex; align-items: center; gap: 14px; margin-left: 8px; padding-left: 16px; border-left: 1px solid rgba(60, 45, 20, 0.14); }
+.footer .badge { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; color: var(--muted); }
+.footer .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--faded); }
+.footer .badge--ok::before { background: var(--green); box-shadow: 0 0 0 3px rgba(11, 107, 82, 0.16); }
+.footer .badge--bad { color: var(--red-ink); }
+.footer .badge--bad::before { background: var(--red); box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.16); }
+/* Janela estreita: do estado da API fica só a bolinha (o texto continua para leitor de tela), e tudo cabe numa linha. */
+@media (max-width: 1100px) {
+  .footer { margin: 0 24px; gap: 6px 4px; font-size: 12px; }
+  .footer .footer__link { padding: 0 8px; }
+  .footer .footer__link svg { display: none; }
+  .footer__tools { gap: 10px; margin-left: 0; padding-left: 10px; }
+  .footer .badge { gap: 0; font-size: 0; }
+}
 /* Os três pontinhos do cabeçalho da conversa. */
 .more { position: relative; flex: none; }
 .more__panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 60; width: max-content; min-width: 220px; max-width: calc(100vw - 24px); display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 14px 30px rgba(60, 45, 20, 0.22); animation: fade-up 0.18s ease-out both; }
@@ -487,9 +504,10 @@ button { font: inherit; }
 .badge { padding: 2px 9px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); }
 .badge--ok { color: var(--green-ink); border-color: currentColor; }
 .badge--bad { color: var(--red-ink); border-color: currentColor; }
-.lang { display: inline-flex; overflow: hidden; border: 1px solid var(--line); border-radius: 999px; }
-.lang__option { min-height: 28px; padding: 0 10px; border: 0; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
-.lang__option--active { background: var(--ink); color: #fff; }
+.lang { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(60, 45, 20, 0.08); }
+.lang__option { min-height: 26px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.lang__option:is(:hover, :focus-visible) { color: var(--ink); }
+.lang__option--active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(60, 45, 20, 0.22); }
 
 /* ---------------------------------------------------------------------------------------------------------------
  * PAPEL: pastas, folha do documento, pasta vazia
@@ -1218,8 +1236,10 @@ button { font: inherit; }
 .gabarito__invented { color: var(--red-ink); }
 .chat-page__overlay .gabarito { padding: 16px; }
 .chat-page__overlay .gabarito .score-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.footer__links { display: inline-flex; flex-wrap: wrap; gap: 2px 14px; }
-.footer__link { font-size: inherit; }
+.footer__links { display: inline-flex; flex-wrap: wrap; gap: 2px 4px; }
+.footer__link { min-height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-soft); font-size: inherit; font-weight: 500; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.footer__link svg { width: 15px; height: 15px; flex: none; color: var(--green-ink); }
+.footer__link:is(:hover, :focus-visible) { background: rgba(255, 253, 247, 0.85); color: var(--ink); box-shadow: 0 1px 3px rgba(60, 45, 20, 0.14); }
 
 /* ---------------------------------------------------------------------------------------------------------------
  * A VOZ: o microfone no campo, o aviso quando não deu para ouvir e o "Ouvir" de cada resposta
