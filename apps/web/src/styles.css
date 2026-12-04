@@ -88,6 +88,10 @@ button { font: inherit; }
 /* ---------------------------------------------------------------------------------------------------------------
  * A LINA
  * --lina é o diâmetro; --k, a escala do rosto (1 numa Lina de 120 px); --pad, a folga do brilho em volta.
+ * O brilho (.lina__halo) é a cor do humor por trás de uma máscara radial que chega a transparente na própria borda
+ * do elemento: nada de filter: blur, cujo borrão vaza para fora da caixa e, cortado por um ancestral que rola
+ * (a coluna da mesa, a conversa), aparece como um retângulo em volta dela. O tamanho do brilho, no pico do pulso,
+ * precisa caber na caixa de rolagem da coluna (.lina-col, que tem folga lateral só para isso).
  * ------------------------------------------------------------------------------------------------------------- */
 
 .lina {
@@ -116,10 +120,13 @@ button { font: inherit; }
   inset: calc(var(--pad) * 0.8);
   border-radius: 50%;
   background: var(--tone);
-  filter: blur(calc(var(--lina) * 0.22));
+  -webkit-mask-image: var(--halo-mask);
+  mask-image: var(--halo-mask);
   opacity: 0.38;
   transition: background-color 0.5s ease;
   animation: lina-halo 4.2s ease-in-out infinite;
+  pointer-events: none;
+  --halo-mask: radial-gradient(closest-side, #000 0%, #000 30%, rgba(0, 0, 0, 0.62) 50%, rgba(0, 0, 0, 0.28) 70%, rgba(0, 0, 0, 0.08) 87%, transparent 100%);
 }
 .lina--red .lina__halo { animation: lina-halo-hot 1s ease-in-out infinite; }
 .lina__ripple {
@@ -160,7 +167,7 @@ button { font: inherit; }
 }
 .lina--figure .lina__motion, .lina--figure .lina__press { transform-origin: 50% 100%; }
 .lina--figure .lina__motion--huff { animation-name: lina-huff-even; }
-.lina--halo.lina--figure .lina__halo { inset: calc(var(--pad) * 0.5) calc(var(--pad) * 0.9); border-radius: 50%; }
+.lina--halo.lina--figure .lina__halo { inset: calc(var(--pad) * -1.3) calc(var(--pad) * -1.1); border-radius: 50%; }
 .lina--face { border-radius: 50%; background: var(--paper); box-shadow: 0 0 0 2px var(--tone), 0 4px 10px rgba(60, 45, 20, 0.16); transition: box-shadow 0.4s ease; }
 .lina__face-img { display: block; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; user-select: none; }
 .lina--face.lina--pulsing { animation: lina-ring 1.2s ease-in-out infinite; }
@@ -702,7 +709,9 @@ button { font: inherit; }
 .desk-page__subtitle::before { content: "· "; }
 .desk-page__main { position: relative; flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 32px; padding: 8px 40px 20px; }
 
-.lina-col { flex: none; width: 280px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 40px; overflow-y: auto; scrollbar-width: none; }
+/* A coluna rola na vertical, o que também corta o que passa dos lados: a folga de 30 px (dentro do espaço entre as
+   colunas e da margem da página) é para o brilho da Lina, que no pico do pulso chega a 337 px, não ser cortado. */
+.lina-col { flex: none; width: 340px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 0 -30px; padding: 40px 30px 0; overflow-y: auto; scrollbar-width: none; }
 .lina-col > * { flex: none; }
 .lina-col::-webkit-scrollbar { display: none; }
 @media (max-height: 880px) {
@@ -1395,7 +1404,7 @@ button { font: inherit; }
 }
 @keyframes lina-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
 @keyframes lina-halo { 0%, 100% { transform: scale(1); opacity: 0.38; } 50% { transform: scale(1.12); opacity: 0.5; } }
-@keyframes lina-halo-hot { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.25); opacity: 0.75; } }
+@keyframes lina-halo-hot { 0%, 100% { transform: scale(1); opacity: 0.5; } 50% { transform: scale(1.12); opacity: 0.8; } }
 @keyframes lina-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.08); } }
 @keyframes lina-press { 0% { transform: scale(1); } 30% { transform: scale(0.9); } 65% { transform: scale(1.05); } 100% { transform: scale(1); } }
 @keyframes lina-press-b { 0% { transform: scale(1); } 30% { transform: scale(0.9); } 65% { transform: scale(1.05); } 100% { transform: scale(1); } }
