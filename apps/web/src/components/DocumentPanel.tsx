@@ -42,11 +42,14 @@ export function DocumentPanel({
   }, []);
 
   useEffect(() => {
+    // Na fase de captura, e sem deixar o Esc seguir: no widget, o mesmo Esc fecharia também o chat (App.tsx).
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      onClose();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
   // o item citado fica à vista assim que o documento chega
