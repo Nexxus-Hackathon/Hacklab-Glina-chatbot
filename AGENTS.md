@@ -145,3 +145,7 @@ Quem avalia o projeto lê o código, os documentos, os commits, os pull requests
 - Sem `DATABASE_URL`, os dados ficam em memória e somem quando a API reinicia (em desenvolvimento, a cada arquivo da API salvo).
 - A tabela do banco é criada pela própria API ao subir (`items.store.ts`). Mudou uma coluna, a tabela antiga não muda sozinha: em desenvolvimento, `down -v` apaga o banco; na máquina da demo, altere a tabela à mão.
 - Na máquina da demo só o front é publicado para fora. A API (`127.0.0.1:3000`) só responde na própria máquina; o banco não publica porta.
+- A demo pública só muda por deploy, e merge na `main` não publica (a variável `AUTO_DEPLOY` fica desligada). Para publicar:
+  - uma versão: `git tag v1.0 && git push origin v1.0` sobe exatamente aquele commit (a próxima é `v1.1`, `v1.2`...);
+  - uma branch ou tag, sem criar tag nova: Actions > Deploy > Run workflow, ou `gh workflow run deploy.yml -f ref=main`.
+  Confira o resultado em Actions > Deploy: o passo "Deploy por SSH" termina com "A Lina respondeu à pergunta de teste". Se falhar, o log do passo mostra o motivo; para voltar, rode o deploy com a tag anterior. Detalhes em `docs/DEPLOY.md`, seção 4.
