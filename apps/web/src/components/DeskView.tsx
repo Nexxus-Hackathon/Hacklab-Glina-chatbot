@@ -9,7 +9,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { DESK_LINA_MAX, deskLinaSize } from "../lib/layout";
+import { DESK_LINA_MAX, deskFit, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -67,11 +67,29 @@ export function DeskView({
     const content = last.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop;
     setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight)));
   }, []);
-  useLayoutEffect(fitLina);
+  // a resposta encolhe para caber na mesa sem rolar: mede, encolhe e mede de novo, porque as linhas quebram diferente
+  const deskRef = useRef<HTMLDivElement>(null);
+  const fitDesk = useCallback(() => {
+    const desk = deskRef.current;
+    if (!desk) return;
+    let fit = 1;
+    desk.style.setProperty("--fit", "1");
+    for (let i = 0; i < 8; i++) {
+      const next = deskFit(fit, desk.clientHeight, desk.scrollHeight);
+      if (next === fit) break;
+      fit = next;
+      desk.style.setProperty("--fit", String(fit));
+    }
+  }, []);
+  const fitAll = useCallback(() => {
+    fitLina();
+    fitDesk();
+  }, [fitLina, fitDesk]);
+  useLayoutEffect(fitAll);
   useEffect(() => {
-    window.addEventListener("resize", fitLina);
-    return () => window.removeEventListener("resize", fitLina);
-  }, [fitLina]);
+    window.addEventListener("resize", fitAll);
+    return () => window.removeEventListener("resize", fitAll);
+  }, [fitAll]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
@@ -138,10 +156,14 @@ export function DeskView({
           <span className="brand">{t.appName}</span>
           {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">· {t.deskSubtitle}</span>}
         </div>
-        <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
-          <ShieldIcon />
-          {conv.trick ? t.trickOff : t.trickOn}
-        </button>
+        <div className="desk-page__actions">
+          {/* em janela baixa as perguntas de exemplo sobem para cá, e a linha acima do campo some (styles.css) */}
+          <Pills className="desk-page__try" examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
+          <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
+            <ShieldIcon />
+            {conv.trick ? t.trickOff : t.trickOn}
+          </button>
+        </div>
       </header>
 
       <main className="desk-page__main">
@@ -176,7 +198,7 @@ export function DeskView({
 
         <div className="desk-col">
           <section className="desk" aria-label={t.desk}>
-            <div className="desk__scroll">
+            <div ref={deskRef} className="desk__scroll">
               {(phase === "idle" || phase === "error") && (
                 <div className="desk__idle">
                   {documents.data && <Folders documents={documents.data} motion="fan" />}
