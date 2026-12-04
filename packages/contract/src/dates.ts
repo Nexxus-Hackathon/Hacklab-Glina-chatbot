@@ -127,13 +127,75 @@ export function hasDateWithPreposition(text: string): boolean {
   return /\b(antes d[eo]|depois d[eo]|apos|ate)\s+(o\s+)?(dia\s+)?(\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}|\d{1,2} de [a-z]+)/.test(text);
 }
 
+/** Último dia do mês (mês de 1 a 12). */
+function lastDayOf(year: number, month: number): string {
+  return fromTime(Date.UTC(year, month, 0));
+}
+
+/** Um mês ou um ano sem dia, escrito no texto sem acento: o primeiro e o último dia, e o trecho que o escreve. */
+export interface Period {
+  from: string;
+  to: string;
+  /** O trecho do texto (normalizado) que escreve o período. */
+  span: string;
+  /** Posição do trecho no texto. */
+  index: number;
+}
+
+/** "setembro de 2026", "setembro/2026" e "mes de setembro de 2026". */
+const MONTH_YEAR = new RegExp(`\\b(?:mes de )?(${MONTHS.join("|")})(?:\\s+de|\\s*\\/|\\s+do ano de)?\\s+(\\d{4})\\b|\\b(${MONTHS.join("|")})\\/(\\d{4})\\b`);
+/** "09/2026": mês e ano em algarismos, sem o dia. */
+const NUMERIC_MONTH = /\b(\d{1,2})\/(\d{4})\b/;
+/**
+ * Ano sozinho, só depois de preposição de tempo: "em 2027", "durante 2026", "no ano de 2026", "antes de 2027". Valor
+ * de dinheiro ou de cotas logo depois ("em 2026 dólares") não é ano.
+ */
+const YEAR_ONLY = /\b(?:em|durante|no ano de|ao longo de|antes de|depois de|apos|ate)\s+(?:o ano de\s+)?(20\d{2})\b(?!\s*(?:[.,]\d|dolar|dolares|reais|real|usd|brl|cotas?\b|%))/;
+
+/**
+ * Mês ou ano sem dia no texto sem acento: "em setembro de 2026", "em 09/2026", "em 2027". Null quando não há, ou
+ * quando o texto traz uma data com dia (essa vale mais).
+ */
+export function parsePeriod(text: string): Period | null {
+  const month = MONTH_YEAR.exec(text);
+  if (month) {
+    const name = month[1] ?? month[3] ?? "";
+    const year = Number(month[2] ?? month[4]);
+    const m = MONTHS.indexOf(name) + 1;
+    return { from: fromTime(Date.UTC(year, m - 1, 1)), to: lastDayOf(year, m), span: month[0], index: month.index };
+  }
+  const numeric = NUMERIC_MONTH.exec(text);
+  if (numeric) {
+    const m = Number(numeric[1]);
+    const year = Number(numeric[2]);
+    if (m >= 1 && m <= 12) return { from: fromTime(Date.UTC(year, m - 1, 1)), to: lastDayOf(year, m), span: numeric[0], index: numeric.index };
+  }
+  const year = YEAR_ONLY.exec(text);
+  if (year?.[1] !== undefined) {
+    // o ano fecha o trecho casado: a preposição fica antes dele
+    const span = year[1];
+    return { from: `${span}-01-01`, to: `${span}-12-31`, span, index: year.index + year[0].length - span.length };
+  }
+  return null;
+}
+
+/** A data da pergunta: o dia, a preposição antes dela e, quando a pergunta só dá mês ou ano, o período. */
+export interface QuestionDate {
+  /** AAAA-MM-DD; num período, o primeiro dia. */
+  date: string;
+  relation: DateRelation;
+  /** Só quando a pergunta dá mês ou ano sem dia. */
+  period?: Period;
+}
+
 /**
  * A data escrita numa pergunta que não fala de aplicação (já em minúsculas e sem acento), sempre com o ano:
  * "2026-09-15", "15/09/2026" (ou "15/09/26") e "15 de setembro de 2026", com a preposição que vem antes dela. É a
- * data em que a pergunta deve ser respondida. Devolve "invalid" quando a data não existe, como 31/02/2026, e null
- * quando não há data com ano.
+ * data em que a pergunta deve ser respondida. Sem data com dia, lê mês ou ano sem dia ("em setembro de 2026", "em
+ * 09/2026", "em 2027") e devolve o primeiro dia com o período: quem chama decide se o período inteiro tem os mesmos
+ * documentos. Devolve "invalid" quando a data não existe, como 31/02/2026, e null quando não há data com ano.
  */
-export function parseQuestionDate(question: string): { date: string; relation: DateRelation } | "invalid" | null {
+export function parseQuestionDate(question: string): QuestionDate | "invalid" | null {
   const iso = question.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   const numeric = question.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})\b/);
   const written = question.match(new RegExp(`\\b(\\d{1,2}) de (${MONTHS.join("|")}) de (\\d{4})\\b`));
@@ -149,7 +211,11 @@ export function parseQuestionDate(question: string): { date: string; relation: D
     parts = [Number(written[1]), MONTHS.indexOf(written[2]) + 1, Number(written[3])];
     found = written;
   }
-  if (!parts || !found) return null;
+  if (!parts || !found) {
+    const period = parsePeriod(question);
+    if (!period) return null;
+    return { date: period.from, relation: relationBefore(question.slice(0, period.index)), period };
+  }
   const date = validDate(...parts);
   if (!date) return "invalid";
   return { date, relation: relationBefore(question.slice(0, found.index ?? 0)) };

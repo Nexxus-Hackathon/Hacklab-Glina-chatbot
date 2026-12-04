@@ -47,3 +47,49 @@ test("Conversa: saudação junto de pergunta responde a pergunta", () => {
   // "obrigatório" não é agradecimento
   assert.notEqual(reason("O comprovante de endereço é obrigatório?"), "conversation");
 });
+
+// --- b. Mês ou ano sem dia ----------------------------------------------------------------------------------------
+
+test("Mês sem dia: os mesmos documentos valem no mês inteiro", () => {
+  for (const question of ["Qual era o prazo de resgate em setembro de 2026?", "Qual era o prazo de resgate em 09/2026?", "Qual era o prazo de resgate em setembro/2026?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.deepEqual(refs(answer), ["regulamento-v1#7.2"], question);
+    assert.equal(answer.meta?.referenceDate, "2026-09-01", question);
+    assert.match(answer.note ?? "", /^Sem o dia, usei 01\/09\/2026: de 01\/09\/2026 a 30\/09\/2026 valem os mesmos documentos\./, question);
+  }
+  // "antes de" um mês conta do primeiro dia; "depois de", do último
+  assert.equal(ask("Qual o prazo para pedir o resgate depois de setembro de 2026?").meta?.referenceDate, "2026-10-01");
+  assert.equal(ask("Antes de outubro de 2026, qual era o prazo para pedir o resgate?").meta?.referenceDate, "2026-09-30");
+});
+
+test("Mês ou ano que atravessa a troca de versão: pede a data exata", async () => {
+  for (const question of ["Qual o prazo de resgate em 2026?", "Qual era o prazo de resgate durante 2026?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(answer.text, "Nesse período valeram versões diferentes dos documentos: preciso do dia exato. Escreva como 15/02/2026.", question);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(reason(question), "vague-date", question);
+    assert.equal((await viaRoute(question)).handoff, undefined, question);
+  }
+});
+
+test("Ano futuro: aviso de data futura", () => {
+  const answer = ask("Qual o prazo de resgate em 2027?");
+  assert.deepEqual(refs(answer), ["regulamento-v2#7.2"]);
+  assert.equal(answer.meta?.referenceDate, "2026-12-04");
+  assert.match(answer.note ?? "", /^A data 01\/01\/2027 ainda não chegou: respondo pelas regras de hoje\./);
+});
+
+test("Aplicação com mês ou ano sem dia: pede a data exata", async () => {
+  for (const question of ["Apliquei em fevereiro de 2026, quando posso resgatar?", "Investi em 2026, já posso pedir o resgate?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(reason(question), "vague-date", question);
+    assert.equal((await viaRoute(question)).handoff, undefined, question);
+  }
+  // com o dia, a conta de datas continua
+  assert.equal(ask("Apliquei em 12/11/2026, já posso resgatar hoje?").text, "Ainda não. Faltam 8 dias: pode pedir a partir de 12/12/2026.");
+  // valor em dólar não é ano
+  assert.notEqual(reason("Quantas cotas compro com US$ 2026 e a cota a US$ 10?"), "vague-date");
+});

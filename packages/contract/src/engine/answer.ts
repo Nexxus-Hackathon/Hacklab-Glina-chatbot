@@ -1,5 +1,5 @@
 import { baseVersionOf } from "../base-version";
-import { addDays, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parseQuestionDate, todayIn } from "../dates";
+import { addDays, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parsePeriod, parseQuestionDate, todayIn } from "../dates";
 import { TODAY } from "../engine";
 import { documentTexts } from "../fixtures/documents";
 import type { Gap } from "../fixtures/documents";
@@ -8,6 +8,7 @@ import { isIsoDate } from "../validate";
 import {
   citationOf,
   citationsOf,
+  documentsInForce,
   formatDate,
   indexFor,
   locateInForce,
@@ -126,7 +127,30 @@ export interface Context {
   invalidQuestionDate: boolean;
   /** A pergunta tem uma data sem dia certo ("até 01/03/2026"): a resposta pede a data exata. */
   vagueQuestionDate: boolean;
+  /** A pergunta dá mês ou ano sem dia, e no período valem documentos diferentes: a resposta pede o dia. */
+  periodQuestionDate: boolean;
+  /** O mês ou ano sem dia escrito na pergunta (texto normalizado): sai da busca, que não tem nome de mês nos itens. */
+  dateSpan?: string;
 }
+
+/**
+ * Os mesmos documentos valem do primeiro ao último dia: nenhuma vigência começa ou termina dentro do período. Confere
+ * cada dia em que a base muda (o `validFrom` e o dia depois do `validUntil` de cada documento).
+ */
+export function sameDocumentsIn(corpus: readonly SourceDocument[], from: string, to: string): boolean {
+  const ids = (date: string): string => documentsInForce(corpus, date).map((doc) => doc.id).join(",");
+  const first = ids(from);
+  const changes = corpus.flatMap((doc) => [doc.validFrom, ...(doc.validUntil === undefined ? [] : [addDays(doc.validUntil, 1)])]);
+  return changes.filter((day) => day > from && day <= to).every((day) => ids(day) === first);
+}
+
+/** A pergunta como a busca a vê: sem o mês ou ano sem dia, que já virou a data da pergunta. */
+export function searchQuestionOf(ctx: Context, question: string): string {
+  return ctx.dateSpan === undefined ? question : normalize(question).replace(ctx.dateSpan, " ");
+}
+
+/** Mês ou ano sem dia que atravessa uma troca de documentos: a resposta pede o dia. */
+export const PERIOD_DATE_TEXT = "Nesse período valeram versões diferentes dos documentos: preciso do dia exato. Escreva como 15/02/2026.";
 
 export function contextFor(question: string, opts: AskOptions): Context {
   const corpus = opts.documents ?? documentTexts;
@@ -137,10 +161,20 @@ export function contextFor(question: string, opts: AskOptions): Context {
   const requested = opts.referenceDate !== undefined && isIsoDate(opts.referenceDate) ? opts.referenceDate : undefined;
   const notes: string[] = [];
   let date = requested ?? today;
+  let periodQuestionDate = false;
   if (written && written !== "invalid") {
-    // "antes de 01/03/2026" vale o dia anterior; "depois de"/"após", o seguinte. A nota diz qual data valeu.
-    date = written.relation === "antes" ? addDays(written.date, -1) : written.relation === "depois" ? addDays(written.date, 1) : written.date;
-    if (date !== written.date) notes.push(`Usei a data de ${formatDate(date)}, o dia ${written.relation === "antes" ? "antes" : "depois"} de ${formatDate(written.date)}.`);
+    // "antes de 01/03/2026" vale o dia anterior; "depois de"/"após", o seguinte. A nota diz qual data valeu. Num mês
+    // ou ano sem dia, "antes de" conta do primeiro dia e "depois de", do último.
+    const { period } = written;
+    const anchor = written.relation === "depois" && period ? period.to : written.date;
+    date = written.relation === "antes" ? addDays(anchor, -1) : written.relation === "depois" ? addDays(anchor, 1) : written.date;
+    if (date !== written.date && written.relation !== "em") notes.push(`Usei a data de ${formatDate(date)}, o dia ${written.relation === "antes" ? "antes" : "depois"} de ${formatDate(anchor)}.`);
+    if (period && written.relation === "em") {
+      // Mês ou ano sem dia: vale o primeiro dia se os mesmos documentos valem no período inteiro; senão, a resposta
+      // pede o dia.
+      if (!sameDocumentsIn(corpus, period.from, period.to)) periodQuestionDate = true;
+      else if (period.from <= today) notes.push(`Sem o dia, usei ${formatDate(period.from)}: de ${formatDate(period.from)} a ${formatDate(period.to)} valem os mesmos documentos.`);
+    }
   }
   if (date > today) {
     notes.push(futureDateNote(date));
@@ -154,7 +188,9 @@ export function contextFor(question: string, opts: AskOptions): Context {
     current: indexFor(corpus, today),
     invalidQuestionDate: written === "invalid",
     vagueQuestionDate: written !== null && written !== "invalid" && written.relation === "ate",
+    periodQuestionDate,
   };
+  if (written && written !== "invalid" && written.period) context.dateSpan = written.period.span;
   const dateNote = joinNotes(...notes);
   if (dateNote !== undefined) context.dateNote = dateNote;
   return context;
@@ -426,7 +462,7 @@ export type Decision =
   | { kind: "divergent"; divergence: Divergence; source: Located; explanation: Explanation }
   | { kind: "date"; appliedOn: string; explanation: Explanation }
   | { kind: "invalid-date"; explanation: Explanation }
-  | { kind: "vague-date"; explanation: Explanation }
+  | { kind: "vague-date"; text?: string; explanation: Explanation }
   | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
   | { kind: "priority"; cited: Located; explanation: Explanation }
   | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
@@ -500,6 +536,7 @@ export function decide(question: string, ctx: Context): Decision {
   // Data da aplicação na pergunta: a conta de datas, pelo prazo vigente na data da pergunta.
   if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
   if (ctx.vagueQuestionDate) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+  if (ctx.periodQuestionDate) return { kind: "vague-date", text: PERIOD_DATE_TEXT, explanation: explanation("vague-date", queryTerms) };
   // Só a pergunta que conta quando aplicou tem data de aplicação; nas outras, a data é a da pergunta (contextFor).
   const q = normalize(question);
   if (mentionsApplication(q)) {
@@ -508,6 +545,8 @@ export function decide(question: string, ctx: Context): Decision {
     const date = parseEventDate(q, ctx.date);
     if (date === "invalid") return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
     if (date) return { kind: "date", appliedOn: date.date, explanation: explanation("date", queryTerms) };
+    // "apliquei em fevereiro de 2026": a conta do prazo depende do dia, e não há regra de transição pela aplicação.
+    if (parsePeriod(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
   }
   if (hasVagueDate(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
 
@@ -528,7 +567,7 @@ export function decide(question: string, ctx: Context): Decision {
   const deadline = previousDeadlineItem(ctx, question);
   if (deadline) return { kind: "previous-deadline", cited: deadline, explanation: explanation("match", queryTerms) };
 
-  const searchTerms = terms(daySearchQuestion(question));
+  const searchTerms = terms(daySearchQuestion(searchQuestionOf(ctx, question)));
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
 
   // Termos genéricos de compra/aquisição de cotas: casar só eles, deixando outro termo de fora, não basta;
@@ -669,7 +708,7 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
       return { ...base, kind: "abstained", text: INVALID_DATE_TEXT, citations: [] };
 
     case "vague-date":
-      return { ...base, kind: "abstained", text: VAGUE_DATE_TEXT, citations: [] };
+      return { ...base, kind: "abstained", text: decision.text ?? VAGUE_DATE_TEXT, citations: [] };
 
     case "gap":
       return gapAnswer(ctx, base, decision.gap);
@@ -809,7 +848,7 @@ export function prepare(question: string, opts: AskOptions): Prepared {
 /** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
 export function bm25Top(prepared: Prepared, limit: number): string[] {
   const { ctx } = internalsOf(prepared);
-  return rank(ctx.search, terms(daySearchQuestion(prepared.question)))
+  return rank(ctx.search, terms(daySearchQuestion(searchQuestionOf(ctx, prepared.question))))
     .slice(0, limit)
     .map((hit) => refOf(hit.entry));
 }
