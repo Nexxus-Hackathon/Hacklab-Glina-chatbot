@@ -2,7 +2,7 @@ export * from "./types";
 export * from "./validate";
 export { items as exampleItems } from "./fixtures/items";
 export { insights as exampleInsights } from "./fixtures/insights";
-export { DIVERGENCES, FORWARDING, GAPS, KIT_ITEMS, documents as exampleDocuments, documentTexts as exampleDocumentTexts } from "./fixtures/documents";
+export { DIVERGENCES, FORWARDING, GAPS, KIT_ITEMS, documents as exampleDocuments, documentTexts as exampleDocumentTexts, readableDocument } from "./fixtures/documents";
 export type { Gap, GapBasis } from "./fixtures/documents";
 export { gabarito as exampleGabarito, engineGabarito, engineVariants, kitGabarito, newBaseHeldOut, polarityVariants, rowToGabaritoCase } from "./fixtures/gabarito";
 export type { GabaritoGroup, GabaritoRow } from "./fixtures/gabarito";

@@ -3,7 +3,7 @@
  * As telas só importam `api` daqui. Para trocar exemplo por dado real, basta VITE_API_MODE=http e VITE_API_URL
  * apontando para a API. Nenhum componente muda.
  */
-import type { Answer, AskRequest, DocumentSummary, FeedbackRequest, Handoff, HandoffRequest, Health, Insights, Lang, SpeakRequest, Transcript } from "@app/contract";
+import type { Answer, AskRequest, DocumentSummary, DocumentText, FeedbackRequest, Handoff, HandoffRequest, Health, Insights, Lang, SpeakRequest, Transcript } from "@app/contract";
 import { voiceMode } from "../lib/voice";
 import type { VoiceMode } from "../lib/voice";
 import { httpApi } from "./http";
@@ -13,6 +13,8 @@ export interface AppApi {
   getHealth(): Promise<Health>;
   /** As pastas da mesa. */
   getDocuments(): Promise<DocumentSummary[]>;
+  /** O texto inteiro de um documento, para ler na mesa. */
+  getDocument(id: string): Promise<DocumentText>;
   /** Manda a pergunta e devolve a resposta da Lina. */
   ask(req: AskRequest): Promise<Answer>;
   /** O joinha numa resposta. */

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { Answer, DocumentSummary } from "@app/contract";
+import type { Answer, Citation, DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
 import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation } from "../hooks/useConversation";
@@ -18,6 +18,8 @@ import { answerAsText } from "../lib/source";
 import { speech } from "../lib/speech";
 import { spokenText } from "../lib/voice";
 import { AskForm, CopyButton, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { DocumentPanel } from "./DocumentPanel";
+import type { ReaderTarget } from "./DocumentPanel";
 import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
@@ -91,6 +93,11 @@ export function DeskView({
     return () => window.removeEventListener("resize", fitAll);
   }, [fitAll]);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // o documento aberto para leitura por cima da mesa (uma pasta clicada, ou "Ver no documento inteiro" numa folha)
+  const [reader, setReader] = useState<ReaderTarget | null>(null);
+  const closeReader = useCallback(() => setReader(null), []);
+  const openCited = useCallback((citation: Citation) => setReader({ id: citation.documentId, section: citation.section }), []);
+  const openFolder = useCallback((id: string) => setReader({ id }), []);
   const [sceneGaze, setSceneGaze] = useState<Gaze | null>(null);
   const followed = useGaze(linaRef, true);
   const poke = useLinaPoke();
@@ -118,7 +125,8 @@ export function DeskView({
   });
   // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
   const answer = turn?.status === "done" ? turn.answer : undefined;
-  const covered = Boolean(embed?.open) || gab.open || historyOpen;
+  const readerOn = reader !== null && !embed?.open && !gab.open;
+  const covered = Boolean(embed?.open) || gab.open || historyOpen || readerOn;
   const scene = useMemo(() => sceneOf({ phase, answer, gabarito: gab.status, poke: poke.mood, covered }), [phase, answer, gab.status, poke.mood, covered]);
   // durante a cena, ela olha para o que está fazendo
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : scene && sceneGaze ? sceneGaze : followed;
@@ -129,6 +137,7 @@ export function DeskView({
   const send = useCallback(
     (question: string) => {
       setHistoryOpen(false);
+      setReader(null);
       return sendQuestion(question);
     },
     [sendQuestion],
@@ -141,6 +150,11 @@ export function DeskView({
     [select],
   );
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  // o placar e o "Colocar no seu site" abrem no mesmo lugar: o documento em leitura sai
+  const otherPanel = gab.open || Boolean(embed?.open);
+  useEffect(() => {
+    if (otherPanel) setReader(null);
+  }, [otherPanel]);
 
   // a resposta sendo lida saiu da mesa (foi para a pilha): sem o botão dela à vista, a leitura para
   const { speakingId, stop: stopSpeaking } = speaker;
@@ -201,7 +215,7 @@ export function DeskView({
             <div ref={deskRef} className="desk__scroll">
               {(phase === "idle" || phase === "error") && (
                 <div className="desk__idle">
-                  {documents.data && <Folders documents={documents.data} motion="fan" />}
+                  {documents.data && <Folders documents={documents.data} motion="fan" onOpen={openFolder} />}
                   {documents.isError ? (
                     <p className="desk__hint">
                       {t.documentsError}{" "}
@@ -222,7 +236,7 @@ export function DeskView({
               )}
 
               {answer && answer.citations.length > 0 && (phase === "answered" || phase === "refused") && (
-                <CitedAnswer key={turn?.id} answer={answer} refused={phase === "refused"}>
+                <CitedAnswer key={turn?.id} answer={answer} refused={phase === "refused"} onOpen={openCited}>
                   {turn && (
                     <Feedback
                       onDesk
@@ -298,6 +312,10 @@ export function DeskView({
                 <div className="desk__overlay">
                   <GabaritoPanel gab={gab} />
                 </div>
+              ) : reader && documents.data ? (
+                <div className="desk__overlay">
+                  <DocumentPanel target={reader} documents={documents.data} onPick={setReader} onClose={closeReader} />
+                </div>
               ) : (
                 historyOpen && (
                   <div className="desk__overlay">
@@ -334,13 +352,13 @@ function Asked({ question }: { question: string }) {
  * Uma resposta com fonte na mesa: as folhas empilhadas à esquerda e, à direita, a resposta em português simples, a
  * conta, a linha do tempo, as fontes por escrito e o rastro. A lista de fontes e a pilha abrem a mesma folha.
  */
-function CitedAnswer({ answer, refused, children }: { answer: Answer; refused: boolean; children?: ReactNode }) {
+function CitedAnswer({ answer, refused, onOpen, children }: { answer: Answer; refused: boolean; onOpen: (citation: Citation) => void; children?: ReactNode }) {
   const { t } = useI18n();
   const [front, setFront] = useState(0);
   return (
     <div className="desk__answer">
       <Asked question={answer.question} />
-      <SheetStack citations={answer.citations} refused={refused} front={front} onFront={setFront} />
+      <SheetStack citations={answer.citations} refused={refused} front={front} onFront={setFront} onOpen={onOpen} />
       <div className="plain">
         <span className="plain__label">{t.plain}</span>
         <p className={`plain__text${answer.text.length > 110 ? " plain__text--long" : ""}`}>{answer.text}</p>

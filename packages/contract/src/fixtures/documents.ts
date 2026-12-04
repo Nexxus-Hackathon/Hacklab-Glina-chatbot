@@ -1,4 +1,4 @@
-import type { DocumentSummary, SourceClause, SourceDocument } from "../types";
+import type { DocumentSummary, DocumentText, SourceClause, SourceDocument } from "../types";
 
 /**
  * DOCUMENTOS FICTÍCIOS, INTEIROS: as 5 pastas da mesa, na ordem em que aparecem. São a única fonte das respostas:
@@ -616,6 +616,25 @@ function markDivergences(docs: SourceDocument[]): SourceDocument[] {
 
 /** Os documentos inteiros, na ordem da mesa. A API e o exemplo do navegador citam daqui. */
 export const documentTexts: SourceDocument[] = markDivergences(documentList);
+
+/**
+ * Um documento como a pessoa lê: cabeçalho, aviso de fictício e os itens, só com o número e o texto. O que serve à
+ * busca e ao motor (palavras-chave, resposta simples, marcações) fica de fora. GET /documents/:id devolve isto.
+ */
+export function readableDocument(doc: SourceDocument): DocumentText {
+  const { id, title, version, status, validFrom, validUntil, documentTitle, notice } = doc;
+  return {
+    id,
+    title,
+    version,
+    status,
+    validFrom,
+    ...(validUntil ? { validUntil } : {}),
+    documentTitle,
+    notice,
+    clauses: doc.clauses.map(({ section, text }) => ({ section, text })),
+  };
+}
 
 /** As pastas da mesa: GET /documents, sem o texto. */
 export const documents: DocumentSummary[] = documentTexts.map(({ id, title, version, status, validFrom, validUntil }) =>

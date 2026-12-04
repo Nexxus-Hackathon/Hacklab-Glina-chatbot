@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { exampleDocumentTexts, exampleDocuments, isProtocol, quoteIsLiteral } from "@app/contract";
+import { exampleDocumentTexts, exampleDocuments, isProtocol, quoteIsLiteral, readableDocument } from "@app/contract";
 import type { FeedbackRequest } from "@app/contract";
 import { ApiRequestError, createHttpApi } from "./http";
 import type { AppApi } from "./index";
@@ -83,6 +83,13 @@ describe("front × API: o cliente da tela contra a API de verdade", () => {
   it("GET health e GET documents: no formato do contrato", async () => {
     expect(await api.getHealth()).toEqual({ ok: true, data: "memory" });
     expect(await api.getDocuments()).toEqual(exampleDocuments);
+  });
+
+  it("GET documents/:id: o documento inteiro, com os itens como estão na base; id que não existe é erro", async () => {
+    const doc = await api.getDocument("taxas-v1");
+    expect(doc).toEqual(readableDocument(exampleDocumentTexts.find((d) => d.id === "taxas-v1")!));
+    expect(doc.clauses.find((clause) => clause.section === "2.1")?.text).toContain("US$ 10");
+    await expect(api.getDocument("nao-existe")).rejects.toThrow();
   });
 
   it("POST ask: resposta com fonte, trechos literais, id e hora", async () => {

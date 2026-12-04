@@ -32,6 +32,7 @@ Quem responde é a Lina, a mascote da Glina. O chat abre no navegador, sem login
 - **Na web, a mesa.** A resposta fica aberta na mesa, com a pergunta no alto e, ao lado da folha, a fonte por escrito (documento, versão e item); quando depende de mais de um trecho, as folhas ficam empilhadas e um clique traz a de trás para a frente. As perguntas anteriores ficam no pé da mesa, e "Ver todas" abre a lista inteira.
 - **No celular e dentro de um iframe, a conversa.** As folhas vêm dentro de cada resposta. O placar, o idioma, o "Colocar no seu site" e o painel do compliance ficam no menu dos três pontinhos.
 - **O painel do compliance.** "Painel do compliance", no rodapé da mesa e no menu da conversa (fora de um iframe), mostra o que a Lina não soube responder como fila do que falta nos documentos: cada lacuna com o item que declara a falta, as divergências e o item mais próximo do que ficou fora, do mais frequente para o menos. Embaixo, os "não sei" por motivo e as tentativas de manipulação recusadas, por categoria. Só contagens, nunca a pergunta nem o IP ([captura](docs/capturas/painel.png)).
+- **O documento inteiro, a um clique.** Clicar numa pasta da mesa abre o documento para leitura, com todos os itens; "Ver no documento inteiro", em cada folha, abre no item citado, grifado. É a mesma base que a Lina lê.
 - **A prova vai junto.** Embaixo de cada resposta ficam a data de referência, a versão da base de documentos e quem respondeu (motor de regras ou IA conferida). Resposta com número mostra a conta numa linha própria; no conflito, os dois trechos aparecem lado a lado, sem grifo. "Copiar com a fonte" leva a pergunta, a resposta e cada trecho literal para a área de transferência, para colar num e-mail ou no atendimento.
 - **A Lina faz a resposta.** É a Lina oficial do kit do Hacklab, sem recolorir nem esticar. Na mesa, uma linha sai do dedo dela até o item citado; nas taxas, as moedas caem no cofrinho; no conflito, ela segura um documento em cada mão; na recusa, a pergunta leva o carimbo "RECUSADO"; com o placar completo, cai confete.
 - **Em português e inglês.** A interface troca de idioma; os documentos e as respostas são em português.
@@ -122,6 +123,7 @@ O texto integral, no formato do kit, está em [`docs/base/`](docs/base/). O conf
 |---|---|---|
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir |
+| GET | `/api/documents/:id` | O texto inteiro de um documento, para leitura |
 | POST | `/api/ask` | Recebe `{ question, referenceDate? }` e devolve a resposta: `answered`, `abstained` ou `refused` |
 | POST | `/api/feedback` | O joinha numa resposta |
 | POST | `/api/handoff` | O "Falar com uma pessoa": devolve o protocolo |

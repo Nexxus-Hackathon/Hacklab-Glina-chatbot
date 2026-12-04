@@ -1,5 +1,5 @@
 import { parseSpeak } from "@app/contract";
-import type { Answer, DocumentSummary, Handoff, Health, Insights, Transcript } from "@app/contract";
+import type { Answer, DocumentSummary, DocumentText, Handoff, Health, Insights, Transcript } from "@app/contract";
 import type { AppApi } from "./index";
 
 /** Tempo máximo de uma chamada. Passou disso, a tela mostra o erro em vez de ficar procurando para sempre. */
@@ -61,6 +61,7 @@ export function createHttpApi(base: string): AppApi {
   return {
     getHealth: () => request<Health>("/health"),
     getDocuments: () => request<DocumentSummary[]>("/documents"),
+    getDocument: (id) => request<DocumentText>(`/documents/${encodeURIComponent(id)}`),
     ask: (req) => request<Answer>("/ask", "POST", req),
     // 204, sem corpo: basta não ter dado erro
     feedback: async (req) => {

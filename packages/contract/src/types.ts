@@ -221,10 +221,12 @@ export interface TimelineStep {
   date: string;
 }
 
-/** O texto inteiro de um documento, em itens numerados. */
+/** O texto inteiro de um documento, em itens numerados. Resposta de GET /documents/:id. */
 export interface DocumentText extends DocumentSummary {
   /** "Regulamento da Estrutura Horizonte — FICTÍCIO" */
   documentTitle: string;
+  /** O aviso de que o documento é fictício, como está no cabeçalho dele. */
+  notice?: string;
   clauses: Clause[];
 }
 

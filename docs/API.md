@@ -6,6 +6,7 @@ As rotas, os limites por IP, o registro de cada resposta e os eventos de seguran
 |---|---|---|
 | GET | `/api/health` | Diz se a API está no ar e onde guarda os dados |
 | GET | `/api/documents` | Os documentos que a Lina pode abrir (as pastas da mesa) |
+| GET | `/api/documents/:id` | O texto inteiro de um documento, para leitura: cabeçalho, aviso de fictício e os itens (`section` e `text`). Id que não existe dá `404` |
 | POST | `/api/ask` | Recebe `{ question, referenceDate? }` e devolve a resposta: `answered` com os trechos literais em `citations` (o principal primeiro) e `timeline` quando há data, `abstained` quando não está nos documentos ou eles divergem (com os dois lados em `conflict`), `refused` quando o pedido tenta contornar a regra. Traz `meta` (`origin`, `referenceDate`, `baseVersion`, `latencyMs` e `model` quando veio da IA) e `calculation` nas contas. O "não sei" que passa a pergunta para uma pessoa traz o atendimento registrado em `handoff`, com o protocolo |
 | POST | `/api/feedback` | Recebe `{ answerId, value }` (`up` ou `down`), o joinha numa resposta, e responde `204` |
 | POST | `/api/handoff` | Recebe `{ answerId, question }`, o "Falar com uma pessoa", e devolve `201 { protocol, createdAt }`. A mesma resposta devolve sempre o mesmo protocolo (`LINA-` e 6 letras e algarismos, sem 0, O, 1 e I) |

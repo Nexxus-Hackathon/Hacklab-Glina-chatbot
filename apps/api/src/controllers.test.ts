@@ -60,6 +60,19 @@ test("GET documents: as 5 pastas na ordem", () => {
   assert.equal(new DocumentsController().list()[0].title, "Regulamento");
 });
 
+test("GET documents/:id: o texto inteiro, só com número e texto de cada item; id que não existe dá 404", () => {
+  const doc = new DocumentsController().one("regulamento-v2");
+  assert.equal(doc.documentTitle, "Regulamento da Estrutura Horizonte — FICTÍCIO");
+  assert.equal(doc.version, "v2");
+  assert.match(doc.notice ?? "", /FICT[ÍI]CIO/i);
+  const item = doc.clauses.find((clause) => clause.section === "7.2");
+  assert.match(item?.text ?? "", /30 dias corridos/);
+  // nada do que serve só à busca e ao motor sai na leitura
+  for (const clause of doc.clauses) assert.deepEqual(Object.keys(clause).sort(), ["section", "text"]);
+  assert.equal("replaces" in doc, false);
+  assert.throws(() => new DocumentsController().one("nao-existe"), NotFoundException);
+});
+
 test("POST ask: corpo torto dá 400; pergunta com espaços volta aparada; id é uuid", async () => {
   const ask = askController();
   await assert.rejects(ask.ask({}), BadRequestException);

@@ -14,22 +14,30 @@ type FolderMotion = "fan" | "shuffle";
 
 const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
 
-/** As pastas da mesa, levemente tortas, uma ao lado da outra. */
-export function Folders({ documents, motion }: { documents: DocumentSummary[]; motion: FolderMotion }) {
+/** As pastas da mesa, levemente tortas, uma ao lado da outra. Com `onOpen`, cada pasta é um botão que abre o documento. */
+export function Folders({ documents, motion, onOpen }: { documents: DocumentSummary[]; motion: FolderMotion; onOpen?: (id: string) => void }) {
   const { t } = useI18n();
   return (
     <div className="folders">
-      {documents.map((doc, i) => (
-        <div
-          key={doc.id}
-          className={`folder folder--${motion}`}
-          style={{ "--r": `${(i - (documents.length - 1) / 2) * 3}deg`, "--i": i } as CSSProperties}
-        >
-          <span className="folder__tag">{t.fictitious}</span>
-          <span className="folder__title">{doc.title}</span>
-          <span className="folder__version">{t.folderVersion(doc.version, doc.status === "archived")}</span>
-        </div>
-      ))}
+      {documents.map((doc, i) => {
+        const style = { "--r": `${(i - (documents.length - 1) / 2) * 3}deg`, "--i": i } as CSSProperties;
+        const inside = (
+          <>
+            <span className="folder__tag">{t.fictitious}</span>
+            <span className="folder__title">{doc.title}</span>
+            <span className="folder__version">{t.folderVersion(doc.version, doc.status === "archived")}</span>
+          </>
+        );
+        return onOpen ? (
+          <button key={doc.id} type="button" className={`folder folder--${motion} folder--open`} style={style} aria-label={t.readerOpen(doc.title, doc.version)} onClick={() => onOpen(doc.id)}>
+            {inside}
+          </button>
+        ) : (
+          <div key={doc.id} className={`folder folder--${motion}`} style={style}>
+            {inside}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -38,7 +46,7 @@ export function Folders({ documents, motion }: { documents: DocumentSummary[]; m
 /** O título do documento já diz que ele é fictício? Os do kit terminam com "— FICTÍCIO", e aí o selo não se repete. */
 const marked = (title: string, seal: string) => title.toLocaleUpperCase("pt-BR").includes("FICTÍCIO") || title.toLocaleUpperCase("pt-BR").includes(seal);
 
-export function Sheet({ citation, refused, compact = false }: { citation: Citation; refused: boolean; compact?: boolean }) {
+export function Sheet({ citation, refused, compact = false, onOpen }: { citation: Citation; refused: boolean; compact?: boolean; onOpen?: (citation: Citation) => void }) {
   const { t, lang } = useI18n();
   const previous = citation.previous;
   return (
@@ -60,6 +68,11 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
         <p className="sheet__clause">
           {citation.after.section} {citation.after.text}
         </p>
+      )}
+      {onOpen && (
+        <button type="button" className="sheet__open" onClick={() => onOpen(citation)}>
+          {t.readerSee}
+        </button>
       )}
       <span className={`sheet__stamp${refused ? " sheet__stamp--kept" : ""}`}>{refused ? t.stampKept : t.stampCurrent}</span>
       {previous && (
@@ -145,7 +158,19 @@ export function EmptyFolder({
  * deslocadas, cada uma com o nome do documento e o item na borda. Clicar numa folha de trás a traz para a frente.
  * Quem usa pode mandar na folha da frente (`front` e `onFront`), para a lista de fontes ao lado abrir a mesma folha.
  */
-export function SheetStack({ citations, refused, front: chosen, onFront }: { citations: Citation[]; refused: boolean; front?: number; onFront?: (index: number) => void }) {
+export function SheetStack({
+  citations,
+  refused,
+  front: chosen,
+  onFront,
+  onOpen,
+}: {
+  citations: Citation[];
+  refused: boolean;
+  front?: number;
+  onFront?: (index: number) => void;
+  onOpen?: (citation: Citation) => void;
+}) {
   const { t } = useI18n();
   const [own, setOwn] = useState(0);
   const front = chosen ?? own;
@@ -170,7 +195,7 @@ export function SheetStack({ citations, refused, front: chosen, onFront }: { cit
         </button>
       ))}
       <div className="stack__front" key={refOf(current)}>
-        <Sheet citation={current} refused={refused} />
+        <Sheet citation={current} refused={refused} onOpen={onOpen} />
       </div>
     </div>
   );
