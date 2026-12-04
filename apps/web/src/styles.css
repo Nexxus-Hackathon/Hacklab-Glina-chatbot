@@ -654,14 +654,12 @@ button { font: inherit; }
 }
 @media (max-height: 680px) {
   .lina-col { gap: 10px; }
-  .lina-col__hint { display: none; }
   .lina-col .lina-col__say { min-height: 88px; }
 }
 @media (max-height: 600px) {
   .gabarito-card__title { display: none; }
   .lina-col .lina-col__say { min-height: 66px; }
 }
-.lina-col__hint { color: var(--muted); font-size: 13px; text-align: center; }
 /* O balão tem altura reservada (quatro linhas): trocar o texto, como com o mouse em cima, não move a Lina. Se ela se
    movesse, sairia de baixo do mouse, o texto voltaria e ela ficaria subindo e descendo sem parar. */
 .lina-col__say { min-height: 112px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
@@ -993,6 +991,14 @@ button { font: inherit; }
 .score-rows__row--bad dd { color: var(--red-ink); }
 .score-rows--compact { gap: 3px; font-size: 13px; }
 
+.gabarito-teaser { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
+.gabarito-teaser:is(:hover, :focus-visible) { border-color: var(--ink-soft); background: var(--surface); }
+/* As perguntas de exemplo, logo acima do campo da mesa. */
+.try { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+.try__label { flex: none; color: var(--muted); font-size: 13px; }
+.try .pills { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.try .pills::-webkit-scrollbar { display: none; }
+.try .pill { flex: none; white-space: nowrap; }
 .gabarito-card { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 .gabarito-card__title { color: var(--muted); font-size: 12px; font-weight: 600; }
 .gabarito-card__button { min-height: 44px; margin-top: 2px; border: 1px solid var(--ink); border-radius: 999px; background: var(--ink); color: #fff; font-size: 14px; cursor: pointer; }

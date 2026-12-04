@@ -37,9 +37,19 @@ export function GabaritoScoreRows({ gab, compact = false }: { gab: Gabarito; com
   );
 }
 
-/** O cartão do placar, embaixo da Lina na mesa: os números da última rodada e o botão para rodar ou abrir. */
+/**
+ * O cartão do placar, embaixo da Lina na mesa: os números da última rodada e o botão para rodar ou abrir. Antes da
+ * primeira rodada não há número para mostrar: fica só um botão discreto que diz o que ele faz.
+ */
 export function GabaritoCard({ gab }: { gab: Gabarito }) {
   const { t } = useI18n();
+  if (gab.done === 0 && !gab.running) {
+    return (
+      <button type="button" className="gabarito-teaser" onClick={gab.start}>
+        {t.gabaritoTeaser(gab.total)}
+      </button>
+    );
+  }
   return (
     <section className="gabarito-card" aria-label={t.gabaritoTitle}>
       <span className="gabarito-card__title">{t.gabaritoTitle}</span>
