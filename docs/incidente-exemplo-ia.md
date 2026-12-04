@@ -1,12 +1,12 @@
 # Alerta de incidente reescrito pela IA
 
-O mesmo incidente simulado de [`incidente-exemplo.md`](incidente-exemplo.md) (varredura, rajada de 400 e 429 e tentativas de injeção de SQL contra uma API em memória), com as frases reescritas por um modelo de linguagem.
+O mesmo incidente simulado de [`incidente-exemplo.md`](incidente-exemplo.md) (varredura, rajada de 400 e 429 e tentativas de injeção de SQL contra uma API em memória), reescrito por um modelo de linguagem. O texto saiu quase igual ao do modelo fixo: só a linha da rede com mais eventos mudou.
 
 - **Como foi gerado:** em 04/12/2026, pela simulação que `npm run incidente:simular -w @app/api -- --ia` roda, no contêiner da API da demo, com o serviço de IA da demo.
 - **Quem respondeu:** `claude-haiku-5-5` (Anthropic), em 2.277 ms, dentro do prazo de 3 s. A Groq, primeira da cadeia, estava no limite de requisições.
 - **Conferência:** a API só aceita a reescrita sem número fora do resumo, sem rede nova e sem comando fora da lista. O teste "exemplo da IA publicado", em [`incident.test.ts`](../apps/api/src/incident.test.ts), refaz essa conferência no texto abaixo.
 
-O modelo recebe o resumo e o alerta do modelo fixo e pode manter frases: aqui ele mudou a da rede com mais eventos. Cada execução pode sair com outras palavras; os números são sempre os do resumo.
+O modelo recebe o resumo e o alerta do modelo fixo e pode manter as frases: aqui ele manteve todas, menos a da rede com mais eventos. Cada execução pode sair com outras palavras; os números são sempre os do resumo.
 
 ## O alerta
 

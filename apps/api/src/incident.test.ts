@@ -499,7 +499,7 @@ test("simulação de incidente: saída em memória coincide com docs/incidente-e
   assert.equal(markdown.replace(/\r\n/g, "\n").trim(), saved);
 });
 
-test("faixa 400-429 do modelo fixo: a reescrita que a copia é aceita, e número negativo solto continua recusado", async () => {
+test("faixa 400-429 do modelo fixo: a reescrita que a copia é aceita; número negativo e faixa nova são recusados", async () => {
   const { monitor } = monitorWith();
   for (let i = 0; i < 3; i += 1) monitor.record({ event: "bad_request", path: "/api/ask", status: 400 }, "203.0.113.88");
   for (let i = 0; i < 2; i += 1) monitor.record({ event: "rate_limited", path: "/api/ask", status: 429 }, "203.0.113.88");
@@ -512,7 +512,8 @@ test("faixa 400-429 do modelo fixo: a reescrita que a copia é aceita, e número
   const client = new FakeIncidentIa(() => ({ status: "ok", ...copied, meta: okMeta }));
   assert.equal((await new IncidentService({ monitor, client }).report()).source, "ai");
 
-  for (const invented of ["Houve -429 eventos na janela.", "A rajada foi de 400-431 pedidos."]) {
+  // "2-3" é faixa feita só de números do resumo (2 pedidos com 429 e 3 com 400): o modelo fixo não a escreve.
+  for (const invented of ["Houve -429 eventos na janela.", "A rajada foi de 400-431 pedidos.", "Cada rede fez de 2-3 pedidos."]) {
     const checked = verifyIncidentRewrite(summary, template.sections, { ...template.sections, what: [invented] });
     assert.equal(checked.ok, false, invented);
   }

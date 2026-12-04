@@ -258,16 +258,26 @@ function allowedTechnicalLabels(template: IncidentSections): Set<number> {
   return allowed;
 }
 
+/** As faixas "N-M" que o próprio modelo fixo escreve (a frase da força bruta traz "rajada 400-429"). */
+function templateRanges(template: IncidentSections): string[] {
+  const templateText = [...template.what, ...template.where, ...template.now].join("\n");
+  return [...new Set(templateText.match(/(?<![\d-])\d+-\d+(?![\d-])/g) ?? [])];
+}
+
 function checkNumbers(lines: string[], summary: IncidentSecuritySummary, template: IncidentSections, windowMinutes: number): string | undefined {
   const summaryNums = allowedSummaryNumbers(summary, windowMinutes);
   const techNums = allowedTechnicalLabels(template);
+  const ranges = templateRanges(template);
 
   for (const line of lines) {
-    const scrubbed = stripAllowedNetworks(stripAllowedCommands(line), summary)
+    let scrubbed = stripAllowedNetworks(stripAllowedCommands(line), summary)
       .replace(/\bSECURITY_BLOCK\s*=\s*1\b/g, "SECURITY_BLOCK");
-    // O hífen logo depois de um dígito separa uma faixa ("rajada 400-429", frase do próprio modelo fixo), não é
-    // sinal de negativo: 400 e 429 são lidos separados. Solto, "-429" continua sendo um número negativo.
-    for (const match of scrubbed.matchAll(/(?<!\d)-?\d+(?:[.,]\d+)?/g)) {
+    // Só a faixa que o modelo fixo escreve é lida como dois números. Em qualquer outro lugar o hífen antes do dígito
+    // é sinal de negativo e o número é recusado: a reescrita não ganha faixa nova, nem feita de números do resumo.
+    for (const range of ranges) {
+      scrubbed = scrubbed.replace(new RegExp(`(?<![\\d-])${escapeRegex(range)}(?![\\d-])`, "g"), range.replace("-", " "));
+    }
+    for (const match of scrubbed.matchAll(/-?\d+(?:[.,]\d+)?/g)) {
       const raw = match[0];
       const value = Number(raw.replace(",", "."));
       if (!Number.isFinite(value)) return `invalid number "${raw}".`;
