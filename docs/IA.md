@@ -88,6 +88,17 @@ Não achamos cláusula que impeça ceder ou licenciar esse resultado à organiza
 
 Uma rodada com outros modelos ficou incompleta (quase todas as perguntas passaram do prazo de 20 s) e não entra na tabela.
 
+**Modelos pequenos rodando localmente.** As mesmas 65 perguntas, com a mesma base e a mesma busca, em quatro modelos abertos servidos pelo Ollama num computador sem GPU, com prazo de 60 s por pergunta. O provedor do Ollama usado nessa medição não entrou no repositório:
+
+| Modelo | Sem resposta | JSON válido | Item certo | Ação certa | Veredito certo | p50 | p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `qwen3:4b` | 0 | 28/65 | 16/53 | 24/65 | 2/9 | 9.344 ms | 11.547 ms |
+| `llama3.2:3b` | 0 | 45/65 | 7/53 | 16/65 | 0/9 | 2.766 ms | 10.203 ms |
+| `gemma3:4b` | 0 | 18/65 | 9/53 | 16/65 | 0/9 | 10.453 ms | 13.937 ms |
+| `qwen3:8b` | 0 | 7/65 | 6/53 | 7/65 | 0/9 | 12.031 ms | 14.781 ms |
+
+Nenhum deles entra na cadeia. O que mais acerta devolve JSON dentro do contrato em 28 das 65 perguntas e leva 9 s, acima do prazo de 5 s da API; o mais rápido respeita mais o formato, mas escolhe o item certo em 7 de 53. As respostas fora do contrato (campo de evidência vazio, trecho copiado do documento em vez da pergunta) são rejeitadas pela conferência, e a pergunta cai no motor de regras: resposta errada não chega à tela.
+
 ## Limites
 
 - A conferência do código garante que o trecho citado é literal e vigente, mas não que o item escolhido trata do mesmo assunto da pergunta. Por isso os assuntos mais prováveis de confusão viram regra fechada.
