@@ -562,6 +562,8 @@ button { font: inherit; }
 .sheet--compact .sheet__clause { margin-bottom: 8px; font-size: 13px; }
 .sheet--compact .sheet__cited { margin-bottom: 8px; font-size: 15px; }
 .sheet--compact .sheet__stamp { top: auto; right: 14px; bottom: 12px; padding: 3px 8px; border-width: 2.5px; font-size: 11px; }
+/* o item antigo inteiro (pergunta "o que mudou"): dentro da folha, abaixo do trecho vigente, sem cobrir o grifo */
+.sheet .sheet__previous--long { position: static; display: block; margin-top: 12px; padding: 8px 12px; font-size: 12px; line-height: 1.45; box-shadow: none; transform: none; animation-name: fade-up; }
 .sheet--compact .sheet__previous { position: static; display: inline-block; margin-top: 12px; padding: 6px 10px; box-shadow: none; transform: none; animation-name: fade-up; }
 
 .empty { display: flex; flex-wrap: wrap; align-items: center; gap: 28px; padding-top: 30px; }

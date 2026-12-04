@@ -63,7 +63,8 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
       )}
       <span className={`sheet__stamp${refused ? " sheet__stamp--kept" : ""}`}>{refused ? t.stampKept : t.stampCurrent}</span>
       {previous && (
-        <span className="sheet__previous">
+        // rótulo curto ("60 dias") é uma etiqueta colada na borda; texto inteiro do item antigo vai dentro da folha
+        <span className={`sheet__previous${previous.text.length > 40 ? " sheet__previous--long" : ""}`}>
           {t.previousVersion(versionNumber(previous.version))} <s>{previous.text}</s> {t.archivedOn(formatDayMonth(previous.archivedOn, lang))}
         </span>
       )}
