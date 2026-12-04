@@ -49,7 +49,7 @@ Orçamentos padrão:
 | cloudflare | 60 | 200 | sem limite |
 | anthropic | 50 | sem limite | 50000 |
 
-Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite.
+Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite. Os arquivos do Docker Compose repassam as três (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE` e `IA_BUDGET_ANTHROPIC`).
 
 As chaves só vêm do ambiente. O log leva o provedor, o status e a classe do erro, nunca a mensagem do erro nem a pergunta. A telemetria do LangSmith fica desligada.
 
@@ -81,7 +81,7 @@ Variáveis:
 |---|---|
 | `IA_PROVIDERS` | ordem dos provedores (ver acima) |
 | `GROQ_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `ANTHROPIC_API_KEY` | chaves |
-| `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor |
+| `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE`, `IA_BUDGET_ANTHROPIC` no compose) |
 | `IA_EMBEDDINGS` | `off` deixa a busca só com BM25 |
 | `IA_EMBEDDING_MODEL` | outro modelo do `fastembed` |
 | `IA_EMBEDDING_THREADS` | threads do ONNX (1 na imagem) |

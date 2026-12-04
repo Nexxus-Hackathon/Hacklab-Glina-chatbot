@@ -23,6 +23,7 @@ from lina_ia.graph import drop_nulls
 from lina_ia.prompt import UNDERSTANDING_FORMAT
 from lina_ia.providers import (
     CLIENT_TIMEOUT_S,
+    DEFAULT_LIMITS,
     EVAL_PROVIDERS,
     MAX_OUTPUT_TOKENS,
     OPENCODE_DEFAULT_BASE_URL,
@@ -34,6 +35,7 @@ from lina_ia.providers import (
     build_provider,
     classify_error,
     failed_generation,
+    limits_from_env,
     parse_limits,
     parse_provider_chain,
     provider_chain_from_env,
@@ -192,11 +194,18 @@ def test_orcamento_diz_quanto_esperar() -> None:
 
 
 def test_limites_por_variavel() -> None:
-    """IA_BUDGET_<PROVEDOR> muda os limites; 0 desliga um deles."""
+    """IA_BUDGET_<PROVEDOR> muda os limites; vazio usa o padrão e 0 desliga um deles."""
     base = BudgetLimits(rpm=30, rpd=1000, tpm=8000)
     assert parse_limits("rpm=10, tpm=0", base) == BudgetLimits(rpm=10, rpd=1000, tpm=None)
     with pytest.raises(ValueError):
         parse_limits("rpm=muito", base)
+    for name in ("groq", "cloudflare", "anthropic"):
+        assert limits_from_env(name, {}) == DEFAULT_LIMITS[name]
+        assert limits_from_env(name, {f"IA_BUDGET_{name.upper()}": ""}) == DEFAULT_LIMITS[name]
+        assert limits_from_env(name, {f"IA_BUDGET_{name.upper()}": "   "}) == DEFAULT_LIMITS[name]
+    assert limits_from_env(
+        "anthropic", {"IA_BUDGET_ANTHROPIC": "rpm=50,rpd=2000,tpm=50000"}
+    ) == BudgetLimits(rpm=50, rpd=2000, tpm=50000)
 
 
 @pytest.mark.parametrize(
