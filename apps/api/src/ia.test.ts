@@ -390,10 +390,12 @@ test("Serviço de IA fora do ar: responde o motor de regras, sem erro, e /api/he
 });
 
 test("Provedor fora do ar ou sem cota: \"failed\" e demora além do prazo caem no motor de regras, abaixo do orçamento total", async () => {
+  const expected = { quota: "no-budget", timeout: "timeout", all_providers_failed: "failed" } as const;
   for (const reason of ["quota", "timeout", "all_providers_failed"] as const) {
     const { answer, ia } = await withFake({ mode: "failed", reason }).ask("Quanto custa cada operação?");
     assert.equal(answer.meta?.origin, "ai-fallback", reason);
-    assert.equal(ia?.fallback, "failed", reason);
+    assert.equal(ia?.fallback, expected[reason], reason);
+    assert.equal(answer.meta?.fallback, expected[reason], reason);
   }
   // orçamento de 400 ms, com relógio parado: a chamada é cortada aos 250 ms (400 - 150 de folga), e o serviço
   // recebe 200 ms a menos que isso como prazo
@@ -447,6 +449,67 @@ test("Circuit breaker: 3 falhas em 30 s pulam a IA por 30 s; depois, tenta de no
     clock.now += 20_000;
   }
   assert.equal(spread.open, false);
+});
+
+test("Cota esgotada no serviço: reserva imediata, sem nova tentativa, sem abrir o circuit breaker; com a cota de volta, a IA responde na hora", async () => {
+  // 1 pergunta por segundo; o serviço tem cota para 13 perguntas no minuto e responde "quota" daí em diante
+  const clock = { now: 0 };
+  const breaker = new CircuitBreaker(undefined, () => clock.now);
+  let budget = 13;
+  const { fake, ask } = withFake(
+    () => (budget-- > 0 ? { mode: "ok", body: { action: "answer", items: ["taxas-v1#2.1"] } } : { mode: "failed", reason: "quota" }),
+    { breaker },
+  );
+  const origins: string[] = [];
+  for (let i = 0; i < 45; i += 1) {
+    clock.now += 1_000;
+    const { answer, ia } = await ask("Quanto custa cada operação?");
+    origins.push(answer.meta?.origin ?? "?");
+    if (answer.meta?.origin === "ai-fallback") {
+      assert.equal(answer.meta.fallback, "no-budget");
+      assert.equal(ia?.calls, 1, "sem cota: uma chamada só, sem nova tentativa");
+      assert.deepEqual(content(answer), content(rule("Quanto custa cada operação?")));
+    }
+    assert.equal(breaker.state, "closed", `pergunta ${i + 1}: sem cota não é falha de infraestrutura`);
+  }
+  assert.deepEqual(origins, [...Array<string>(13).fill("ai"), ...Array<string>(32).fill("ai-fallback")]);
+  assert.equal(fake.calls.length, 45, "o breaker nunca pulou a IA");
+  // a janela do minuto anda e a cota volta: a pergunta seguinte já vai à IA
+  budget = 1;
+  clock.now += 1_000;
+  const back = await ask("Quanto custa cada operação?");
+  assert.equal(back.answer.meta?.origin, "ai");
+  assert.equal(back.answer.meta?.fallback, undefined);
+  // para comparar: o mesmo ritmo com prazo estourado (falha de infraestrutura) abre o breaker na 3ª
+  const timeouts = withFake({ mode: "timeout" }, { breaker: new CircuitBreaker(undefined, () => clock.now) });
+  const reasons: (string | undefined)[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    clock.now += 1_000;
+    reasons.push((await timeouts.ask("Quanto custa cada operação?")).answer.meta?.fallback);
+  }
+  assert.deepEqual(reasons, ["timeout", "timeout", "timeout", "breaker-open", "breaker-open"]);
+});
+
+test("Cadeia de dois provedores: o 1º sem cota, o 2º responde dentro do prazo da API, sem abrir o circuit breaker", async () => {
+  const breaker = new CircuitBreaker();
+  const tried = [
+    { name: "groq:openai/gpt-oss-120b", status: "budget" },
+    { name: "anthropic:claude-haiku-5-5", status: "ok" },
+  ];
+  // o serviço pula o 1º sem chamar e o 2º leva 300 ms: cabe no orçamento de 5 s
+  const { fake, ask } = withFake(
+    { mode: "slow", ms: 300, then: { mode: "ok", body: { action: "answer", items: ["taxas-v1#2.1"], meta: { provider: "anthropic", model: "claude-haiku-5-5", latencyMs: 300, attempts: 1, tried } } } },
+    { breaker },
+  );
+  for (let i = 0; i < 3; i += 1) {
+    const { answer, ia } = await ask("Quanto custa cada operação?");
+    assert.equal(answer.meta?.origin, "ai");
+    assert.equal(answer.meta?.model, "claude-haiku-5-5");
+    assert.equal(answer.meta?.fallback, undefined);
+    assert.equal(ia?.calls, 1);
+    assert.equal(breaker.state, "closed");
+  }
+  assert.equal(fake.calls.length, 3);
 });
 
 test("Só regra fechada sem IA: contas, recusas, recomendação, datas, assunto sem nome na base e divergência marcada respondem sem chamar a IA; o resto vai à IA", async () => {
