@@ -5,12 +5,16 @@ import { api } from "../api";
 import { rateLimitWait } from "../lib/limit";
 import { refusedCount } from "../lib/lina";
 import { handoffState, voteStep, withVote } from "../lib/support";
+import { freshPlace, placeOf } from "../lib/threads";
+import type { Place } from "../lib/threads";
 import type { HandoffState, VoteEvent, VoteState } from "../lib/support";
 import type { Phase } from "../lib/lina";
 
 /** Uma pergunta e o que aconteceu com ela. */
 export interface Turn {
   id: string;
+  /** A conversa de que a pergunta faz parte. */
+  thread: string;
   question: string;
   status: "pending" | "done" | "error";
   answer?: Answer;
@@ -22,6 +26,8 @@ export type Mode = "normal" | "trick";
 
 let localId = 0;
 const nextId = () => `t${++localId}`;
+let localThread = 0;
+const nextThread = () => `c${++localThread}`;
 
 /** O que está na mesa para uma pergunta: procurando, erro ou o tipo da resposta. */
 export function phaseOf(turn: Turn | undefined): Phase {
@@ -34,14 +40,16 @@ export function phaseOf(turn: Turn | undefined): Phase {
 export const kindsOf = (turns: Turn[]): (AnswerKind | undefined)[] => turns.map((turn) => turn.answer?.kind);
 
 /**
- * A CONVERSA. Guarda as perguntas da visita (recarregar a página zera), manda cada uma para a API e lembra qual
- * resposta está no topo da mesa, o joinha e o pedido de atendimento, que também vão para a API. Uma pergunta por vez:
- * enquanto a Lina procura, um novo envio é ignorado.
+ * AS CONVERSAS DA VISITA (recarregar a página zera). Cada pergunta entra na conversa aberta e vai para a API, e a
+ * resposta dela fica na mesa. Abrir uma resposta antiga abre a conversa dela, onde entra a pergunta seguinte, e
+ * "Nova conversa" começa outra. Guarda também o joinha e o pedido de atendimento, que vão para a API. Uma pergunta
+ * por vez: enquanto a Lina procura, um novo envio é ignorado.
  */
 export function useConversation() {
   const [mode, setMode] = useState<Mode>("normal");
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // a conversa aberta, onde entra a próxima pergunta, e a resposta que está na mesa
+  const [place, setPlace] = useState<Place>(() => ({ thread: nextThread(), turn: null }));
   const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>({});
   const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>({});
   // O joinha de cada resposta, com o que está indo para a API e o que espera a vez (lib/support.ts). Fica num ref
@@ -76,12 +84,12 @@ export function useConversation() {
       const question = raw.trim();
       if (!question || pending) return false;
       const id = nextId();
-      setTurns((all) => [...all, { id, question, status: "pending" }]);
-      setSelectedId(id);
+      setTurns((all) => [...all, { id, thread: place.thread, question, status: "pending" }]);
+      setPlace({ thread: place.thread, turn: id });
       run(question, id);
       return true;
     },
-    [pending, run],
+    [pending, run, place.thread],
   );
 
   /** Manda de novo uma pergunta que deu erro, no mesmo lugar da conversa. */
@@ -89,21 +97,21 @@ export function useConversation() {
     (id: string) => {
       const turn = turns.find((t) => t.id === id);
       if (!turn || pending) return;
-      setTurns((all) => all.map((t) => (t.id === id ? { id, question: t.question, status: "pending" } : t)));
-      setSelectedId(id);
+      setTurns((all) => all.map((t) => (t.id === id ? { id, thread: t.thread, question: t.question, status: "pending" } : t)));
+      setPlace({ thread: turn.thread, turn: id });
       run(turn.question, id);
     },
     [turns, pending, run],
   );
 
-  /** Recomeça a conversa no modo pedido. */
+  /** Recomeça no modo pedido: as conversas da visita saem todas. */
   const restart = useCallback(
     (next: Mode) => {
       generation.current += 1;
       ask.reset();
       setMode(next);
       setTurns([]);
-      setSelectedId(null);
+      setPlace({ thread: nextThread(), turn: null });
       votes.current = {};
       setFeedback({});
       setHandoffs({});
@@ -159,12 +167,25 @@ export function useConversation() {
   /** O atendimento de uma resposta, já contando o encaminhamento que a API fez no "não sei". */
   const handoffOf = useCallback((id: string) => handoffState(handoffs[id], turns.find((turn) => turn.id === id)?.answer), [handoffs, turns]);
 
-  const selected = turns.find((turn) => turn.id === selectedId) ?? turns[turns.length - 1];
+  /** Traz uma resposta para a mesa e abre a conversa dela: a próxima pergunta entra nessa conversa. */
+  const select = useCallback(
+    (id: string) => {
+      const to = placeOf(turns, id);
+      if (to) setPlace(to);
+    },
+    [turns],
+  );
+
+  /** Começa uma conversa nova: a mesa fica vazia, e as outras conversas continuam na lista. */
+  const newThread = useCallback(() => setPlace(freshPlace(turns, place.thread, nextThread)), [turns, place.thread]);
+
+  const selected = turns.find((turn) => turn.id === place.turn);
 
   return {
     mode,
     trick: mode === "trick",
     turns,
+    thread: place.thread,
     pending,
     selected,
     score: refusedCount(kindsOf(turns)),
@@ -172,7 +193,8 @@ export function useConversation() {
     send,
     retry,
     restart,
-    select: setSelectedId,
+    select,
+    newThread,
     rate,
     handOff,
     handoffOf,

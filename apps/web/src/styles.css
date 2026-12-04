@@ -762,7 +762,8 @@ button { font: inherit; }
    resposta caber sem rolar dentro da mesa. A medida é a altura da própria mesa, não a da janela. */
 .desk { container: desk / size; }
 @container desk (max-height: 560px) {
-  .desk__scroll { gap: 16px; padding: 20px 28px; }
+  .desk__page { padding: 20px 28px; }
+  .desk__scroll--many .desk__page { padding-right: 42px; }
   .desk__answer { gap: 24px; padding-bottom: 0; }
   .stack { --step-y: 14px; flex-basis: 440px; max-width: 620px; }
   .sheet:not(.sheet--compact) { max-width: none; padding: 20px 26px 24px; }
@@ -788,8 +789,34 @@ button { font: inherit; }
   .empty--evidence:not(.empty--compact) :is(.empty__basis, .empty__card) { flex: 1 1 200px; max-width: none; padding: 14px 16px; }
   .empty--evidence:not(.empty--compact) .empty__title { font-size: 18px; }
 }
-.desk__scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 28px; padding: 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
-.desk__scroll > * { flex: none; zoom: var(--fit, 1); }
+/* A parte da mesa que rola (DeskView.tsx): as respostas da conversa aberta, uma embaixo da outra, cada uma do tamanho
+   da mesa. A rolagem para sempre numa resposta inteira, e cada resposta encolhe para caber sem rolar (--fit). */
+.desk__scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
+.desk__page { flex: none; min-height: 100cqh; padding: 32px; scroll-snap-align: start; scroll-snap-stop: always; }
+.desk__page + .desk__page { background: linear-gradient(rgba(84, 62, 28, 0.2), transparent 16px); }
+.desk__scroll--many .desk__page { padding-right: 46px; }
+.desk__fit { display: flex; flex-direction: column; zoom: var(--fit, 1); }
+.desk__fit > * { flex: none; }
+/* Os pontos da conversa, na borda direita da mesa: um por pergunta, com a cor do tipo da resposta; cheio, o da
+   resposta que está na mesa. */
+.rail { position: absolute; z-index: 5; top: 50%; right: 7px; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 5px 8px; border-radius: 999px; background: rgba(255, 253, 247, 0.95); box-shadow: 0 1px 4px rgba(60, 45, 20, 0.28); }
+.rail__step { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.rail__step svg { width: 16px; height: 16px; }
+.rail__step:is(:hover, :focus-visible):not(:disabled) { background: var(--folder); }
+.rail__step:disabled { opacity: 0.25; cursor: default; }
+.rail__dot { flex: none; width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
+.rail__dot::before { content: ""; width: 13px; height: 13px; border: 2.5px solid rgba(84, 62, 28, 0.5); border-radius: 50%; background: var(--paper); transition: transform 0.15s; }
+.rail__dot--answered::before { border-color: var(--green); }
+.rail__dot--refused::before { border-color: var(--red); }
+.rail__dot--abstained::before { border-color: var(--amber); }
+.rail__dot--on::before { background: rgba(84, 62, 28, 0.5); transform: scale(1.3); }
+.rail__dot--on.rail__dot--answered::before { background: var(--green); }
+.rail__dot--on.rail__dot--refused::before { background: var(--red); }
+.rail__dot--on.rail__dot--abstained::before { background: var(--amber); }
+.rail__dot:is(:hover, :focus-visible)::before { transform: scale(1.3); }
+.rail--dense .rail__dot { height: 12px; }
+.rail--dense .rail__dot::before { width: 9px; height: 9px; border-width: 2px; }
+.rail__count { margin-top: 3px; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .desk__idle { display: flex; flex-direction: column; align-items: center; gap: 24px; padding-top: 60px; }
 /* Mesa vazia: três bilhetes dizem o que esperar de cada resposta. Somem em mesa baixa, onde só cabem as pastas. */
 .promises { margin: 14px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 22px; }
@@ -812,6 +839,9 @@ button { font: inherit; }
 .desk__hint { max-width: 420px; color: var(--ink-soft); font-size: 18px; text-align: center; }
 .desk__search { padding-top: 90px; }
 .desk__answer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; padding-bottom: 12px; }
+/* Resposta que já estava pronta quando a conversa foi aberta: folhas, grifo e carimbos no lugar, sem refazer a entrada. */
+.desk__answer--still, .desk__answer--still *, .desk__answer--still *::before, .desk__answer--still *::after { animation: none !important; }
+.desk__answer--still .sheet__mark { background-size: 100% 100%; }
 
 .plain { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; animation: fade-up 0.45s 1.3s ease-out both; }
 .plain__label { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
@@ -878,7 +908,7 @@ button { font: inherit; }
 .folder--open:is(:hover, :focus-visible) { translate: 0 -8px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 2px 3px rgba(60, 45, 20, 0.2), 0 18px 28px rgba(60, 45, 20, 0.26); }
 .sheet__open { display: inline-flex; align-items: center; min-height: 28px; margin-top: 2px; padding: 0; border: 0; background: none; color: var(--green-ink); font-family: var(--font); font-size: 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .sheet__open:hover { color: var(--ink); }
-/* As perguntas anteriores (HistoryPanel.tsx): uma barra à direita da mesa, que o botão de menu abre e fecha. Fechada,
+/* As conversas da visita (HistoryPanel.tsx): uma barra à direita da mesa, que o botão de menu abre e fecha. Fechada,
    é só o botão, no canto de cima da mesa. Aberta em janela larga, ocupa a própria coluna e a mesa encolhe; em janela
    estreita abre por cima da mesa, para a resposta não perder largura. */
 .side { position: relative; flex: none; width: 0; min-height: 0; margin-left: -32px; }
@@ -895,16 +925,38 @@ button { font: inherit; }
   .side--open { width: 300px; margin-left: -12px; }
 }
 .history__count { color: var(--muted); font-family: var(--font); font-size: 13px; font-weight: 400; }
-.history__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; overflow-y: auto; list-style: none; scrollbar-width: thin; }
-.history__item { width: 100%; min-height: 44px; display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; }
-.history__item:is(:hover, :focus-visible) { background: var(--folder); }
-.history__meta { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.history__tag { font-size: 10.5px; font-weight: 700; letter-spacing: 0.06em; }
+.history__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 2px; overflow-y: auto; list-style: none; scrollbar-width: thin; }
 .history__question { font-weight: 600; }
 .history__when { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.history__item--answered .history__tag { color: var(--green-ink); }
-.history__item--refused .history__tag { color: var(--red-ink); }
-.history__item--abstained .history__tag { color: var(--amber-ink); }
+.side__new { flex: none; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0 2px; border: 1px dashed var(--green); border-radius: 12px; background: transparent; color: var(--green-ink); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.side__new svg { width: 16px; height: 16px; }
+.side__new:is(:hover, :focus-visible):not(:disabled) { border-style: solid; background: var(--green-soft); }
+.side__new:disabled { border-color: var(--line); color: var(--muted); cursor: default; }
+/* Uma conversa na barra. A aberta fica marcada no lugar dela e mostra as perguntas; a que está na mesa vai em destaque. */
+.thread { width: 100%; display: flex; flex-direction: column; gap: 5px; padding: 10px 10px 10px 12px; border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; }
+button.thread { cursor: pointer; }
+button.thread:is(:hover, :focus-visible) { border-color: var(--line); background: var(--folder); }
+.thread--on { padding-left: 14px; border-color: var(--green); background: var(--green-soft); box-shadow: inset 4px 0 0 var(--green); }
+.thread__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.thread__here { display: inline-flex; align-items: center; gap: 7px; color: var(--green-ink); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+.thread__here::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(11, 107, 82, 0.2); }
+.thread__size { color: var(--muted); font-size: 12px; }
+.thread__empty { color: var(--ink-soft); font-size: 13.5px; }
+.thread__turns { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 0 -6px; padding: 0; list-style: none; }
+.thread__turn { width: 100%; min-height: 36px; display: flex; align-items: flex-start; gap: 8px; padding: 8px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; cursor: pointer; }
+.thread__turn:is(:hover, :focus-visible) { background: rgba(255, 255, 255, 0.75); }
+.thread__turn--on { background: var(--surface); box-shadow: 0 1px 2px rgba(60, 45, 20, 0.16); font-weight: 600; }
+.thread__n { flex: none; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--line); color: var(--ink); font-size: 11px; font-weight: 700; }
+.thread__turn--answered .thread__n { background: var(--green); color: #fff; }
+.thread__turn--refused .thread__n { background: var(--red); color: #fff; }
+.thread__turn--abstained .thread__n { background: var(--amber); color: #fff; }
+.thread__q { flex: 1; min-width: 0; }
+.thread__mark { flex: none; align-self: center; padding: 1px 7px; border-radius: 999px; background: var(--green); color: #fff; font-size: 10.5px; font-weight: 700; white-space: nowrap; }
+.thread__kinds { display: flex; gap: 4px; }
+.thread__kind { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.thread__kind--answered { background: var(--green); }
+.thread__kind--refused { background: var(--red); }
+.thread__kind--abstained { background: var(--amber); }
 
 /* ---------------------------------------------------------------------------------------------------------------
  * A CONVERSA (celular e iframe, abaixo de 900 px)

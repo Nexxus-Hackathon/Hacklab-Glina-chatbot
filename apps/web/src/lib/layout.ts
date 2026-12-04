@@ -43,6 +43,64 @@ export function deskFit(fits: (scale: number) => boolean): number {
   return low;
 }
 
+/** Um trecho vertical da tela: do alto ao pé de uma resposta, ou da mesa. */
+export interface Span {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * Na mesa, as respostas da conversa ficam uma embaixo da outra e a mesa rola de uma para a outra. Está "na mesa" a
+ * que cobre o meio dela. Devolve a posição na lista, ou -1 se nenhuma cobre.
+ */
+export function pageAt(pages: Span[], desk: Span): number {
+  const middle = (desk.top + desk.bottom) / 2;
+  return pages.findIndex((page) => page.top <= middle && page.bottom > middle);
+}
+
+/** Giro da roda menor que isso (em px) é toque leve: não passa de resposta. */
+const WHEEL_MIN = 8;
+
+/**
+ * O que um giro da roda faz na rolagem da mesa: passa para a resposta seguinte (1) ou para a anterior (-1), ou nada
+ * (0) num toque leve. Devolve null quando a roda fica com o navegador: giro de lado, ou resposta mais alta que a
+ * mesa que ainda tem o que rolar nesse sentido.
+ */
+export function wheelStep(delta: { x: number; y: number }, page: Span, desk: Span): -1 | 0 | 1 | null {
+  if (Math.abs(delta.x) > Math.abs(delta.y)) return null;
+  const down = delta.y > 0;
+  if (down ? page.bottom > desk.bottom + 2 : page.top < desk.top - 2) return null;
+  if (Math.abs(delta.y) < WHEEL_MIN) return 0;
+  return down ? 1 : -1;
+}
+
+/** Depois de passar uma resposta, a roda descansa este tempo (ms). */
+const WHEEL_REST = 650;
+/** Giro que chega durante o descanso o estica até este tempo (ms) depois dele: é o embalo do trackpad. */
+const WHEEL_TAIL = 120;
+
+/**
+ * Até quando a roda descansa, dado um giro que chegou em `now`: o que passou de resposta (`stepped`) começa o
+ * descanso; o que chegou durante o descanso (`rest`) o estica, para um gesto só passar uma resposta só.
+ */
+export function wheelRest(rest: number, now: number, stepped: boolean): number {
+  return stepped ? now + WHEEL_REST : Math.max(rest, now + WHEEL_TAIL);
+}
+
+/** A resposta para onde a mesa está indo sozinha, e até quando se espera que ela chegue. */
+export interface Heading {
+  id: string;
+  until: number;
+}
+
+/**
+ * A rolagem parou com a resposta `at` à vista: ela já pode virar a resposta da mesa? Só não quando a mesa está indo
+ * sozinha até outra (`heading`) e ainda está no prazo: uma pausa no meio do caminho não troca de resposta.
+ */
+export function arrived(at: string | undefined, heading: Heading | null, now: number): boolean {
+  return !heading || at === heading.id || now >= heading.until;
+}
+
 /** Duração da abertura: 2,5 s; 1,2 s dentro de um iframe (no site de outra pessoa); nada se o sistema pede menos movimento. */
 export function splashMs({ embedded, reducedMotion }: { embedded: boolean; reducedMotion: boolean }): number {
   if (reducedMotion) return 0;
