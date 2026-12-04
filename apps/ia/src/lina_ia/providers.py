@@ -34,6 +34,8 @@ KNOWN_PROVIDERS = ("groq", "cloudflare", "anthropic")
 # Provedores aceitos só no comparativo de modelos: os termos não permitem servir aplicação pública.
 EVAL_PROVIDERS = ("opencode",)
 OPENCODE_DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
+# O OpenCode Go pede que o cliente se identifique e mande um id de sessão estável por conversa.
+OPENCODE_USER_AGENT = "lina-comparativo/1.0"
 DEFAULT_MODELS: dict[str, str] = {
     "groq": "openai/gpt-oss-20b",
     "cloudflare": "@cf/openai/gpt-oss-20b",
@@ -44,7 +46,8 @@ DEFAULT_MODELS: dict[str, str] = {
 GROQ_STRICT_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
 
 MAX_CONCURRENT_CALLS = 2
-# Tempo máximo de uma chamada no cliente HTTP: acima do maior prazo que a API manda (5 s).
+# Tempo máximo de uma chamada no cliente HTTP: acima do maior prazo que a API manda (5 s). O serviço
+# usa sempre estes dois valores; só o comparativo de modelos passa outros a `build_provider`.
 CLIENT_TIMEOUT_S = 6.0
 MAX_OUTPUT_TOKENS = 1024
 # Quanto esperar por uma vaga quando o provedor já tem 2 chamadas em andamento.
@@ -287,7 +290,13 @@ class Provider:
         return self._binder(self.chat_model, fmt) if self._binder else self.chat_model
 
 
-def _groq(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+def _groq(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
     key = env.get("GROQ_API_KEY", "").strip()
     if not key:
         raise MissingCredentialsError("GROQ_API_KEY")
@@ -302,8 +311,8 @@ def _groq(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
         api_key=key,
         temperature=0,
         max_retries=0,
-        timeout=CLIENT_TIMEOUT_S,
-        max_tokens=MAX_OUTPUT_TOKENS,
+        timeout=client_timeout_s,
+        max_tokens=max_output_tokens,
         **options,
     )
     strict = spec.model in GROQ_STRICT_MODELS
@@ -321,12 +330,21 @@ def _groq(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
     return Provider(spec, model, budget=Budget(limits_from_env("groq", env)), binder=bind)
 
 
-def _bind_max_tokens(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
-    # O JSON é pedido no prompt e validado no código.
-    return chat.bind(max_tokens=MAX_OUTPUT_TOKENS)
+def _max_tokens_binder(max_output_tokens: int) -> Binder:
+    def bind(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
+        # O JSON é pedido no prompt e validado no código.
+        return chat.bind(max_tokens=max_output_tokens)
+
+    return bind
 
 
-def _cloudflare(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+def _cloudflare(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
     account = env.get("CF_ACCOUNT_ID", "").strip()
     token = env.get("CF_API_TOKEN", "").strip()
     if not account or not token:
@@ -339,37 +357,60 @@ def _cloudflare(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
         base_url=f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1",
         temperature=0,
         max_retries=0,
-        timeout=CLIENT_TIMEOUT_S,
+        timeout=client_timeout_s,
         use_responses_api=False,
     )
 
     return Provider(
-        spec, model, budget=Budget(limits_from_env("cloudflare", env)), binder=_bind_max_tokens
+        spec,
+        model,
+        budget=Budget(limits_from_env("cloudflare", env)),
+        binder=_max_tokens_binder(max_output_tokens),
     )
 
 
-def _opencode(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+def _opencode(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
     key = env.get("OPENCODE_API_KEY", "").strip()
     if not key:
         raise MissingCredentialsError("OPENCODE_API_KEY")
     from langchain_openai import ChatOpenAI
 
     base_url = env.get("OPENCODE_BASE_URL", "").strip() or OPENCODE_DEFAULT_BASE_URL
-    # Sem `temperature`: alguns modelos do OpenCode Go recusam valor diferente do padrão.
+    # Sem `temperature`: alguns modelos do OpenCode Go recusam valor diferente do padrão. Sem o
+    # cabeçalho de sessão, a API responde 400 (MissingSessionID).
     model = ChatOpenAI(
         model=spec.model,
         api_key=key,
         base_url=base_url,
         max_retries=0,
-        timeout=CLIENT_TIMEOUT_S,
+        timeout=client_timeout_s,
         use_responses_api=False,
+        default_headers={
+            "User-Agent": OPENCODE_USER_AGENT,
+            "x-opencode-session": f"lina-comparativo-{spec.model}",
+        },
     )
     return Provider(
-        spec, model, budget=Budget(limits_from_env("opencode", env)), binder=_bind_max_tokens
+        spec,
+        model,
+        budget=Budget(limits_from_env("opencode", env)),
+        binder=_max_tokens_binder(max_output_tokens),
     )
 
 
-def _anthropic(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+def _anthropic(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
     key = env.get("ANTHROPIC_API_KEY", "").strip()
     if not key:
         raise MissingCredentialsError("ANTHROPIC_API_KEY")
@@ -380,8 +421,8 @@ def _anthropic(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
         model=spec.model,
         api_key=key,
         max_retries=0,
-        timeout=CLIENT_TIMEOUT_S,
-        max_tokens=MAX_OUTPUT_TOKENS,
+        timeout=client_timeout_s,
+        max_tokens=max_output_tokens,
     )
 
     def bind(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
@@ -395,7 +436,7 @@ def _anthropic(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
     return Provider(spec, model, budget=Budget(limits_from_env("anthropic", env)), binder=bind)
 
 
-_BUILDERS: dict[str, Callable[[ProviderSpec, Mapping[str, str]], Provider]] = {
+_BUILDERS: dict[str, Callable[..., Provider]] = {
     "groq": _groq,
     "cloudflare": _cloudflare,
     "anthropic": _anthropic,
@@ -403,8 +444,17 @@ _BUILDERS: dict[str, Callable[[ProviderSpec, Mapping[str, str]], Provider]] = {
 }
 
 
-def build_provider(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
-    return _BUILDERS[spec.name](spec, env)
+def build_provider(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
+    """O provedor do elo. Prazo do cliente e teto de saída só mudam no comparativo de modelos."""
+    return _BUILDERS[spec.name](
+        spec, env, client_timeout_s=client_timeout_s, max_output_tokens=max_output_tokens
+    )
 
 
 def providers_from_env(env: Mapping[str, str] | None = None) -> list[Provider]:
@@ -482,11 +532,17 @@ def failed_generation(exc: BaseException) -> str | None:
     return text if isinstance(text, str) and text.strip() else None
 
 
-def classify_error(exc: BaseException) -> str:
-    """Status curto do erro (para `meta.tried` e o log), nunca a mensagem dele."""
+def http_status(exc: BaseException) -> int | None:
+    """O status HTTP do erro do cliente, quando há um."""
     status = getattr(exc, "status_code", None)
     if status is None:
         status = getattr(getattr(exc, "response", None), "status_code", None)
+    return status if isinstance(status, int) else None
+
+
+def classify_error(exc: BaseException) -> str:
+    """Status curto do erro (para `meta.tried` e o log), nunca a mensagem dele."""
+    status = http_status(exc)
     name = type(exc).__name__.lower()
     if status == 429 or "ratelimit" in name:
         return "rate_limited"

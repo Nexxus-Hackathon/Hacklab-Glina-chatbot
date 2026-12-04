@@ -27,6 +27,7 @@ from lina_ia.providers import (
     EVAL_PROVIDERS,
     MAX_OUTPUT_TOKENS,
     OPENCODE_DEFAULT_BASE_URL,
+    OPENCODE_USER_AGENT,
     Budget,
     BudgetLimits,
     MissingCredentialsError,
@@ -35,6 +36,7 @@ from lina_ia.providers import (
     build_provider,
     classify_error,
     failed_generation,
+    http_status,
     limits_from_env,
     parse_limits,
     parse_provider_chain,
@@ -126,6 +128,65 @@ def test_cliente_opencode_usa_base_url_padrao_ou_configurada_sem_temperature() -
         {"OPENCODE_API_KEY": "oc-teste", "OPENCODE_BASE_URL": "https://exemplo.local/v1"},
     )
     assert str(custom_provider.chat_model.openai_api_base) == "https://exemplo.local/v1"
+
+
+def test_cliente_opencode_se_identifica_e_manda_sessao_estavel_por_modelo() -> None:
+    """OpenCode Go: user agent próprio e x-opencode-session fixo por modelo (sem ele, HTTP 400)."""
+    env = {"OPENCODE_API_KEY": "oc-teste"}
+    kimi = build_provider(ProviderSpec("opencode", "kimi-k3"), env)
+    assert OPENCODE_USER_AGENT == "lina-comparativo/1.0"
+    assert kimi.chat_model.default_headers == {
+        "User-Agent": "lina-comparativo/1.0",
+        "x-opencode-session": "lina-comparativo-kimi-k3",
+    }
+    again = build_provider(ProviderSpec("opencode", "kimi-k3"), env)
+    assert again.chat_model.default_headers == kimi.chat_model.default_headers
+    other = build_provider(ProviderSpec("opencode", "deepseek-v4.1-flash"), env)
+    assert other.chat_model.default_headers["x-opencode-session"] == (
+        "lina-comparativo-deepseek-v4.1-flash"
+    )
+    # Os outros provedores não levam esses cabeçalhos.
+    cloudflare = build_provider(
+        ProviderSpec("cloudflare", "@cf/openai/gpt-oss-20b"),
+        {"CF_ACCOUNT_ID": "conta123", "CF_API_TOKEN": "cf-teste"},
+    )
+    assert not cloudflare.chat_model.default_headers
+
+
+ALL_KEYS = {
+    "GROQ_API_KEY": "gsk-teste",
+    "CF_ACCOUNT_ID": "conta123",
+    "CF_API_TOKEN": "cf-teste",
+    "ANTHROPIC_API_KEY": "sk-ant-teste",
+    "OPENCODE_API_KEY": "oc-teste",
+}
+ALL_SPECS = [
+    ProviderSpec("groq", "openai/gpt-oss-20b"),
+    ProviderSpec("cloudflare", "@cf/openai/gpt-oss-20b"),
+    ProviderSpec("anthropic", "claude-haiku-5-5"),
+    ProviderSpec("opencode", "kimi-k3"),
+]
+
+
+def _timeout_and_max_tokens(built: object) -> tuple[float, int]:
+    chat = built.chat_model  # type: ignore[attr-defined]
+    timeout = getattr(chat, "request_timeout", None) or chat.default_request_timeout
+    max_tokens = getattr(chat, "max_tokens", None)
+    if max_tokens is None:
+        max_tokens = built.runnable(UNDERSTANDING_FORMAT).kwargs["max_tokens"]  # type: ignore[attr-defined]
+    return timeout, max_tokens
+
+
+def test_padroes_do_servico_continuam_6_s_e_1024_tokens_e_so_o_comparativo_muda() -> None:
+    """Sem opções, todo provedor usa 6 s e 1024 tokens; o comparativo pode passar outros valores."""
+    assert (CLIENT_TIMEOUT_S, MAX_OUTPUT_TOKENS) == (6.0, 1024)
+    for spec in ALL_SPECS:
+        assert _timeout_and_max_tokens(build_provider(spec, ALL_KEYS)) == (6.0, 1024), spec
+        larger = build_provider(spec, ALL_KEYS, client_timeout_s=60.0, max_output_tokens=8192)
+        assert _timeout_and_max_tokens(larger) == (60.0, 8192), spec
+    # Construir com valores maiores não muda o padrão de quem vem depois (o serviço).
+    for spec in ALL_SPECS:
+        assert _timeout_and_max_tokens(build_provider(spec, ALL_KEYS)) == (6.0, 1024), spec
 
 
 def test_clientes_sem_retentativa_com_prazo_e_json_pedido_do_jeito_de_cada_provedor() -> None:
@@ -324,6 +385,7 @@ def test_erros_viram_status_curto_e_nunca_a_mensagem(caplog: pytest.LogCaptureFi
     assert classify_error(FakeApiError(502)) == "server_error"
     assert classify_error(FakeApiError(401)) == "http_401"
     assert classify_error(ValueError("x")) == "error"
+    assert (http_status(FakeApiError(400)), http_status(ValueError("x"))) == (400, None)
     with caplog.at_level(logging.INFO):
         ProviderChain([provider(FailingChatModel(status=401))]).invoke(
             MESSAGES, UNDERSTANDING_FORMAT, _deadline()
