@@ -122,8 +122,9 @@ O texto integral, no formato do kit, está em [`docs/base/`](docs/base/). O conf
 | POST | `/api/ask` | Recebe `{ question, referenceDate? }` e devolve a resposta: `answered`, `abstained` ou `refused` |
 | POST | `/api/feedback` | O joinha numa resposta |
 | POST | `/api/handoff` | O "Falar com uma pessoa": devolve o protocolo |
+| GET | `/api/insights` | O painel do compliance: só contagens do que ficou sem resposta (por motivo, por lacuna, pelo item mais próximo) e das tentativas de manipulação, por categoria |
 
-Toda rota que grava ou chama serviço tem limite por IP e por minuto (30 perguntas por minuto em `/api/ask`, no padrão). Cada resposta vira uma linha no log, sem a pergunta em texto, e a API registra eventos de segurança (varredura, força bruta, tentativa de injeção).
+Toda rota que grava ou chama serviço, e o painel, tem limite por IP e por minuto (30 perguntas por minuto em `/api/ask`, no padrão). Cada resposta vira uma linha no log, sem a pergunta em texto, e a API registra eventos de segurança (varredura, força bruta, tentativa de injeção).
 
 As rotas completas, os formatos, os limites e os registros estão em [`docs/API.md`](docs/API.md). Os tipos estão em [`packages/contract/src/types.ts`](packages/contract/src/types.ts).
 
@@ -176,6 +177,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 - Os documentos não definem quando nem como o resgate é pago, imposto de renda e tributos, câmbio e spread, custo do resgate e idade mínima: a Lina responde que não sabe, encaminha e mostra o item que declara a falta. Por isso nenhuma resposta dá data de dinheiro na conta.
 - A conta de cotas dá o resultado exato; nenhum documento define arredondamento nem fração de cota, e a resposta diz isso quando o resultado não é inteiro.
 - O joinha e os encaminhamentos ao atendimento ficam na memória da API, os últimos 1000 de cada, e numa linha de log com o protocolo e o motivo ("fora dos documentos", "regra ausente na base", "documentos divergentes" ou "pedido na tela"). Somem quando a API reinicia, e ninguém é avisado de verdade: não há painel do atendimento.
+- O painel do compliance (`GET /api/insights`) conta só as últimas 1000 respostas, na memória da API: zera quando ela reinicia, e `since` diz desde quando. A rota é pública e devolve só contagens, nunca a pergunta nem o IP; a tela do painel ainda não existe.
 - O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as perguntas do minuto (30 no padrão do código, 32 com o `.env.example`, 120 na máquina da demo). A contagem zera quando a API reinicia.
 - As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
 - O serviço de IA usa de 0,7 a 0,8 GB de RAM, quase tudo do modelo de embeddings. Com `IA_EMBEDDINGS=off` ele cai para a busca só por termos (recall@8 de 98,0% em vez de 100% nas 51 perguntas únicas de desenvolvimento com item a achar; recall@3 de 94,1% em vez de 98,0%).

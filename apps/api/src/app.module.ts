@@ -1,9 +1,10 @@
 import { Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, ItemsController, VoiceController } from "./controllers";
+import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, InsightsController, ItemsController, VoiceController } from "./controllers";
 import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { incidentIaClientFromEnv } from "./ia/incident";
+import { ComplianceInsights, INSIGHTS } from "./insights";
 import { IncidentController } from "./incident.controller";
 import { ITEMS_STORE, createItemsStore } from "./items.store";
 import { ROUTE_LIMITS, RouteLimits } from "./rate-limit";
@@ -13,11 +14,13 @@ import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { SUPPORT_DESK, SupportDesk } from "./support";
 
 @Module({
-  controllers: [HealthController, DocumentsController, AskController, FeedbackController, HandoffController, VoiceController, ItemsController, DevController, IncidentController],
+  controllers: [HealthController, DocumentsController, AskController, FeedbackController, HandoffController, InsightsController, VoiceController, ItemsController, DevController, IncidentController],
   providers: [
     { provide: ITEMS_STORE, useFactory: () => createItemsStore() },
     // um registro só para a API inteira: o "não sei" do /ask e o /handoff dão o mesmo protocolo para a mesma resposta
     { provide: SUPPORT_DESK, useFactory: () => new SupportDesk() },
+    // um painel só: o /ask conta e o /insights lê as mesmas contagens
+    { provide: INSIGHTS, useFactory: () => new ComplianceInsights() },
     // um monitor só: o status e a URL do middleware e a recusa do /ask contam na mesma janela do IP
     { provide: SECURITY_MONITOR, useFactory: () => new SecurityMonitor() },
     {

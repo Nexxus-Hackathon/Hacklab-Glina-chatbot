@@ -1,4 +1,4 @@
-import { PROTOCOL_LENGTH, exampleAnswer, exampleDocuments, parseAsk, parseFeedback, parseHandoff, protocolFrom } from "@app/contract";
+import { PROTOCOL_LENGTH, exampleAnswer, exampleDocuments, exampleInsights, parseAsk, parseFeedback, parseHandoff, protocolFrom } from "@app/contract";
 import type { Handoff } from "@app/contract";
 import type { AppApi } from "./index";
 
@@ -47,6 +47,9 @@ export const mockApi: AppApi = {
     if (typeof parsed === "string") throw new Error(parsed);
     return later(handoffFor(parsed.answerId), 400);
   },
+
+  // o exemplo do painel: contagens inventadas, no formato da API (uma cópia, para a tela não mexer no exemplo)
+  getInsights: () => later(structuredClone(exampleInsights)),
 
   // O exemplo não tem serviço de voz, como a API sem serviço ligado (501): a tela avisa e a leitura usa a voz do navegador.
   transcribe: () => Promise.reject(new Error("No voice service in example mode")),

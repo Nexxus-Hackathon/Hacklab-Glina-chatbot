@@ -303,6 +303,47 @@ export interface Handoff {
   createdAt: string;
 }
 
+/** Uma contagem com a chave dela. A chave vem sempre de uma lista fechada (tipo, motivo, categoria, id de item). */
+export interface InsightCount {
+  key: string;
+  count: number;
+}
+
+/** Uma lacuna declarada nos documentos e quantas vezes ela foi a resposta. */
+export interface InsightGap {
+  /** "incomeTax", como em `Gap.id`. */
+  id: string;
+  /** "imposto de renda e tributos" */
+  topic: string;
+  /** O item que declara a falta, como "faq-v1#4.3". Ausente quando nenhum vigente o declarava. */
+  basis?: string;
+  count: number;
+}
+
+/**
+ * Resposta de GET /insights: o painel do compliance. Só contagens das últimas `window` respostas de POST /ask, desde
+ * `since`: nunca o texto da pergunta, o IP, o id da resposta ou o protocolo.
+ */
+export interface Insights {
+  /** Desde quando a contagem vale (quando a API subiu), ISO 8601 (UTC). */
+  since: string;
+  /** Quantas respostas cabem na contagem: passou disso, sai a mais antiga. */
+  window: number;
+  /** Respostas contadas (no máximo `window`). */
+  total: number;
+  byKind: Record<AnswerKind, number>;
+  /** Os "não sei" por motivo ("gap", "divergent", "low-coverage"...), do mais frequente para o menos. */
+  abstainedByReason: InsightCount[];
+  /** Os "não sei" por lacuna declarada, com o item que declara a falta. */
+  gaps: InsightGap[];
+  /** Os "não sei" porque os documentos se contradizem; a chave é o assunto ("a aplicação mínima"). */
+  divergences: InsightCount[];
+  /** O item mais próximo dos "não sei" fora dos documentos, como "regulamento-v2#7.2": os mais frequentes, até 10. */
+  nearest: InsightCount[];
+  /** As tentativas de manipulação recusadas, por categoria ("override", "authority", "old-version", "premise"). */
+  attempts: InsightCount[];
+}
+
 /** Formato de erro de todas as rotas (é o que o NestJS devolve nas exceções HTTP). */
 export interface ApiError {
   statusCode: number;

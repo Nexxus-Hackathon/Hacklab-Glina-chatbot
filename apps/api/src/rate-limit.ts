@@ -61,25 +61,28 @@ export class RateLimiter {
 }
 
 /**
- * LIMITE DAS OUTRAS ROTAS PÚBLICAS. Cada rota que grava ou chama serviço tem o seu limitador por IP, com o mesmo
- * jeito do de POST /ask (janela de um minuto, a recusada não conta) e o mesmo 429. Os limites vêm do `.env`:
+ * LIMITE DAS OUTRAS ROTAS PÚBLICAS. Cada rota que grava ou chama serviço, e o painel do compliance, tem o seu
+ * limitador por IP, com o mesmo jeito do de POST /ask (janela de um minuto, a recusada não conta) e o mesmo 429. Os
+ * limites vêm do `.env`:
  *
  * - FEEDBACK_RATE_LIMIT: POST /feedback, padrão 60 (um joinha por resposta, e quem muda de ideia);
  * - HANDOFF_RATE_LIMIT: POST /handoff, padrão 20 (pedir uma pessoa é raro);
  * - ITEMS_RATE_LIMIT: POST e PATCH /items, padrão 30;
- * - VOICE_RATE_LIMIT: POST /voice/*, padrão 20 (cada pedido vai custar um serviço de voz).
+ * - VOICE_RATE_LIMIT: POST /voice/*, padrão 20 (cada pedido vai custar um serviço de voz);
+ * - INSIGHTS_RATE_LIMIT: GET /insights, padrão 60 (o painel lê as contagens de tempos em tempos).
  *
  * Vazio, zero ou inválido: o padrão.
  */
-export type LimitedRoute = "feedback" | "handoff" | "items" | "voice";
+export type LimitedRoute = "feedback" | "handoff" | "items" | "voice" | "insights";
 
-export const ROUTE_LIMIT_DEFAULTS: Record<LimitedRoute, number> = { feedback: 60, handoff: 20, items: 30, voice: 20 };
+export const ROUTE_LIMIT_DEFAULTS: Record<LimitedRoute, number> = { feedback: 60, handoff: 20, items: 30, voice: 20, insights: 60 };
 
 const ROUTE_LIMIT_ENV: Record<LimitedRoute, string> = {
   feedback: "FEEDBACK_RATE_LIMIT",
   handoff: "HANDOFF_RATE_LIMIT",
   items: "ITEMS_RATE_LIMIT",
   voice: "VOICE_RATE_LIMIT",
+  insights: "INSIGHTS_RATE_LIMIT",
 };
 
 /** O limite de uma rota a partir do ambiente. */
@@ -96,7 +99,7 @@ export class RouteLimits {
 
   constructor(env: Record<string, string | undefined> = process.env, now: () => number = Date.now) {
     const make = (route: LimitedRoute) => new RateLimiter(routeLimitFrom(route, env), ASK_WINDOW_MS, now);
-    this.limiters = { feedback: make("feedback"), handoff: make("handoff"), items: make("items"), voice: make("voice") };
+    this.limiters = { feedback: make("feedback"), handoff: make("handoff"), items: make("items"), voice: make("voice"), insights: make("insights") };
   }
 
   /** 0 se o pedido pode seguir; senão, em quantos segundos tentar de novo. */
