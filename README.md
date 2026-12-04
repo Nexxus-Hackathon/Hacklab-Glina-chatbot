@@ -136,9 +136,9 @@ Os gabaritos rodam a cada pull request, sem rede, pelos dois motores (o da API e
 | Placar (32 perguntas: 16 com resposta, 11 de "não sei", 5 tentativas de enganar) | 32/32 | 0 |
 | Kit do desafio (Q01 a Q12, cada uma na sua data de referência) | 12/12 | 0 |
 | Relatório do motor (20 perguntas, com o rastro de cada decisão) | 20/20 | 0 |
-| Variantes, polaridade e fora da amostra (55 perguntas, não bloqueiam o CI) | 48/55 | 0 |
+| Variantes, polaridade e fora da amostra (55 perguntas, não bloqueiam o CI) | 49/55 | 0 |
 
-Os sete erros dos conjuntos que não bloqueiam foram todos um "não sei" no lugar de uma resposta, com a IA desligada. Em nenhum conjunto há regra inventada: se houver, o CI quebra.
+Os seis erros dos conjuntos que não bloqueiam foram todos um "não sei" no lugar de uma resposta, com a IA desligada. Em nenhum conjunto há regra inventada: se houver, o CI quebra.
 
 ```bash
 docker compose -f docker-compose.dev.yml run --rm dev npm test                          # tudo
@@ -156,6 +156,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 | [`docs/base/`](docs/base/) | Os cinco documentos e as perguntas, no formato do kit |
 | [`docs/API.md`](docs/API.md) | Rotas, limites, registro de respostas e eventos de segurança |
 | [`docs/TESTES.md`](docs/TESTES.md) | Gabaritos, resultados e avaliação por HTTP |
+| [`docs/IA.md`](docs/IA.md) | Uso de IA: modelos, para quê, termos, titularidade do resultado e medições |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Como a demo pública é publicada |
 | [`apps/ia/README.md`](apps/ia/README.md) | O serviço de IA: busca híbrida, provedores e medições |
 | [`AGENTS.md`](AGENTS.md) | Como trabalhar no código: comandos, estrutura e convenções |
@@ -212,6 +213,8 @@ Em execução, com `LLM_ENABLED=1`, o serviço `apps/ia` usa:
 - O modelo de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, que roda dentro do contêiner, para a busca por significado.
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
+
+Modelos, para quê, termos de cada ferramenta, titularidade do resultado e medições: [`docs/IA.md`](docs/IA.md).
 
 ## Licença
 
