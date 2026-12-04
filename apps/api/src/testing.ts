@@ -1,5 +1,6 @@
 import { AskController } from "./controllers";
 import { AskEngine } from "./ia/engine";
+import type { ComplianceInsights } from "./insights";
 import type { RateLimiter } from "./rate-limit";
 import type { LogSink } from "./security/log";
 import type { SecurityMonitor } from "./security/monitor";
@@ -21,9 +22,10 @@ export interface ControllerParts {
   monitor?: SecurityMonitor;
   log?: LogSink;
   engine?: AskEngine;
+  insights?: ComplianceInsights;
 }
 
 /** O AskController com as peças dadas; sem `engine`, só o motor de regras. */
 export function askController(parts: ControllerParts = {}): AskController {
-  return new AskController(parts.limiter, parts.desk, parts.monitor, parts.log, parts.engine ?? rulesOnly());
+  return new AskController(parts.limiter, parts.desk, parts.monitor, parts.log, parts.engine ?? rulesOnly(), parts.insights);
 }

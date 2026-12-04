@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
 import { exampleDocuments, exampleItems, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
-import type { Answer, ApiError, DocumentSummary, Handoff, Health, Item } from "@app/contract";
+import type { Answer, ApiError, DocumentSummary, Handoff, Health, Insights, Item } from "@app/contract";
 import { ASK_ENGINE, AskEngine } from "./ia/engine";
+import { ComplianceInsights, INSIGHTS } from "./insights";
 import { ITEMS_STORE } from "./items.store";
 import type { ItemsStore } from "./items.store";
 import { ASK_WINDOW_MS, ROUTE_LIMITS, RateLimiter, RouteLimits, askLimitFrom } from "./rate-limit";
@@ -54,7 +55,7 @@ export class DocumentsController {
  * encaminhamento registra o atendimento (support.ts), cujo protocolo volta na resposta, em `handoff`.
  * Antes de tudo, o limite por IP (rate-limit.ts): passou de ASK_RATE_LIMIT perguntas no minuto, responde 429.
  * Cada resposta sai numa linha JSON (security/answer-log.ts), sem a pergunta; a recusa também vira evento de
- * segurança (security/monitor.ts).
+ * segurança (security/monitor.ts). E entra nas contagens do painel do compliance (insights.ts), também sem a pergunta.
  */
 /** Token do limite de POST /ask. Sem ele no módulo, o controller cria o seu, com o limite do ambiente. */
 export const ASK_LIMITER = Symbol("ASK_LIMITER");
@@ -87,6 +88,7 @@ export class AskController {
     @Optional() @Inject(SECURITY_MONITOR) private readonly monitor?: SecurityMonitor,
     @Optional() @Inject(ANSWER_LOG) private readonly answerLog: LogSink = stdoutSink,
     @Optional() @Inject(ASK_ENGINE) private readonly engine: AskEngine = AskEngine.fromEnv(),
+    @Optional() @Inject(INSIGHTS) private readonly insights: ComplianceInsights = new ComplianceInsights(),
   ) {}
 
   @Post()
@@ -98,7 +100,7 @@ export class AskController {
     if (retryAfter > 0) tooMany(retryAfter, TOO_MANY_TEXT);
     const { question, referenceDate } = valid(parseAsk(body));
     const now = new Date();
-    const { answer, reason, ia } = await this.engine.answer(question, { id: randomUUID(), now, referenceDate, startedAt: started });
+    const { answer, reason, ia, nearest } = await this.engine.answer(question, { id: randomUUID(), now, referenceDate, startedAt: started });
     // sem a pergunta e sem texto da IA: só por que ela não respondeu
     if (ia?.fallback !== undefined) this.logger.warn(`ia fallback: ${ia.fallback} (chamadas=${ia.calls} recusadas=${ia.rejected})`);
     // sinal, não decisão: a IA escolheu um item que a busca da própria API não põe entre os 20 primeiros
@@ -123,6 +125,12 @@ export class AskController {
     answer.meta = { ...(answer.meta ?? { origin: "rule" }), latencyMs: Math.round(latencyMs) };
     const suspicious = suspiciousInText(question);
     this.answerLog({ ...answerRecord({ answer, reason, now, latencyMs, ip, suspicious }) });
+    // a contagem é sinal para o painel: se ela falhar, a resposta sai do mesmo jeito
+    try {
+      this.insights.record({ answer, reason, nearest });
+    } catch (error) {
+      this.logger.error(`insights: ${error instanceof Error ? error.name : "error"}`);
+    }
     return answer;
   }
 }
@@ -155,6 +163,25 @@ export class HandoffController {
   handoff(@Body() body: unknown, @Ip() ip = "unknown"): Handoff {
     limited(this.limits, "handoff", ip);
     return this.desk.handoff(valid(parseHandoff(body)), "pedido na tela").handoff;
+  }
+}
+
+/**
+ * O PAINEL DO COMPLIANCE. Só contagens das últimas respostas do /ask (insights.ts): por tipo, os "não sei" por motivo,
+ * por lacuna (com o item que declara a falta), por assunto de divergência e pelo item mais próximo, e as tentativas de
+ * manipulação por categoria. Nunca a pergunta nem o IP: a demo é pública. Tem limite por IP (INSIGHTS_RATE_LIMIT).
+ */
+@Controller("insights")
+export class InsightsController {
+  constructor(
+    @Inject(INSIGHTS) private readonly insights: ComplianceInsights,
+    @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
+  ) {}
+
+  @Get()
+  read(@Ip() ip = "unknown"): Insights {
+    limited(this.limits, "insights", ip);
+    return this.insights.snapshot();
   }
 }
 

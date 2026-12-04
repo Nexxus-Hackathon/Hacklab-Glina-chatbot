@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { finish, prepare } from "@app/contract";
+import { finish, internalsOf, prepare } from "@app/contract";
 import type { Answer, ExplainReason, Finished, IaUnderstandRequest, IaUnderstandResponseOk, Prepared, SourceDocument } from "@app/contract";
 import { CircuitBreaker } from "./breaker";
 import { IaError, abortable } from "./client";
@@ -60,6 +60,11 @@ export interface EngineAnswer {
   reason: ExplainReason;
   /** Só quando a IA estava ligada e a pergunta não era regra fechada. */
   ia?: IaTrace;
+  /**
+   * Só no "não sei": o melhor item da busca do motor de regras, como "regulamento-v2#7.2", quando a busca achou algum.
+   * É o item mais próximo da pergunta que ficou sem resposta (o painel do compliance conta), não uma citação.
+   */
+  nearest?: string;
 }
 
 export interface AskEngineOptions {
@@ -116,6 +121,13 @@ export class AskEngine {
   async answer(question: string, opts: { id: string; now: Date; referenceDate?: string; startedAt?: number }): Promise<EngineAnswer> {
     const startedAt = opts.startedAt ?? this.clock();
     const prepared = prepare(question, { id: opts.id, now: opts.now, referenceDate: opts.referenceDate, documents: this.documents });
+    const result = await this.decide(prepared, opts.id, startedAt);
+    const nearest = result.answer.kind === "abstained" ? nearestOf(prepared) : undefined;
+    return nearest === undefined ? result : { ...result, nearest };
+  }
+
+  /** A resposta da pergunta preparada: a regra fechada, a da IA conferida ou a reserva. */
+  private async decide(prepared: Prepared, requestId: string, startedAt: number): Promise<EngineAnswer> {
     if (prepared.closed || !this.client) return { answer: prepared.rule, reason: prepared.reason };
 
     const trace: IaTrace = { calls: 0, rejected: 0 };
@@ -127,7 +139,7 @@ export class AskEngine {
         trace.fallback = trace.rejected > 0 ? "rejected" : "no-time";
         break;
       }
-      const outcome = await this.call(this.client, prepared, { attempt, feedback, requestId: opts.id, ms: remaining - AskEngine.SAFETY_MS });
+      const outcome = await this.call(this.client, prepared, { attempt, feedback, requestId, ms: remaining - AskEngine.SAFETY_MS });
       trace.calls += 1;
       if (!outcome.ok) {
         // Só infraestrutura conta para o breaker: rede, HTTP 5xx e prazo da primeira chamada. O serviço que responde
@@ -181,6 +193,12 @@ export class AskEngine {
       clearTimeout(timer);
     }
   }
+}
+
+/** O melhor item da busca do motor de regras, "documento#item". Ausente quando nada casou. */
+function nearestOf(prepared: Prepared): string | undefined {
+  const best = internalsOf(prepared).decision.explanation.best;
+  return best === undefined ? undefined : `${best.documentId}#${best.section}`;
 }
 
 /** A conferência e a montagem nunca derrubam a pergunta: o que lançar erro conta como resposta recusada. */

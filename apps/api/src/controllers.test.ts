@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
-import { BadRequestException, Logger, NotFoundException } from "@nestjs/common";
+import { BadRequestException, HttpException, Logger, NotFoundException } from "@nestjs/common";
 import { exampleDocumentTexts as sourceDocuments, exampleItems } from "@app/contract";
-import { DevController, DocumentsController, HealthController, ItemsController } from "./controllers";
+import { DevController, DocumentsController, HealthController, InsightsController, ItemsController } from "./controllers";
+import { ComplianceInsights } from "./insights";
 import { MemoryItemsStore } from "./items.store";
+import { ROUTE_LIMIT_DEFAULTS, RouteLimits, routeLimitFrom } from "./rate-limit";
 import { askController } from "./testing";
 
 afterEach(() => {
@@ -131,4 +133,28 @@ test("POST ask: assunto divergente, lacuna e assunto fora dos documentos são ab
   assert.match(logged[0], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(documentos divergentes\) "[0-9a-f-]{36}": "Qual o valor mínimo para investir\?"$/);
   assert.match(logged[1], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(regra ausente na base\) "[0-9a-f-]{36}": "Quanto vou pagar de imposto de renda\?"$/);
   assert.match(logged[2], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(fora dos documentos\) "[0-9a-f-]{36}": "Vocês têm cartão de crédito\?"$/);
+});
+
+test("GET insights: só contagens, no formato do contrato, começando do zero", () => {
+  const snapshot = new InsightsController(new ComplianceInsights()).read("192.0.2.1");
+  assert.equal(snapshot.total, 0);
+  assert.deepEqual(snapshot.byKind, { answered: 0, abstained: 0, refused: 0 });
+  for (const list of [snapshot.abstainedByReason, snapshot.gaps, snapshot.divergences, snapshot.nearest, snapshot.attempts]) assert.deepEqual(list, []);
+});
+
+test("Limite por IP: GET insights passou de INSIGHTS_RATE_LIMIT no minuto responde 429 com retryAfter; outro IP segue", () => {
+  assert.equal(routeLimitFrom("insights", {}), ROUTE_LIMIT_DEFAULTS.insights);
+  assert.equal(routeLimitFrom("insights", { INSIGHTS_RATE_LIMIT: "5" }), 5);
+  const insights = new InsightsController(new ComplianceInsights(), new RouteLimits({ INSIGHTS_RATE_LIMIT: "1" }, () => 0));
+  insights.read("192.0.2.1");
+  assert.throws(
+    () => insights.read("192.0.2.1"),
+    (error: unknown) => {
+      assert.ok(error instanceof HttpException);
+      assert.equal(error.getStatus(), 429);
+      assert.equal((error.getResponse() as { retryAfter: number }).retryAfter, 60);
+      return true;
+    },
+  );
+  assert.equal(insights.read("192.0.2.2").total, 0);
 });

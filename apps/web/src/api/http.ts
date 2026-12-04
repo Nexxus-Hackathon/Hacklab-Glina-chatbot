@@ -1,5 +1,5 @@
 import { parseSpeak } from "@app/contract";
-import type { Answer, DocumentSummary, Handoff, Health, Transcript } from "@app/contract";
+import type { Answer, DocumentSummary, Handoff, Health, Insights, Transcript } from "@app/contract";
 import type { AppApi } from "./index";
 
 /** Tempo máximo de uma chamada. Passou disso, a tela mostra o erro em vez de ficar procurando para sempre. */
@@ -67,6 +67,7 @@ export function createHttpApi(base: string): AppApi {
       await call("/feedback", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(req) });
     },
     handoff: (req) => request<Handoff>("/handoff", "POST", req),
+    getInsights: () => request<Insights>("/insights"),
 
     transcribe: async (audio, lang, signal) => {
       const res = await call(`/voice/transcribe?lang=${lang}`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: audio }, VOICE_TIMEOUT_MS, signal);
