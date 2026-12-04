@@ -16,9 +16,10 @@ comparativo espera ela voltar e repete a pergunta, em vez de contar a falta de c
 modelo.
 
 Só roda de verdade com as chaves no ambiente (GROQ_API_KEY, CF_ACCOUNT_ID e CF_API_TOKEN,
-ANTHROPIC_API_KEY). De apps/ia:
+ANTHROPIC_API_KEY e, para `opencode:<modelo>` no comparativo, OPENCODE_API_KEY). De apps/ia:
 
     uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,groq:qwen/qwen3-32b"
+    uv run python scripts/bakeoff.py --models "opencode:kimi-k3,opencode:claude-haiku-5-5"
     uv run python scripts/bakeoff.py --prices precos.json --out /tmp/comparativo
 
 Preços (US$ por milhão de tokens) por arquivo JSON (`--prices`) ou pela variável `IA_PRICES`:
@@ -372,7 +373,11 @@ def main(
     source = os.environ if env is None else env
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--models", help="lista como IA_PROVIDERS (padrão: IA_PROVIDERS ou a cadeia padrão)"
+        "--models",
+        help=(
+            "lista como IA_PROVIDERS, aceitando também opencode:<modelo> com OPENCODE_API_KEY "
+            "(padrão: IA_PROVIDERS ou a cadeia padrão)"
+        ),
     )
     parser.add_argument("--sets", help=f"conjuntos separados por vírgula ({', '.join(EVAL_SETS)})")
     parser.add_argument("--limit", type=int, help="no máximo N perguntas (para um teste rápido)")
@@ -382,7 +387,11 @@ def main(
     parser.add_argument("--delay-ms", type=int, default=DEFAULT_DELAY_MS)
     args = parser.parse_args(argv)
 
-    specs = parse_provider_chain(args.models) if args.models else provider_chain_from_env(source)
+    specs = (
+        parse_provider_chain(args.models, evaluation=True)
+        if args.models
+        else provider_chain_from_env(source)
+    )
     if not specs:
         print(
             "Nenhum modelo: passe --models ou configure IA_PROVIDERS e as chaves.", file=sys.stderr

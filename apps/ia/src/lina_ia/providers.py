@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 
 PROVIDERS_ENV = "IA_PROVIDERS"
 KNOWN_PROVIDERS = ("groq", "cloudflare", "anthropic")
+# Provedores aceitos apenas no comparativo de modelos (ex.: termos de uso restritos a uso interno).
+EVAL_PROVIDERS = ("opencode",)
+OPENCODE_DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
 DEFAULT_MODELS: dict[str, str] = {
     "groq": "openai/gpt-oss-20b",
     "cloudflare": "@cf/openai/gpt-oss-20b",
@@ -68,8 +71,9 @@ class ProviderSpec:
         return f"{self.name}:{self.model}"
 
 
-def parse_provider_chain(raw: str) -> list[ProviderSpec]:
+def parse_provider_chain(raw: str, *, evaluation: bool = False) -> list[ProviderSpec]:
     """Lê `IA_PROVIDERS`: elos separados por vírgula, cada um "provedor" ou "provedor:modelo"."""
+    allowed = KNOWN_PROVIDERS + EVAL_PROVIDERS if evaluation else KNOWN_PROVIDERS
     specs: list[ProviderSpec] = []
     for entry in raw.split(","):
         entry = entry.strip()
@@ -77,12 +81,19 @@ def parse_provider_chain(raw: str) -> list[ProviderSpec]:
             continue
         name, _, model = entry.partition(":")
         name = name.strip().lower()
-        if name not in KNOWN_PROVIDERS:
+        if name not in allowed:
+            if not evaluation and name in EVAL_PROVIDERS:
+                raise ValueError(
+                    f"provedor {name!r} em {PROVIDERS_ENV} só vale no comparativo de modelos"
+                )
             raise ValueError(
                 f"provedor desconhecido em {PROVIDERS_ENV}: {name!r} "
-                f"(conhecidos: {', '.join(KNOWN_PROVIDERS)})"
+                f"(conhecidos: {', '.join(allowed)})"
             )
-        specs.append(ProviderSpec(name=name, model=model.strip() or DEFAULT_MODELS[name]))
+        chosen = model.strip() or DEFAULT_MODELS.get(name)
+        if not chosen:
+            raise ValueError(f"provedor {name!r} exige o modelo (use {name}:<modelo>)")
+        specs.append(ProviderSpec(name=name, model=chosen))
     return specs
 
 
@@ -121,6 +132,7 @@ DEFAULT_LIMITS: dict[str, BudgetLimits] = {
     "groq": BudgetLimits(rpm=30, rpd=1000, tpm=8000),
     "cloudflare": BudgetLimits(rpm=60, rpd=200, tpm=None),
     "anthropic": BudgetLimits(rpm=50, rpd=None, tpm=50000),
+    "opencode": BudgetLimits(),
 }
 
 
@@ -309,6 +321,11 @@ def _groq(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
     return Provider(spec, model, budget=Budget(limits_from_env("groq", env)), binder=bind)
 
 
+def _bind_max_tokens(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
+    # O JSON é pedido no prompt e validado no código.
+    return chat.bind(max_tokens=MAX_OUTPUT_TOKENS)
+
+
 def _cloudflare(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
     account = env.get("CF_ACCOUNT_ID", "").strip()
     token = env.get("CF_API_TOKEN", "").strip()
@@ -326,12 +343,30 @@ def _cloudflare(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
         use_responses_api=False,
     )
 
-    def bind(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
-        # O JSON é pedido no prompt e validado no código. `max_tokens` vai direto no corpo: o
-        # endpoint compatível do Workers AI documenta esse nome.
-        return chat.bind(max_tokens=MAX_OUTPUT_TOKENS)
+    return Provider(
+        spec, model, budget=Budget(limits_from_env("cloudflare", env)), binder=_bind_max_tokens
+    )
 
-    return Provider(spec, model, budget=Budget(limits_from_env("cloudflare", env)), binder=bind)
+
+def _opencode(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+    key = env.get("OPENCODE_API_KEY", "").strip()
+    if not key:
+        raise MissingCredentialsError("OPENCODE_API_KEY")
+    from langchain_openai import ChatOpenAI
+
+    base_url = env.get("OPENCODE_BASE_URL", "").strip() or OPENCODE_DEFAULT_BASE_URL
+    # Sem `temperature`: alguns modelos do OpenCode Go recusam valor diferente do padrão.
+    model = ChatOpenAI(
+        model=spec.model,
+        api_key=key,
+        base_url=base_url,
+        max_retries=0,
+        timeout=CLIENT_TIMEOUT_S,
+        use_responses_api=False,
+    )
+    return Provider(
+        spec, model, budget=Budget(limits_from_env("opencode", env)), binder=_bind_max_tokens
+    )
 
 
 def _anthropic(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
@@ -364,6 +399,7 @@ _BUILDERS: dict[str, Callable[[ProviderSpec, Mapping[str, str]], Provider]] = {
     "groq": _groq,
     "cloudflare": _cloudflare,
     "anthropic": _anthropic,
+    "opencode": _opencode,
 }
 
 
