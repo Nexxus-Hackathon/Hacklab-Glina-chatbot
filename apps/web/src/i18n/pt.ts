@@ -250,6 +250,7 @@ export const pt = {
   micStart: "Falar a pergunta",
   micStop: "Parar de ouvir",
   micSending: "Entendendo o que você disse…",
+  micService: "O áudio é transcrito pelo ElevenLabs.",
   voiceDenied: "Libere o microfone para falar com a Lina.",
   voiceFailed: "Não consegui ouvir agora. Pode digitar.",
   listen: "Ouvir",
