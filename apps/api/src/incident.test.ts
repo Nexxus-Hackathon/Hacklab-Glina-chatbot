@@ -498,3 +498,68 @@ test("simulação de incidente: saída em memória coincide com docs/incidente-e
   const saved = readFileSync(docPath, "utf8").replace(/\r\n/g, "\n").trim();
   assert.equal(markdown.replace(/\r\n/g, "\n").trim(), saved);
 });
+
+test("faixa 400-429 do modelo fixo: a reescrita que a copia é aceita, e número negativo solto continua recusado", async () => {
+  const { monitor } = monitorWith();
+  for (let i = 0; i < 3; i += 1) monitor.record({ event: "bad_request", path: "/api/ask", status: 400 }, "203.0.113.88");
+  for (let i = 0; i < 2; i += 1) monitor.record({ event: "rate_limited", path: "/api/ask", status: 429 }, "203.0.113.88");
+  const summary = monitor.summary();
+  const template = buildIncidentTemplate(summary);
+  assert.match(template.sections.now.join("\n"), /rajada 400-429/, "a frase com a faixa vem do próprio modelo fixo");
+
+  const copied = { ...template.sections, now: ["Para a rajada 400-429, considerar SECURITY_BLOCK=1 com TRUST_PROXY configurado."] };
+  assert.deepEqual(verifyIncidentRewrite(summary, template.sections, copied), { ok: true, sections: copied });
+  const client = new FakeIncidentIa(() => ({ status: "ok", ...copied, meta: okMeta }));
+  assert.equal((await new IncidentService({ monitor, client }).report()).source, "ai");
+
+  for (const invented of ["Houve -429 eventos na janela.", "A rajada foi de 400-431 pedidos."]) {
+    const checked = verifyIncidentRewrite(summary, template.sections, { ...template.sections, what: [invented] });
+    assert.equal(checked.ok, false, invented);
+  }
+});
+
+test("simulação com IA: o alerta sai reescrito, com o prazo do produto, e as perguntas da simulação não vão à IA", async () => {
+  const client = new FakeIncidentIa((req) => ({
+    status: "ok",
+    what: req.template.what.map((line) => line.replace("foram registrados", "a API registrou")),
+    where: req.template.where,
+    now: req.template.now,
+    meta: okMeta,
+  }));
+  const { report, markdown, summary } = await simulateIncident({ client });
+  assert.equal(report.source, "ai");
+  assert.equal(report.severity, "high");
+  assert.match(markdown, /- \*\*Origem:\*\* IA \(`ai`\)/);
+  assert.match(report.what.join("\n"), /a API registrou 64 eventos/);
+  assert.equal(client.calls.length, 1, "só a reescrita do alerta chama a IA");
+  assert.equal(client.calls[0]?.deadlineMs, 3000);
+  assert.deepEqual(client.calls[0]?.summary.events, summary.events);
+});
+
+/** As três seções de um alerta em Markdown, no formato de `formatIncidentMarkdown`. */
+function sectionsOf(markdown: string): { what: string[]; where: string[]; now: string[] } {
+  const titles: Record<string, "what" | "where" | "now"> = { "## O que houve": "what", "## Onde olhar": "where", "## O que fazer agora": "now" };
+  const sections: { what: string[]; where: string[]; now: string[] } = { what: [], where: [], now: [] };
+  let current: "what" | "where" | "now" | undefined;
+  for (const line of markdown.replace(/\r\n/g, "\n").split("\n")) {
+    if (line.startsWith("## ")) current = titles[line.trim()];
+    else if (current && line.startsWith("- ")) sections[current].push(line.slice(2));
+  }
+  return sections;
+}
+
+test("exemplo da IA publicado: docs/incidente-exemplo-ia.md descreve o incidente simulado e passa na conferência do código", async () => {
+  const { report, summary } = await simulateIncident();
+  const docPath = path.resolve(__dirname, "../../../docs/incidente-exemplo-ia.md");
+  const saved = readFileSync(docPath, "utf8");
+  assert.match(saved, /- \*\*Gravidade:\*\* alto \(`high`\)/);
+  assert.ok(saved.includes(`- **Janela:** ${report.windowMinutes} minutos`), "a janela publicada é a da simulação");
+  assert.match(saved, /- \*\*Origem:\*\* IA \(`ai`\)/);
+
+  const published = sectionsOf(saved);
+  for (const part of [published.what, published.where, published.now]) assert.ok(part.length > 0, "as três seções têm texto");
+  const template = { what: report.what, where: report.where, now: report.now };
+  assert.notDeepEqual(published, template, "o texto publicado não é o do modelo fixo");
+  const checked = verifyIncidentRewrite(summary, template, published);
+  assert.deepEqual(checked, { ok: true, sections: published });
+});

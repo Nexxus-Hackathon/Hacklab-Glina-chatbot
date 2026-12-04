@@ -2,9 +2,14 @@ import "reflect-metadata";
 import type { AddressInfo } from "node:net";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import type { IncidentReport } from "@app/contract";
+import type { IaIncidentRequest, IaIncidentResponse, IncidentReport, IncidentSecuritySummary } from "@app/contract";
 import { AppModule, configureApp } from "./app.module";
-import { formatIncidentMarkdown } from "./security/incident";
+import { iaConfigFrom } from "./ia/engine";
+import { HttpIncidentIaClient } from "./ia/incident";
+import type { IncidentIaClient } from "./ia/incident";
+import { IncidentService, formatIncidentMarkdown } from "./security/incident";
+import { SECURITY_MONITOR } from "./security/monitor";
+import type { SecurityMonitor } from "./security/monitor";
 
 /**
  * SIMULAÇÃO DE INCIDENTE EM MEMÓRIA (`npm run incidente:simular -w @app/api`).
@@ -12,7 +17,24 @@ import { formatIncidentMarkdown } from "./security/incident";
  * Sobe a API real em memória, dispara por HTTP uma varredura (`/.env`, `/wp-login.php`...), uma rajada de 400 e
  * 429 e tentativas de SQL injection, consulta `GET /api/security/incident` e imprime o alerta em Markdown
  * determinístico (sem data variável) para conferência e documentação.
+ *
+ * Com `-- --ia`, o mesmo incidente é reescrito pelo serviço de IA (`IA_URL`, que precisa estar no ar com a chave
+ * de um provedor): o `IncidentService` recebe o cliente HTTP de verdade, com o prazo e a conferência do produto. As
+ * perguntas da simulação continuam respondidas sem IA. Se a IA não responder a tempo ou a reescrita for recusada,
+ * sai o modelo fixo e o comando termina com erro, para ninguém publicar o modelo fixo como texto da IA.
  */
+
+export interface SimulateOptions {
+  /** Cliente de IA que reescreve o alerta. Sem ele, o alerta sai do modelo fixo, pela rota. */
+  client?: IncidentIaClient;
+}
+
+export interface SimulatedIncident {
+  report: IncidentReport;
+  markdown: string;
+  /** O resumo que o alerta descreve: é com ele que a reescrita da IA é conferida. */
+  summary: IncidentSecuritySummary;
+}
 
 const SCAN_PATHS = [
   "/.env",
@@ -53,7 +75,7 @@ const ENV_KEYS = [
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 40));
 
-export async function simulateIncident(): Promise<{ report: IncidentReport; markdown: string }> {
+export async function simulateIncident(options: SimulateOptions = {}): Promise<SimulatedIncident> {
   const savedEnv = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
   delete process.env.DATABASE_URL;
   process.env.LLM_ENABLED = "0";
@@ -109,6 +131,15 @@ export async function simulateIncident(): Promise<{ report: IncidentReport; mark
 
     await settle();
 
+    const monitor = app.get<SecurityMonitor>(SECURITY_MONITOR);
+    const summary = monitor.summary();
+
+    if (options.client) {
+      // o mesmo serviço da rota, com o cliente de IA no lugar do que a API cria pelo ambiente
+      const report = await new IncidentService({ monitor, client: options.client }).report();
+      return { report, markdown: formatIncidentMarkdown(report), summary };
+    }
+
     const response = await fetch(`${base}/api/security/incident`, {
       headers: { "x-incident-token": "simular-incidente" },
     });
@@ -116,7 +147,7 @@ export async function simulateIncident(): Promise<{ report: IncidentReport; mark
       throw new Error(`GET /api/security/incident falhou com HTTP ${response.status}`);
     }
     const report = (await response.json()) as IncidentReport;
-    return { report, markdown: formatIncidentMarkdown(report) };
+    return { report, markdown: formatIncidentMarkdown(report), summary };
   } finally {
     process.stdout.write = originalWrite;
     if (app) await app.close();
@@ -127,8 +158,48 @@ export async function simulateIncident(): Promise<{ report: IncidentReport; mark
   }
 }
 
-if (require.main === module) {
-  void simulateIncident().then(({ markdown }) => {
+/** Cliente HTTP da IA que guarda o que o serviço respondeu, para o comando dizer qual modelo reescreveu. */
+class RecordingIncidentIa implements IncidentIaClient {
+  readonly name = "http";
+  last: IaIncidentResponse | undefined;
+  failure: string | undefined;
+
+  constructor(private readonly inner: IncidentIaClient) {}
+
+  async rewrite(request: IaIncidentRequest, signal: AbortSignal): Promise<IaIncidentResponse> {
+    try {
+      this.last = await this.inner.rewrite(request, signal);
+      return this.last;
+    } catch (error) {
+      this.failure = error instanceof Error ? error.message : "unknown error";
+      throw error;
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  if (!process.argv.includes("--ia")) {
+    const { markdown } = await simulateIncident();
     console.log(markdown);
-  });
+    return;
+  }
+  const client = new RecordingIncidentIa(new HttpIncidentIaClient(iaConfigFrom().url));
+  const { report, markdown } = await simulateIncident({ client });
+  console.log(markdown);
+  const answered = client.last;
+  if (report.source === "ai" && answered?.status === "ok") {
+    console.error(`IA: ${answered.meta.provider}, ${answered.meta.model}, ${answered.meta.latencyMs} ms, ${answered.meta.attempts} tentativa(s).`);
+    return;
+  }
+  const why = client.failure
+    ? `a IA não respondeu (${client.failure})`
+    : answered?.status === "failed"
+      ? `a IA devolveu falha (${answered.reason})`
+      : "a reescrita foi recusada pela conferência ou chegou depois do prazo";
+  console.error(`Saiu o modelo fixo: ${why}.`);
+  process.exitCode = 1;
+}
+
+if (require.main === module) {
+  void main();
 }

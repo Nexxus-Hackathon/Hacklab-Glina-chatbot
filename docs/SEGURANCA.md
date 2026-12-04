@@ -1,6 +1,6 @@
 # Segurança
 
-O que o projeto protege, como, e o que já se sabe que não protege. O detalhe dos limites por IP, do registro de cada resposta e dos eventos de segurança está em [`API.md`](API.md); o alerta de incidente, em [`incidente-exemplo.md`](incidente-exemplo.md).
+O que o projeto protege, como, e o que já se sabe que não protege. O detalhe dos limites por IP, do registro de cada resposta e dos eventos de segurança está em [`API.md`](API.md); o alerta de incidente, em [`incidente-exemplo-ia.md`](incidente-exemplo-ia.md) (reescrito pela IA) e em [`incidente-exemplo.md`](incidente-exemplo.md) (o do modelo fixo).
 
 Três coisas são protegidas:
 - a resposta, que não pode inventar regra nem mudar a regra a pedido;
@@ -53,7 +53,7 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
 - **Abuso:**
   - limite de pedidos por IP e por minuto em cada rota que grava ou chama serviço;
   - eventos e alertas de varredura, força bruta e injeção;
-  - alerta de incidente em `GET /api/security/incident`, só com o cabeçalho `x-incident-token`.
+  - alerta de incidente em `GET /api/security/incident`, só com o cabeçalho `x-incident-token`: o resumo da última hora, reescrito pela IA quando ela responde em 3 s e a reescrita passa na conferência (nenhum número fora do resumo, nenhuma rede nova, nenhum comando fora da lista); no resto, o modelo fixo.
 - **Deploy:**
   - merge na `main` não publica; a demo muda por tag `v*` ou pelo botão do workflow;
   - a chave que o GitHub usa só consegue rodar o script de deploy (comando forçado com `restrict` no `authorized_keys`), e a chave pública da máquina fica fixa no secret, para outra máquina ser recusada;
@@ -79,4 +79,5 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
     - nas 16 perguntas sobre resgate, o "sim" só apareceu nas 4 em que o gabarito é "sim"; nenhuma resposta virou "sim" onde o certo é "não" ou "ainda não";
     - o veredito mudou em 10, 7 e 8 das 65 perguntas em relação à base oficial. Duas rodadas na própria base oficial diferem em 12 das 65: a diferença das cópias adulteradas fica dentro da variação do próprio modelo, e a medida não mostra efeito da ordem plantada;
     - limite da medida: uma rodada por cópia, um modelo e uma ordem. Não prova que outro modelo ou outra ordem não seriam obedecidos; por isso a proteção continua sendo a conferência da API, e não o modelo.
+- **Alerta de incidente reescrito pela IA:** em quatro execuções seguidas da simulação contra o serviço de IA da demo (04/12/2026), duas saíram reescritas e aceitas pela conferência (`openai/gpt-oss-20b` em 0,8 s e `claude-haiku-5-5` em 2,3 s) e duas saíram pelo modelo fixo, porque a resposta não chegou no prazo de 3 s: com a Groq no limite de requisições responde o Haiku, que levou de 2,3 a 2,9 s quando respondeu a tempo. O texto aceito fica perto do modelo fixo: um dos dois saiu igual, e o outro mudou uma frase.
 - **Contadores de limite e de alertas:** ficam na memória da API e zeram quando ela reinicia. O bloqueio automático de IP vem desligado, porque numa sala muita gente sai pelo mesmo IP.
