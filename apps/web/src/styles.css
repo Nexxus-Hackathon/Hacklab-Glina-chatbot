@@ -607,6 +607,8 @@ button { font: inherit; }
 .sheet--compact .sheet__meta { font-size: 11px; }
 .sheet--compact .sheet__title { margin: 8px 0 12px; font-size: 19px; }
 .sheet--compact .sheet__clause { margin-bottom: 8px; font-size: 13px; }
+/* na conversa o trecho grifado vem logo abaixo do título: o item anterior fica só no documento inteiro */
+.sheet--compact .sheet__clause:has(~ .sheet__cited) { display: none; }
 .sheet--compact .sheet__cited { margin-bottom: 8px; font-size: 15px; }
 .sheet--compact .sheet__stamp { top: auto; right: 14px; bottom: 12px; padding: 3px 8px; border-width: 2.5px; font-size: 11px; }
 /* o item antigo inteiro (pergunta "o que mudou"): dentro da folha, abaixo do trecho vigente, sem cobrir o grifo */

@@ -11,7 +11,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { DESK_LINA_MAX, deskFit, deskLinaSize } from "../lib/layout";
+import { DESK_LINA_MAX, deskFit, deskFitMax, deskLinaMax, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -71,9 +71,10 @@ export function DeskView({
     const last = column?.lastElementChild;
     if (!column || !frame || !last) return;
     const content = last.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop;
-    setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight)));
+    setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight), deskLinaMax(window.innerWidth)));
   }, []);
-  // a resposta encolhe para caber na mesa sem rolar: procura a maior escala em que cabe, medindo a cada tentativa
+  // a resposta encolhe para caber na mesa sem rolar e, em mesa larga, cresce para ocupá-la: procura a maior escala
+  // em que cabe, medindo a cada tentativa
   const deskRef = useRef<HTMLDivElement>(null);
   const fitDesk = useCallback(() => {
     const desk = deskRef.current;
@@ -82,7 +83,7 @@ export function DeskView({
       desk.style.setProperty("--fit", String(scale));
       return desk.scrollHeight <= desk.clientHeight;
     };
-    desk.style.setProperty("--fit", String(deskFit(fits)));
+    desk.style.setProperty("--fit", String(deskFit(fits, deskFitMax(desk.clientWidth))));
   }, []);
   const fitAll = useCallback(() => {
     fitLina();
@@ -93,6 +94,13 @@ export function DeskView({
     window.addEventListener("resize", fitAll);
     return () => window.removeEventListener("resize", fitAll);
   }, [fitAll]);
+  // folha que ainda está caindo na mesa conta na altura medida: mede de novo quando cada animação termina
+  useEffect(() => {
+    const desk = deskRef.current;
+    if (!desk) return;
+    desk.addEventListener("animationend", fitDesk);
+    return () => desk.removeEventListener("animationend", fitDesk);
+  }, [fitDesk]);
   const [historyOpen, setHistoryOpen] = useState(false);
   // o documento aberto para leitura por cima da mesa (uma pasta clicada, ou "Ver no documento inteiro" numa folha)
   const [reader, setReader] = useState<ReaderTarget | null>(null);

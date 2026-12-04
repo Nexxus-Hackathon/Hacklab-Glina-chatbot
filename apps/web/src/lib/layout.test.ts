@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DESK_FIT_MIN, DESK_MIN_WIDTH, deskFit, deskLinaSize, layoutFor, splashMs } from "./layout";
+import { DESK_FIT_MAX, DESK_FIT_MIN, DESK_MIN_WIDTH, deskFit, deskFitMax, deskLinaMax, deskLinaSize, layoutFor, splashMs } from "./layout";
 
 describe("layout e abertura", () => {
   it("Web: a mesa, a partir de 900 px de largura", () => {
@@ -48,5 +48,23 @@ describe("layout e abertura", () => {
     let measures = 0;
     deskFit((scale) => (measures++, scale <= 0.85));
     expect(measures).toBeLessThanOrEqual(7);
+  });
+
+  it("Mesa larga: a resposta cresce até onde cabe, no máximo 145%, e a Lina vai a 176 px", () => {
+    const upTo = (limit: number) => (scale: number) => scale <= limit;
+    expect(deskFitMax(974)).toBe(1);
+    expect(deskFitMax(1144)).toBe(1.14);
+    expect(deskFitMax(1528)).toBe(DESK_FIT_MAX);
+    expect(deskFit(upTo(2), 1.45)).toBe(1.45);
+    expect(deskFit(upTo(1.2), 1.45)).toBeGreaterThan(1.17);
+    expect(deskFit(upTo(1.2), 1.45)).toBeLessThanOrEqual(1.2);
+    // o que não cabe em 100% continua encolhendo, com qualquer teto
+    expect(deskFit(upTo(0.9), 1.45)).toBeLessThanOrEqual(0.9);
+    let measures = 0;
+    deskFit((scale) => (measures++, scale <= 1.3), 1.45);
+    expect(measures).toBeLessThanOrEqual(8);
+    expect(deskLinaMax(1366)).toBe(150);
+    expect(deskLinaMax(1920)).toBe(176);
+    expect(deskLinaSize(400, deskLinaMax(1920))).toBe(176);
   });
 });
