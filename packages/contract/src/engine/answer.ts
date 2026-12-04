@@ -28,7 +28,7 @@ import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
 import { feeItem, isUnresolvedQuotaQuestion, minimumNote, parseQuotaQuestion, quotaCalculation, quotaReply } from "./quota";
 import type { FeeItem } from "./quota";
-import { normalize, terms } from "./text";
+import { STOPWORDS, normalize, stem, terms, tokenize } from "./text";
 
 /**
  * MOTOR DE RESPOSTA DA API. Função pura e síncrona: busca BM25 sobre os itens vigentes na data da pergunta, com
@@ -96,6 +96,7 @@ export type ExplainReason =
   | "divergent"
   | "quota"
   | "priority"
+  | "what-changed"
   | "match";
 
 export interface Explanation {
@@ -386,6 +387,205 @@ export function asksDocumentPriority(q: string): boolean {
   return PRIORITY_CONFLICT.test(q) && PRIORITY_SOURCES.test(q) && PRIORITY_WHICH.test(q) && !PRIORITY_EXCLUDE.test(q);
 }
 
+// --- O que mudou entre as versões -------------------------------------------------------------------------------
+
+/** Verbo de mudança no passado: "o que mudou?", "o regulamento foi atualizado?". Recebe o texto normalizado. */
+const CHANGED_VERB =
+  /\b(mudou|mudaram|alterou|alteraram|atualizou|atualizaram|modificou|modificaram|(foi|foram) (alterad|atualizad|modificad|mudad)(o|a|os|as))\b/;
+/**
+ * Substantivo de mudança, que só vale junto de versão ou documento: "a cota tokenizada é diferente" não é, nem "de
+ * novo" no sentido de outra vez ("enviar o documento de novo").
+ */
+const CHANGE_NOUN = /\b(mudancas?|alteracao|alteracoes|diferencas?|novidades?|(tem|ha) de (novo|diferente))\b/;
+const VERSION_WORD = /\b(versao|versoes|v\d|regulamentos?|documentos?|regras?|antig[oa]s?|nov[oa]s?|anterior|atual|ultima|primeira|segunda)\b/;
+/** Aviso de mudança (6.2) e mudança do próprio investidor (cadastro, endereço) são outros assuntos. */
+const CHANGE_EXCLUDE = /\b(avis\w*|antecedencia|cadastr\w*|dados|endereco|kyc|meu|minha|meus|minhas|mudei|mudar|mudarem)\b/;
+/** Prazo em dias, semanas ou quinzenas, em algarismo ou por extenso ("com vinte dias"): a pergunta é da conta de dias. */
+const DAY_COUNT = /\b(dias|semanas|quinzenas?)\b/;
+
+/**
+ * Palavras de enquadramento da pergunta sobre mudança, já normalizadas: a mudança, a versão, o nome do documento, o
+ * tempo ("quando", "hoje"), o pedido ("quero saber"), o mês e o ordinal. O que sobra delas e das palavras vazias é o
+ * assunto. "Hoje" e "verdade" são palavras-chave de itens (7.2 e 1.1) e, sem esta lista, recortariam a resposta.
+ */
+const FRAMING: ReadonlySet<string> = new Set(
+  (
+    "mudou mudaram mudanca mudancas mudado mudada mudados mudadas alterou alteraram alterado alterada alterados alteradas " +
+    "alteracao alteracoes atualizou atualizaram atualizado atualizada atualizados atualizadas atualizacao atualizacoes " +
+    "modificou modificaram modificado modificada modificacao modificacoes diferenca diferencas diferente diferentes " +
+    "novidade novidades novo nova novos novas antigo antiga antigos antigas anterior anteriores atual atuais ultima ultimo " +
+    "ultimas ultimos primeira primeiro segunda segundo terceira terceiro versao versoes v1 v2 edicao regulamento " +
+    "regulamentos documento documentos regra regras quando hoje agora atualmente recentemente ultimamente dia data desde " +
+    "antes depois vale valem valendo vigente verdade realmente mesmo aconteceu houve teve foram algo quero queria gostaria " +
+    "saber sabe saberia dizer diz explicar explica mostrar mostra contar favor janeiro fevereiro marco abril maio junho " +
+    "julho agosto setembro outubro novembro dezembro mes ano"
+  ).split(" "),
+);
+
+/** A pergunta quer saber o que mudou entre versões (recebe o texto normalizado). */
+export function asksWhatChanged(q: string): boolean {
+  if (CHANGE_EXCLUDE.test(q) || DAY_COUNT.test(q)) return false;
+  return CHANGED_VERB.test(q) || (CHANGE_NOUN.test(q) && VERSION_WORD.test(q));
+}
+
+/** Uma versão vigente que substitui outra, e os itens que diferem no texto, comparados pelo número. */
+export interface VersionChange {
+  current: SourceDocument;
+  previous: SourceDocument;
+  /** Itens vigentes cujo texto mudou, na ordem do documento. */
+  changed: Located[];
+  /** Itens que só existem na versão vigente. */
+  added: Located[];
+  /** Itens da versão anterior que não existem na vigente. */
+  removed: Located[];
+}
+
+/** As versões vigentes na data que substituem outra, com o que mudou em cada uma. */
+export function versionChanges(ctx: Context): VersionChange[] {
+  const changes: VersionChange[] = [];
+  for (const current of ctx.search.docs) {
+    const previous = replacedOf(ctx.corpus, current);
+    if (!previous) continue;
+    const old = new Map(previous.clauses.map((clause) => [clause.section, clause]));
+    const sections = new Set(current.clauses.map((clause) => clause.section));
+    changes.push({
+      current,
+      previous,
+      changed: current.clauses.filter((c) => old.has(c.section) && old.get(c.section)?.text !== c.text).map((clause) => ({ doc: current, clause })),
+      added: current.clauses.filter((c) => !old.has(c.section)).map((clause) => ({ doc: current, clause })),
+      removed: previous.clauses.filter((c) => !sections.has(c.section)).map((clause) => ({ doc: previous, clause })),
+    });
+  }
+  return changes;
+}
+
+/** As palavras de assunto de um texto: sem número, palavra vazia nem enquadramento, reduzidas ao radical, sem sinônimo. */
+function subjectWords(text: string): string[] {
+  return tokenize(text)
+    .filter((word) => !/\d/.test(word) && word.length >= 2 && !STOPWORDS.has(word) && !FRAMING.has(word))
+    .map(stem);
+}
+
+/**
+ * O item de que a pergunta sobre mudança fala. Pelo número ("o item 7.2 mudou?"): o item vigente, fora da FAQ, de um
+ * documento que substitui outro, e fora de assunto divergente. Pelas palavras: o item que mudou ou entrou e tem todas
+ * as palavras do assunto entre as palavras-chave dele, que dizem de que ele trata. A comparação é por palavra, sem
+ * sinônimo: "reais" não casa o "real" do 1.1 ("produto real").
+ * Undefined quando a pergunta não tem assunto; null quando tem e a regra não sabe responder (segue a busca).
+ */
+function whatChangedSubject(ctx: Context, changes: VersionChange[], text: string): Located | null | undefined {
+  const q = normalize(text);
+  const numbers = [...q.matchAll(new RegExp(ITEM_NUMBER, "g"))].map(([section]) => section);
+  if (numbers.length > 0) {
+    const named = numbers
+      .map((section) => ctx.search.entries.find((entry) => entry.clause.section === section && entry.doc.title !== "FAQ"))
+      .find((entry) => entry !== undefined);
+    if (!named || named.clause.divergent !== undefined || !changes.some((change) => change.current === named.doc)) return null;
+    return named;
+  }
+  const words = subjectWords(q);
+  if (words.length === 0) return undefined;
+  const about = (item: Located): boolean => {
+    const keywords = new Set(tokenize((item.clause.keywords ?? []).join(" ")).map(stem));
+    return words.every((word) => keywords.has(word));
+  };
+  const candidates = changes.flatMap((change) => [...change.changed, ...change.added]);
+  return candidates.find((item) => item.clause.divergent === undefined && about(item)) ?? null;
+}
+
+/** "1 item (7.2)", "2 itens (1.1 e 7.2)", "1 item novo (9.1)". */
+function itemList(items: Located[], adjective?: { one: string; many: string }): string {
+  const sections = items.map((item) => item.clause.section);
+  const list = sections.length > 1 ? `${sections.slice(0, -1).join(", ")} e ${sections[sections.length - 1]}` : (sections[0] ?? "");
+  const one = items.length === 1;
+  const word = `${one ? "item" : "itens"}${adjective ? ` ${one ? adjective.one : adjective.many}` : ""}`;
+  return `${items.length} ${word} (${list})`;
+}
+
+/**
+ * "Do Regulamento v1 para o v2, que vale desde 01/10/2026, mudaram 2 itens (1.1 e 7.2) e entrou 1 item novo (9.1). Os
+ * outros itens do Regulamento têm o mesmo texto."
+ */
+function changeSummary({ current, previous, changed, added, removed }: VersionChange): string {
+  const head = `Do ${current.title} ${previous.version} para o ${current.version}, que vale desde ${formatDate(current.validFrom)},`;
+  const parts = [
+    ...(changed.length > 0 ? [`${changed.length === 1 ? "mudou" : "mudaram"} ${itemList(changed)}`] : []),
+    ...(added.length > 0 ? [`${added.length === 1 ? "entrou" : "entraram"} ${itemList(added, { one: "novo", many: "novos" })}`] : []),
+    ...(removed.length > 0 ? [`${removed.length === 1 ? "saiu" : "saíram"} ${itemList(removed)}`] : []),
+  ];
+  if (parts.length === 0) return `${head} nenhum item mudou de texto.`;
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}` : parts[0];
+  return `${head} ${list}. Os outros itens do ${current.title} têm o mesmo texto.`;
+}
+
+/** O dia em que a versão anterior deixou de valer. */
+const archivedOn = ({ current, previous }: VersionChange): string => previous.validUntil ?? addDays(current.validFrom, -1);
+
+/**
+ * A citação do item vigente. Se o texto mudou, `previous` leva o texto literal da versão anterior: a folha mostra o
+ * vigente e o antigo, arquivado, sem citar o documento arquivado como se valesse.
+ */
+function changedCitation(ctx: Context, change: VersionChange, item: Located): Citation {
+  const citation = citationOf(ctx.corpus, item);
+  const old = change.previous.clauses.find((clause) => clause.section === item.clause.section);
+  if (old && old.text !== item.clause.text) citation.previous = { version: change.previous.version, text: old.text, archivedOn: archivedOn(change) };
+  return citation;
+}
+
+/** Sem versão vigente que substitua outra na data. */
+const noPreviousVersionText = (ctx: Context): string =>
+  `${onDate(ctx)}, nenhum documento vigente substitui uma versão anterior: não há mudança de versão para comparar.`;
+
+/** Item alterado em assunto em que os documentos se contradizem: entra na conta, mas nenhum lado é citado. */
+const divergentChangeNote = (item: Located, divergence: Divergence): string =>
+  `O item ${item.clause.section} é sobre ${divergence.topic}, em que os documentos dizem coisas diferentes: não cito nenhum lado.`;
+
+/**
+ * A resposta sobre o que mudou: o resumo com os números da comparação e, em `citations`, cada item alterado ou novo,
+ * sempre o vigente, com o texto anterior em `previous`. Item que saiu só entra na conta, e item divergente também
+ * (com a nota). Com assunto, só o item desse assunto, inclusive para dizer que ele não mudou. Sem versão que substitua
+ * outra na data, diz isso e cita o item que diz onde fica a versão vigente.
+ */
+export function whatChangedAnswer(ctx: Context, base: Pick<Answer, "id" | "question" | "createdAt">, changes: VersionChange[], focus?: Located): Answer {
+  if (changes.length === 0) {
+    const where = regulationItem(ctx.search, "6.3");
+    if (!where) return abstainedAnswer(base);
+    return { ...base, kind: "answered", text: `${noPreviousVersionText(ctx)} ${where.clause.plain}`, citations: citationsOf(ctx.corpus, where, ctx.date) };
+  }
+  const focusChange = focus ? changes.find((change) => change.current === focus.doc) : undefined;
+  if (focus && focusChange) {
+    const { current, previous } = focusChange;
+    const old = previous.clauses.find((clause) => clause.section === focus.clause.section);
+    const section = focus.clause.section;
+    const since = `que vale desde ${formatDate(current.validFrom)}`;
+    const head = !old
+      ? `O item ${section} entrou no ${current.title} ${current.version}, ${since}: não existia na versão ${previous.version}.`
+      : old.text === focus.clause.text
+        ? `O item ${section} não mudou do ${current.title} ${previous.version} para o ${current.version}: o texto é o mesmo.`
+        : `O item ${section} mudou do ${current.title} ${previous.version} para o ${current.version}, ${since}.`;
+    const answer: Answer = { ...base, kind: "answered", text: `${head} ${focus.clause.plain}`, citations: [changedCitation(ctx, focusChange, focus)] };
+    const note = old && old.text !== focus.clause.text ? changeNote(focus) : undefined;
+    if (note !== undefined) answer.note = note;
+    return answer;
+  }
+  const citations: Citation[] = [];
+  const notes: string[] = [];
+  for (const change of changes) {
+    const cited = [...change.changed, ...change.added].filter((item) => item.clause.divergent === undefined);
+    citations.push(...cited.map((item) => changedCitation(ctx, change, item)));
+    if (cited.some((item) => change.changed.includes(item))) {
+      notes.push(`Cada item que mudou vem com o texto vigente e o da versão ${change.previous.version}, arquivada em ${formatDate(archivedOn(change))}.`);
+    }
+    for (const item of [...change.changed, ...change.added]) {
+      if (item.clause.divergent) notes.push(divergentChangeNote(item, item.clause.divergent));
+    }
+  }
+  const answer: Answer = { ...base, kind: "answered", text: changes.map(changeSummary).join(" "), citations };
+  const note = joinNotes(...notes);
+  if (note !== undefined) answer.note = note;
+  return answer;
+}
+
 // --- Conversa ---------------------------------------------------------------------------------------------------
 
 /**
@@ -475,6 +675,7 @@ export type Decision =
   | { kind: "vague-date"; text?: string; explanation: Explanation }
   | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
   | { kind: "priority"; cited: Located; explanation: Explanation }
+  | { kind: "what-changed"; changes: VersionChange[]; focus?: Located; explanation: Explanation }
   | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
   | { kind: "quota-values"; fee: FeeItem; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
@@ -637,6 +838,19 @@ export function decide(question: string, ctx: Context): Decision {
 
   const deadline = previousDeadlineItem(ctx, question);
   if (deadline) return { kind: "previous-deadline", cited: deadline, explanation: explanation("match", queryTerms) };
+
+  // O que mudou entre as versões: a comparação, item a item, da versão vigente na data com a que ela substitui. Vem
+  // depois do prazo da versão anterior ("Antes era 60 dias? O que mudou?" responde o prazo) e fora de pergunta com
+  // prazo em dias, que é da conta. Sem assunto e sem versão que substitua outra na data, a resposta diz isso. Com
+  // assunto que a regra não resolve (item que não mudou de assunto, documento sem versão anterior, data sem mudança de
+  // versão, "a taxa foi alterada?"), segue a busca.
+  if (asksWhatChanged(q) && parseDayCondition(question, { bareAge: true }) === undefined) {
+    const changes = versionChanges(ctx);
+    const focus = whatChangedSubject(ctx, changes, searchQuestionOf(ctx, question));
+    const reasoned = explanation("what-changed", queryTerms);
+    if (focus === undefined) return { kind: "what-changed", changes, explanation: reasoned };
+    if (focus !== null) return { kind: "what-changed", changes, focus, explanation: reasoned };
+  }
 
   const searchText = daySearchQuestion(searchQuestionOf(ctx, question));
   const searchTerms = terms(searchText);
@@ -876,6 +1090,9 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
 
     case "priority":
       return itemAnswer(ctx, base, decision.cited, {});
+
+    case "what-changed":
+      return whatChangedAnswer(ctx, base, decision.changes, decision.focus);
   }
 }
 
@@ -891,6 +1108,9 @@ function isClosed(decision: Decision, ctx: Context, question: string): boolean {
       // cai?" casa "dinheiro" e "cai" com "onde cai o dinheiro", mas é outro assunto e vai à IA. Lá, item
       // divergente escolhido vira conflito do mesmo jeito (finish).
       return decision.explanation.best?.coverage === 1;
+    case "what-changed":
+      // a comparação sai inteira dos documentos: a IA não tem o que escolher
+      return true;
     default:
       return true;
   }
