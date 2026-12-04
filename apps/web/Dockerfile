@@ -11,7 +11,7 @@ COPY apps/web apps/web
 # Variáveis VITE_* entram no JavaScript na hora do build: mudou uma delas, é preciso construir a imagem de novo.
 ARG VITE_API_MODE=http
 ARG VITE_API_URL=/api
-# A demo pública sai sem voz (microfone e "Ouvir"): a voz é trabalho futuro. browser ou api ligam de novo.
+# Sem voz (microfone e "Ouvir") por padrão. browser liga a voz do navegador; api, as rotas /api/voice/* (ElevenLabs).
 ARG VITE_VOICE_MODE=off
 ARG VITE_LINA_MESH=off
 ENV VITE_API_MODE=$VITE_API_MODE VITE_API_URL=$VITE_API_URL VITE_VOICE_MODE=$VITE_VOICE_MODE VITE_LINA_MESH=$VITE_LINA_MESH

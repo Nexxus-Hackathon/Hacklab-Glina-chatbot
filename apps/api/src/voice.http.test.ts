@@ -1,0 +1,147 @@
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { NestFactory } from "@nestjs/core";
+import type { NestExpressApplication } from "@nestjs/platform-express";
+import type { ApiError, Transcript } from "@app/contract";
+import { AppModule, configureApp } from "./app.module";
+import { VOICE_DOWN_TEXT } from "./controllers";
+
+/**
+ * AS ROTAS DE VOZ, DE PONTA A PONTA. A API inteira sobe na própria máquina, como em main.ts, e fala com um ElevenLabs
+ * de mentira, também na própria máquina (ELEVENLABS_URL): sem rede. Confere que o áudio chega inteiro à rota, que a
+ * resposta sai como audio/mpeg e que a falha do serviço vira 503 no formato do contrato.
+ */
+
+const MP3 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 21, 7, 7]);
+const KEY = "chave-de-teste";
+const ENV = ["ELEVENLABS_API_KEY", "ELEVENLABS_VOICE_ID", "ELEVENLABS_URL", "ELEVENLABS_TTS_MODEL", "ELEVENLABS_STT_MODEL", "VOICE_RATE_LIMIT", "LLM_ENABLED", "DATABASE_URL"] as const;
+const saved = new Map<string, string | undefined>(ENV.map((name) => [name, process.env[name]]));
+
+interface UpstreamCall {
+  path: string;
+  key: string | undefined;
+  type: string;
+  body: Buffer;
+}
+
+let upstream: Server;
+let app: NestExpressApplication;
+let base = "";
+const calls: UpstreamCall[] = [];
+
+before(async () => {
+  upstream = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks);
+      const key = req.headers["xi-api-key"];
+      calls.push({ path: req.url ?? "", key: typeof key === "string" ? key : undefined, type: req.headers["content-type"] ?? "", body });
+      if (req.url === "/v1/text-to-speech/voz-da-lina") {
+        if (body.includes("fora do ar")) {
+          res.writeHead(500, { "Content-Type": "application/json" }).end('{"detail":"erro do serviço"}');
+          return;
+        }
+        res.writeHead(200, { "Content-Type": "audio/mpeg" }).end(MP3);
+      } else if (req.url === "/v1/speech-to-text") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ language_code: "por", text: " Posso pedir o resgate\ncom 20 dias? ", words: [] }));
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const { port: upstreamPort } = upstream.address() as AddressInfo;
+
+  delete process.env.DATABASE_URL;
+  delete process.env.ELEVENLABS_TTS_MODEL;
+  delete process.env.ELEVENLABS_STT_MODEL;
+  process.env.LLM_ENABLED = "0";
+  process.env.ELEVENLABS_API_KEY = KEY;
+  process.env.ELEVENLABS_VOICE_ID = "voz-da-lina";
+  process.env.ELEVENLABS_URL = `http://127.0.0.1:${upstreamPort}`;
+  process.env.VOICE_RATE_LIMIT = "100";
+  app = await NestFactory.create<NestExpressApplication>(AppModule, { logger: false });
+  configureApp(app);
+  await app.listen(0, "127.0.0.1");
+  const { port } = app.getHttpServer().address() as AddressInfo;
+  base = `http://127.0.0.1:${port}/api`;
+});
+
+after(async () => {
+  await app.close();
+  await new Promise((resolve) => upstream.close(resolve));
+  for (const [name, value] of saved) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+});
+
+const speak = (text: string) => fetch(`${base}/voice/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: "pt" }) });
+const transcribe = (audio: Uint8Array<ArrayBuffer>, type = "audio/webm") => fetch(`${base}/voice/transcribe?lang=pt`, { method: "POST", headers: { "Content-Type": type }, body: audio });
+
+test("Ouvir a resposta: POST /api/voice/speak devolve o áudio do serviço como audio/mpeg", async () => {
+  const start = calls.length;
+  const res = await speak("Ainda não. Faltam 10 dias.");
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "audio/mpeg");
+  assert.equal(res.headers.get("content-length"), String(MP3.length));
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), MP3);
+
+  const [call] = calls.slice(start);
+  assert.equal(call?.key, KEY);
+  assert.deepEqual(JSON.parse(call!.body.toString("utf8")), { text: "Ainda não. Faltam 10 dias.", model_id: "eleven_multilingual_v2" });
+});
+
+test("Mesma frase, um pedido só: a segunda leitura não chega ao serviço", async () => {
+  await speak("Sim, já pode pedir.");
+  const start = calls.length;
+  const again = await speak("Sim, já pode pedir.");
+  assert.equal(again.status, 200);
+  assert.deepEqual(Buffer.from(await again.arrayBuffer()), MP3);
+  assert.equal(calls.length, start);
+});
+
+test("Ditar a pergunta: POST /api/voice/transcribe manda o áudio inteiro ao serviço e devolve { text, lang }", async () => {
+  const start = calls.length;
+  const audio = new Uint8Array(4096).map((_, i) => (i * 31) % 251);
+  const res = await transcribe(audio, "audio/webm;codecs=opus");
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as Transcript;
+  assert.deepEqual(body, { text: "Posso pedir o resgate com 20 dias?", lang: "pt" });
+
+  const [call] = calls.slice(start);
+  assert.equal(call?.path, "/v1/speech-to-text");
+  assert.equal(call?.key, KEY);
+  assert.match(call!.type, /^multipart\/form-data; boundary=/);
+  assert.ok(call!.body.includes(Buffer.from(audio)), "o áudio chega ao serviço byte a byte");
+  assert.ok(call!.body.includes('name="model_id"') && call!.body.includes("scribe_v2"));
+});
+
+test("Serviço fora do ar, 503: o erro do serviço vira 503 no formato do contrato, sem o detalhe do serviço", async () => {
+  const res = await speak("Esta frase deixa o serviço fora do ar.");
+  assert.equal(res.status, 503);
+  const body = (await res.json()) as ApiError;
+  assert.deepEqual(body, { statusCode: 503, message: VOICE_DOWN_TEXT });
+});
+
+test("Áudio grande demais: mais de 1 MB responde 413 sem chamar o serviço", async () => {
+  const start = calls.length;
+  const res = await transcribe(new Uint8Array(1024 * 1024 + 1));
+  assert.equal(res.status, 413);
+  assert.equal(((await res.json()) as ApiError).statusCode, 413);
+  assert.equal(calls.length, start);
+});
+
+test("Pedido sem áudio, com outro tipo ou sem idioma responde 400 sem chamar o serviço", async () => {
+  const start = calls.length;
+  assert.equal((await transcribe(new Uint8Array(0))).status, 400);
+  assert.equal((await fetch(`${base}/voice/transcribe?lang=pt`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })).status, 400);
+  assert.equal((await fetch(`${base}/voice/transcribe`, { method: "POST", headers: { "Content-Type": "audio/webm" }, body: new Uint8Array(8) })).status, 400);
+  assert.equal((await speak("   ")).status, 400);
+  assert.equal(calls.length, start);
+});

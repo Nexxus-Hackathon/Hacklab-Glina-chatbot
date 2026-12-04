@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query, StreamableFile } from "@nestjs/common";
 import { exampleDocumentTexts, exampleDocuments, exampleItems, readableDocument, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
-import type { Answer, ApiError, DocumentSummary, DocumentText, Handoff, Health, Insights, Item } from "@app/contract";
+import type { Answer, ApiError, DocumentSummary, DocumentText, Handoff, Health, Insights, Item, Transcript } from "@app/contract";
 import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { ComplianceInsights, INSIGHTS } from "./insights";
 import { ITEMS_STORE } from "./items.store";
@@ -15,6 +15,8 @@ import type { LogSink } from "./security/log";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { suspiciousInText } from "./security/patterns";
 import { SUPPORT_DESK, SupportDesk } from "./support";
+import { VOICE_SERVICE, VoiceUnavailable } from "./voice";
+import type { VoiceService } from "./voice";
 
 /**
  * ROTAS. Cada uma devolve o formato de packages/contract/src/types.ts.
@@ -198,20 +200,34 @@ export class InsightsController {
 /** A resposta das rotas de voz enquanto nenhum serviço de voz está ligado. */
 export const NO_VOICE_TEXT = "No voice service is connected.";
 
+/** A resposta das rotas de voz quando o serviço falha, demora ou o teto do dia acabou. */
+export const VOICE_DOWN_TEXT = "The voice service is not answering now.";
+
 function noVoiceService(): never {
   const error: ApiError = { statusCode: HttpStatus.NOT_IMPLEMENTED, message: NO_VOICE_TEXT };
   throw new HttpException(error, HttpStatus.NOT_IMPLEMENTED);
 }
 
+/** Falha do serviço de voz vira 503 no formato do contrato; qualquer outro erro segue como está. */
+function voiceDown(error: unknown): never {
+  if (!(error instanceof VoiceUnavailable)) throw error;
+  const down: ApiError = { statusCode: HttpStatus.SERVICE_UNAVAILABLE, message: VOICE_DOWN_TEXT };
+  throw new HttpException(down, HttpStatus.SERVICE_UNAVAILABLE);
+}
+
 /**
- * VOZ. As rotas do contrato já validam o pedido (400), mas respondem 501 enquanto o time não liga um serviço de voz.
- * A chave desse serviço vai ficar só aqui, na API: o navegador nunca a vê.
+ * VOZ. As rotas validam o pedido (400) e chamam o serviço de voz (voice.ts), cuja chave fica só aqui, na API: o
+ * navegador nunca a vê. Sem serviço ligado (sem ELEVENLABS_API_KEY), respondem 501; com o serviço fora do ar, lento
+ * ou com o teto do dia esgotado, 503, e o "Ouvir" da tela cai para a voz do navegador.
  */
 @Controller("voice")
 export class VoiceController {
-  constructor(@Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits()) {}
+  constructor(
+    @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
+    @Optional() @Inject(VOICE_SERVICE) private readonly voice: VoiceService | null = null,
+  ) {}
 
-  /** Corpo: o áudio da pergunta (audio/webm), com ?lang=pt|en. */
+  /** Corpo: o áudio da pergunta (audio/webm), com ?lang=pt|en. Responde o que foi dito. */
   @Post("transcribe")
   @HttpCode(200)
   transcribe(
@@ -220,21 +236,26 @@ export class VoiceController {
     @Headers("content-length") length?: string,
     @Headers("transfer-encoding") chunked?: string,
     @Ip() ip = "unknown",
-  ): never {
+    @Body() audio?: unknown,
+  ): Promise<Transcript> {
     limited(this.limits, "voice", ip);
     if (lang !== "pt" && lang !== "en") throw new BadRequestException('lang must be "pt" or "en".');
     const hasAudio = (type ?? "").toLowerCase().startsWith("audio/") && (Number(length) > 0 || Boolean(chunked));
     if (!hasAudio) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
-    noVoiceService();
+    if (!this.voice) noVoiceService();
+    // o corpo chega inteiro, em bytes, pelo leitor de áudio ligado em configureApp
+    if (!Buffer.isBuffer(audio) || audio.length === 0) throw new BadRequestException("Body must be the recorded audio (audio/webm).");
+    return this.voice.transcribe(audio, type ?? "audio/webm", lang).then((text) => ({ text, lang }), voiceDown);
   }
 
-  /** Corpo: SpeakRequest. Com o serviço ligado, a resposta será o áudio (audio/mpeg). */
+  /** Corpo: SpeakRequest. Responde o áudio do texto (audio/mpeg). */
   @Post("speak")
   @HttpCode(200)
-  speak(@Body() body: unknown, @Ip() ip = "unknown"): never {
+  speak(@Body() body: unknown, @Ip() ip = "unknown"): Promise<StreamableFile> {
     limited(this.limits, "voice", ip);
-    valid(parseSpeak(body));
-    noVoiceService();
+    const { text, lang } = valid(parseSpeak(body));
+    if (!this.voice?.canSpeak) noVoiceService();
+    return this.voice.speak(text, lang).then((audio) => new StreamableFile(audio, { type: "audio/mpeg", length: audio.length }), voiceDown);
   }
 }
 

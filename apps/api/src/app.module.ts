@@ -1,4 +1,4 @@
-import { Module } from "@nestjs/common";
+import { Logger, Module } from "@nestjs/common";
 import { APP_INTERCEPTOR } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { AskController, DevController, DocumentsController, FeedbackController, HandoffController, HealthController, InsightsController, ItemsController, VoiceController } from "./controllers";
@@ -12,6 +12,9 @@ import { SecurityInterceptor, securityMiddleware } from "./security/http";
 import { INCIDENT_SERVICE, IncidentService } from "./security/incident";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { SUPPORT_DESK, SupportDesk } from "./support";
+import { ElevenLabsVoice, VOICE_AUDIO_LIMIT, VOICE_SERVICE } from "./voice";
+
+const voiceLogger = new Logger("Voice");
 
 @Module({
   controllers: [HealthController, DocumentsController, AskController, FeedbackController, HandoffController, InsightsController, VoiceController, ItemsController, DevController, IncidentController],
@@ -31,6 +34,8 @@ import { SUPPORT_DESK, SupportDesk } from "./support";
     { provide: ROUTE_LIMITS, useFactory: () => new RouteLimits() },
     // um motor só: o circuit breaker da IA vale para a API inteira (LLM_ENABLED, IA_URL, IA_TIMEOUT_MS)
     { provide: ASK_ENGINE, useFactory: () => AskEngine.fromEnv() },
+    // o serviço de voz, só com ELEVENLABS_API_KEY; sem a chave, as rotas de voz respondem 501
+    { provide: VOICE_SERVICE, useFactory: () => ElevenLabsVoice.fromEnv(process.env, (line) => voiceLogger.log(line)) ?? null },
     { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
   ],
 })
@@ -44,6 +49,8 @@ export function configureApp(app: NestExpressApplication): void {
   app.set("trust proxy", Number.parseInt(process.env.TRUST_PROXY ?? "0", 10) || false);
   // antes das rotas: vale também para caminho que não existe (varredura)
   app.use(securityMiddleware(app.get<SecurityMonitor>(SECURITY_MONITOR)));
+  // o áudio da pergunta falada (POST /voice/transcribe) chega inteiro, em bytes; maior que o limite, 413
+  app.useBodyParser("raw", { type: "audio/*", limit: VOICE_AUDIO_LIMIT });
   app.setGlobalPrefix("api");
   app.enableCors();
 }

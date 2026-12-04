@@ -67,8 +67,8 @@ beforeAll(async () => {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}/api`;
   server = spawn(process.execPath, [MAIN], {
-    // LLM_ENABLED=0: o teste não herda a IA de quem roda; sem rede
-    env: { ...process.env, PORT: String(port), DATABASE_URL: "", DEV_ROUTES: "1", ASK_RATE_LIMIT: "30", TRUST_PROXY: "0", LLM_ENABLED: "0" },
+    // LLM_ENABLED=0 e sem chave de voz: o teste não herda a IA nem o serviço de voz de quem roda; sem rede
+    env: { ...process.env, PORT: String(port), DATABASE_URL: "", DEV_ROUTES: "1", ASK_RATE_LIMIT: "30", TRUST_PROXY: "0", LLM_ENABLED: "0", ELEVENLABS_API_KEY: "" },
     stdio: "ignore",
   });
   await waitUntilUp(base);

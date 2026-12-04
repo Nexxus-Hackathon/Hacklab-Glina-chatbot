@@ -222,11 +222,20 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 - As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
 - O serviço de IA usa de 0,7 a 0,8 GB de RAM, quase tudo do modelo de embeddings. Com `IA_EMBEDDINGS=off` ele cai para a busca só por termos (recall@8 de 98,0% em vez de 100% nas 51 perguntas únicas de desenvolvimento com item a achar; recall@3 de 94,1% em vez de 98,0%).
 - Os planos gratuitos dos provedores têm limite por minuto e por dia; quando acabam, a pergunta passa para o próximo provedor da cadeia e, por fim, para o motor de regras.
+- A voz da demo depende do ElevenLabs e tem um teto por dia. Sem o serviço, o "Ouvir" usa a voz do navegador e o microfone pede para digitar. A resposta é lida em português, também com a tela em inglês.
 - Os documentos são fictícios.
 
-## Trabalho futuro: voz
+## Voz
 
-A tela já tem o código do microfone (a pergunta falada) e do "Ouvir" (a resposta lida em voz alta), com testes, mas a demo pública sai sem voz: `VITE_VOICE_MODE=off` é o padrão do `docker-compose.yml`, do Dockerfile do front e do `.env.example`. Com `VITE_VOICE_MODE=browser`, a voz volta, usando o reconhecimento e a leitura do próprio navegador. O modo `api` chama as rotas `/api/voice/transcribe` e `/api/voice/speak`, que já validam o pedido e respondem `501` até o time ligar um serviço de voz. A chave desse serviço vai ficar só na API.
+A Lina lê a resposta em voz alta ("Ouvir") e aceita a pergunta falada (microfone). Na demo pública (`VITE_VOICE_MODE=api`), os dois passam pela API: `POST /api/voice/speak` pede o áudio da resposta ao ElevenLabs, e `POST /api/voice/transcribe` manda o áudio gravado para transcrição. O que a pessoa diz vira texto e segue o caminho de uma pergunta digitada, com os mesmos detectores e a mesma conferência: a voz não muda o que a Lina responde.
+
+- A chave do ElevenLabs fica só na API (`ELEVENLABS_API_KEY`); o navegador nunca a vê.
+- O áudio de uma resposta já lida fica na memória da API, e a mesma frase não é pedida duas vezes.
+- Há limite por IP (`VOICE_RATE_LIMIT`) e um teto por dia (`VOICE_DAILY_CHARS`, `VOICE_DAILY_TRANSCRIPTS`), porque cada pedido gasta a cota do plano.
+- Se o serviço falha, demora ou o teto acaba, a rota responde `503` e o "Ouvir" cai para a voz do navegador. O microfone avisa que não conseguiu ouvir e a pessoa digita.
+- O log da voz guarda tamanho, tempo e status, nunca o texto lido, o texto transcrito ou o áudio.
+
+O padrão do repositório é sem voz (`VITE_VOICE_MODE=off` no `docker-compose.yml`, no Dockerfile do front e no `.env.example`), porque o serviço pede uma chave. `browser` usa o reconhecimento e a leitura do próprio navegador, sem chave. Com `api` e sem `ELEVENLABS_API_KEY`, as rotas respondem `501`.
 
 ## Licenças de terceiros
 
@@ -257,6 +266,8 @@ Em execução, com `LLM_ENABLED=1`, o serviço `apps/ia` usa:
 
 - `openai/gpt-oss-20b` na Groq e no Cloudflare Workers AI, e `claude-haiku-5-5` da Anthropic quando nomeado em `IA_PROVIDERS`, para entender a pergunta e reescrever o alerta de incidente. A API confere tudo o que eles devolvem antes de usar. Nenhum desses provedores, nos planos usados, treina modelos com as perguntas.
 - O modelo de embeddings `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, que roda dentro do contêiner, para a busca por significado.
+
+Com a voz ligada (`VITE_VOICE_MODE=api`), a API usa o ElevenLabs: `eleven_multilingual_v2` lê em voz alta o texto que o código montou, e `scribe_v2` transcreve a pergunta falada. Nenhum dos dois escolhe item nem escreve resposta. Os termos e o que é enviado estão em [`docs/IA.md`](docs/IA.md).
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
 
