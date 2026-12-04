@@ -123,7 +123,15 @@ uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@c
 uv run python scripts/bakeoff.py --sets heldout --prices precos.json --out /tmp/comparativo
 ```
 
-Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go não permitem usá-lo como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um.
+Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go não permitem usá-lo como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um. O cliente se identifica (`User-Agent: lina-comparativo/1.0`) e manda um `x-opencode-session` fixo por modelo, que a API do OpenCode Go exige.
+
+Modelos com raciocínio podem passar dos 6 s do cliente HTTP e dos 1024 tokens de saída que o serviço usa. Só no comparativo, `--client-timeout-s` e `--max-output-tokens` mudam os dois (o padrão é o do serviço), junto com `--deadline-ms`, que é o prazo de cada pergunta:
+
+```bash
+uv run python scripts/bakeoff.py --models "opencode:kimi-k3" --deadline-ms 60000 --client-timeout-s 55 --max-output-tokens 8192
+```
+
+Pergunta que fica sem resposta leva no JSON, em `provider_errors`, cada falha do provedor: a classe do erro e o status HTTP (nunca a mensagem), ou `finish_reason=length` quando o teto de tokens cortou a resposta. O Markdown soma essas falhas por modelo embaixo da tabela.
 
 Preços por arquivo (`--prices`) ou por `IA_PRICES`, em US$ por milhão de tokens: `{"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}`. Modelo sem preço sai com custo "—".
 

@@ -25,6 +25,12 @@ ANTHROPIC_API_KEY e, para `opencode:<modelo>` no comparativo, OPENCODE_API_KEY).
 Preços (US$ por milhão de tokens) por arquivo JSON (`--prices`) ou pela variável `IA_PRICES`:
 {"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}. Modelo sem preço sai com custo "—".
 
+Modelos com raciocínio podem precisar de mais tempo e de mais tokens de saída que o serviço usa
+(6 s e 1024): `--client-timeout-s` e `--max-output-tokens` mudam os dois só no comparativo, junto
+com `--deadline-ms`. Pergunta sem resposta leva no JSON o motivo de cada falha do provedor (classe
+do erro e status HTTP, nunca a mensagem), ou `finish_reason=length` quando o teto de tokens cortou
+a resposta.
+
 A saída (Markdown e JSON) vai para fora do repositório: por padrão, a pasta temporária do sistema.
 """
 
@@ -33,20 +39,30 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
+from typing import Any
+
+from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.runnables import Runnable, RunnableLambda
 
 from lina_ia.corpus import Corpus, load_corpus
 from lina_ia.evaluation import EVAL_SETS, EvalCase, EvalDev, allowed_ids, load_eval_dev, percentile
 from lina_ia.graph import build_understanding_graph, run_understanding
 from lina_ia.providers import (
+    CLIENT_TIMEOUT_S,
+    MAX_OUTPUT_TOKENS,
+    OutputFormat,
     Provider,
     ProviderChain,
     ProviderSpec,
     build_provider,
+    http_status,
     parse_provider_chain,
     provider_chain_from_env,
 )
@@ -98,6 +114,8 @@ class CaseResult:
     input_tokens: int
     output_tokens: int
     tried: list[dict[str, str]] = field(default_factory=list)
+    # Só em pergunta que falhou: cada erro do provedor (classe e status HTTP) ou resposta cortada.
+    provider_errors: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -126,6 +144,66 @@ class ModelSummary:
     input_tokens: int
     output_tokens: int
     cost_usd: float | None
+    # Erros do provedor nas perguntas que falharam, por tipo ("BadRequestError HTTP 400": 3).
+    provider_errors: dict[str, int] = field(default_factory=dict)
+
+
+class ProviderErrorLog:
+    """Guarda, por pergunta, por que o provedor falhou: a classe do erro e o status HTTP.
+
+    A cadeia só devolve um status curto por tentativa (`http_400`, `error`), e a pergunta sai como
+    `all_providers_failed`, o que esconde erro de configuração (cabeçalho faltando, modelo errado).
+    `wrap` embrulha a chamada do provedor e anota o erro antes de repassá-lo; a mensagem do erro
+    nunca é guardada. Resposta cortada pelo teto de tokens (`finish_reason=length`) também entra.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._case: str | None = None
+        self._entries: list[tuple[str | None, dict[str, Any]]] = []
+
+    def start(self, case_id: str) -> None:
+        with self._lock:
+            self._case = case_id
+            self._entries = [entry for entry in self._entries if entry[0] == case_id]
+
+    def take(self, case_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            mine = [entry for tag, entry in self._entries if tag == case_id]
+            self._entries = [e for e in self._entries if e[0] != case_id]
+            return mine
+
+    def _add(self, tag: str | None, entry: dict[str, Any]) -> None:
+        with self._lock:
+            self._entries.append((tag, entry))
+
+    def wrap(self, provider: Provider) -> Provider:
+        """O mesmo provedor (modelo, orçamento e formato), com os erros anotados."""
+        label = provider.spec.label
+
+        def bind(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
+            inner = provider.runnable(fmt)
+            # A chamada pode terminar depois do prazo, já na pergunta seguinte: o erro fica com a
+            # pergunta em que ela começou.
+            with self._lock:
+                tag = self._case
+
+            def call(messages: Any) -> Any:
+                try:
+                    message = inner.invoke(messages)
+                except Exception as exc:
+                    entry = {"provider": label, "error": type(exc).__name__}
+                    self._add(tag, {**entry, "http_status": http_status(exc)})
+                    raise
+                metadata = getattr(message, "response_metadata", None) or {}
+                if metadata.get("finish_reason") == "length":
+                    entry = {"provider": label, "error": "finish_reason=length"}
+                    self._add(tag, {**entry, "http_status": None})
+                return message
+
+            return RunnableLambda(call)
+
+        return Provider(provider.spec, provider.chat_model, budget=provider.budget, binder=bind)
 
 
 def load_prices(path: Path | None, env: Mapping[str, str]) -> dict[str, Price]:
@@ -229,6 +307,7 @@ def run_model(
     deadline_ms: int = DEFAULT_DEADLINE_MS,
     delay_s: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
+    errors: ProviderErrorLog | None = None,
 ) -> list[CaseResult]:
     """Roda as perguntas num modelo (uma cadeia de um provedor só), uma por vez."""
     graph = build_understanding_graph(retriever, corpus, chain)
@@ -236,9 +315,12 @@ def run_model(
     for index, case in enumerate(cases):
         if index and delay_s > 0:
             sleep(delay_s)
+        case_key = f"{case.set}-{case.id}"
+        if errors is not None:
+            errors.start(case_key)
         request = UnderstandRequest.model_validate(
             {
-                "requestId": f"bakeoff-{case.set}-{case.id}",
+                "requestId": f"bakeoff-{case_key}",
                 "question": case.question,
                 "referenceDate": case.reference_date,
                 "baseVersion": corpus.base_version,
@@ -257,17 +339,22 @@ def run_model(
             print(f"  {case.id}: sem cota, esperando {wait:.0f} s", file=sys.stderr)
             sleep(wait)
             outcome = run_understanding(graph, request)
-        results.append(
-            score_case(
-                case,
-                corpus,
-                outcome.response,
-                outcome.latency_ms,
-                outcome.usage.input,
-                outcome.usage.output,
-                outcome.tried,
-            )
+        result = score_case(
+            case,
+            corpus,
+            outcome.response,
+            outcome.latency_ms,
+            outcome.usage.input,
+            outcome.usage.output,
+            outcome.tried,
         )
+        if errors is not None:
+            found = errors.take(case_key)
+            # Pergunta que deu certo não leva erro: a Groq, por exemplo, recusa o JSON fora do
+            # esquema com 400 e a resposta segue para a conferência.
+            if result.status != "ok":
+                result.provider_errors = found
+        results.append(result)
     return results
 
 
@@ -290,6 +377,12 @@ def summarize(model: str, results: Sequence[CaseResult], price: Price | None) ->
         if not r.answered:
             key = r.reason or "failed"
             unanswered[key] = unanswered.get(key, 0) + 1
+    provider_errors: dict[str, int] = {}
+    for r in results:
+        for error in r.provider_errors:
+            status = error.get("http_status")
+            key = error["error"] + (f" HTTP {status}" if status is not None else "")
+            provider_errors[key] = provider_errors.get(key, 0) + 1
     return ModelSummary(
         model=model,
         cases=len(results),
@@ -304,6 +397,7 @@ def summarize(model: str, results: Sequence[CaseResult], price: Price | None) ->
         input_tokens=input_tokens,
         output_tokens=output_tokens,
         cost_usd=cost,
+        provider_errors=provider_errors,
     )
 
 
@@ -329,6 +423,12 @@ def to_markdown(summaries: Sequence[ModelSummary], header: str) -> str:
             f"{s.p50_ms:.0f} ms | {s.p95_ms:.0f} ms | "
             f"{s.input_tokens}/{s.output_tokens} | {cost} |"
         )
+    failing = [s for s in summaries if s.provider_errors]
+    if failing:
+        lines += ["", "Erros do provedor nas perguntas que falharam:", ""]
+        for s in failing:
+            listed = ", ".join(f"{n}× {why}" for why, n in sorted(s.provider_errors.items()))
+            lines.append(f"- {s.model}: {listed}")
     return "\n".join(lines) + "\n"
 
 
@@ -368,7 +468,7 @@ def default_out_dir() -> Path:
 def main(
     argv: Sequence[str] | None = None,
     env: Mapping[str, str] | None = None,
-    provider_factory: Callable[[ProviderSpec, Mapping[str, str]], Provider] = build_provider,
+    provider_factory: Callable[[ProviderSpec, Mapping[str, str]], Provider] | None = None,
 ) -> int:
     source = os.environ if env is None else env
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -385,7 +485,26 @@ def main(
     parser.add_argument("--out", type=Path, help="pasta da saída (padrão: pasta temporária)")
     parser.add_argument("--deadline-ms", type=int, default=DEFAULT_DEADLINE_MS)
     parser.add_argument("--delay-ms", type=int, default=DEFAULT_DELAY_MS)
+    parser.add_argument(
+        "--client-timeout-s",
+        type=float,
+        default=CLIENT_TIMEOUT_S,
+        help=f"tempo máximo de uma chamada no cliente HTTP (padrão do serviço: {CLIENT_TIMEOUT_S})",
+    )
+    parser.add_argument(
+        "--max-output-tokens",
+        type=int,
+        default=MAX_OUTPUT_TOKENS,
+        help=f"teto de tokens de saída por chamada (padrão do serviço: {MAX_OUTPUT_TOKENS})",
+    )
     args = parser.parse_args(argv)
+    if args.client_timeout_s <= 0 or args.max_output_tokens <= 0:
+        parser.error("--client-timeout-s e --max-output-tokens precisam ser maiores que zero")
+    factory = provider_factory or partial(
+        build_provider,
+        client_timeout_s=args.client_timeout_s,
+        max_output_tokens=args.max_output_tokens,
+    )
 
     specs = (
         parse_provider_chain(args.models, evaluation=True)
@@ -408,7 +527,8 @@ def main(
     summaries: list[ModelSummary] = []
     all_results: dict[str, list[CaseResult]] = {}
     for spec in specs:
-        provider = provider_factory(spec, source)
+        errors = ProviderErrorLog()
+        provider = errors.wrap(factory(spec, source))
         print(f"{spec.label}: {len(cases)} perguntas...", file=sys.stderr)
         rows = run_model(
             ProviderChain([provider]),
@@ -417,6 +537,7 @@ def main(
             cases,
             deadline_ms=args.deadline_ms,
             delay_s=args.delay_ms / 1000,
+            errors=errors,
         )
         all_results[spec.label] = rows
         summaries.append(summarize(spec.label, rows, prices.get(spec.label)))

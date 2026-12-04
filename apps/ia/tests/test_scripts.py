@@ -12,7 +12,14 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
 from scripts import bakeoff, measure_retrieval
-from tests.helpers import FakeEmbedder, RecordingFakeChatModel, ai, corpus, provider
+from tests.helpers import (
+    FailingChatModel,
+    FakeEmbedder,
+    RecordingFakeChatModel,
+    ai,
+    corpus,
+    provider,
+)
 
 from lina_ia.evaluation import load_eval_dev, percentile, ranking_metrics
 from lina_ia.providers import Budget, BudgetLimits, Provider, ProviderChain, ProviderSpec
@@ -268,3 +275,127 @@ def test_comparativo_aceita_opencode_e_deixa_custo_sem_preco_como_traco(tmp_path
     markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
     assert "| opencode:kimi-k3 | 1 |" in markdown
     assert markdown.strip().endswith("| — |")
+
+
+class TruncatedChatModel(RecordingFakeChatModel):
+    """Modelo falso com raciocínio longo: resposta vazia cortada pelo teto de tokens."""
+
+    messages: Iterator[AIMessage] = Field(default_factory=lambda: iter([]))
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        self.recorded_batches.append(list(messages))
+        message = AIMessage(content="", response_metadata={"finish_reason": "length"})
+        return ChatResult(generations=[ChatGeneration(message=message)])
+
+
+def _run_failing(tmp_path: Path, model: RecordingFakeChatModel) -> dict[str, Any]:
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(model, name=spec.name, model_name=spec.model)
+
+    code = bakeoff.main(
+        [
+            "--models",
+            "opencode:kimi-k3",
+            "--sets",
+            "polaridade",
+            "--limit",
+            "2",
+            "--delay-ms",
+            "0",
+            "--out",
+            str(tmp_path),
+        ],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    assert code == 0
+    return json.loads((tmp_path / "comparativo.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize(
+    ("model", "error", "status"),
+    [
+        (FailingChatModel(status=400), "FakeApiError", 400),
+        (FailingChatModel(status=None), "APITimeoutError", None),
+    ],
+)
+def test_comparativo_grava_por_pergunta_a_classe_do_erro_e_o_status_http(
+    tmp_path: Path, model: RecordingFakeChatModel, error: str, status: int | None
+) -> None:
+    """Pergunta sem resposta leva o motivo da falha do provedor, não só all_providers_failed."""
+    report = _run_failing(tmp_path, model)
+    rows = report["results"]["opencode:kimi-k3"]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["status"] == "failed"
+        assert row["provider_errors"]
+        assert {e["provider"] for e in row["provider_errors"]} == {"opencode:kimi-k3"}
+        assert {(e["error"], e["http_status"]) for e in row["provider_errors"]} == {(error, status)}
+        # Só a classe e o status: nunca a mensagem do erro.
+        assert set(row["provider_errors"][0]) == {"provider", "error", "http_status"}
+    summary = report["summaries"][0]
+    key = error + (f" HTTP {status}" if status is not None else "")
+    assert set(summary["provider_errors"]) == {key}
+    markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
+    assert f"- opencode:kimi-k3: {summary['provider_errors'][key]}× {key}" in markdown
+
+
+def test_comparativo_grava_resposta_cortada_pelo_teto_de_tokens(tmp_path: Path) -> None:
+    """Resposta vazia com finish_reason=length vira JSON inválido, com o motivo anotado."""
+    report = _run_failing(tmp_path, TruncatedChatModel())
+    for row in report["results"]["opencode:kimi-k3"]:
+        assert (row["status"], row["reason"]) == ("failed", "invalid_json")
+        assert {e["error"] for e in row["provider_errors"]} == {"finish_reason=length"}
+
+
+def test_pergunta_certa_nao_leva_erro_do_provedor(tmp_path: Path) -> None:
+    """Quem respondeu não carrega erro (nem de uma tentativa que falhou antes)."""
+    oracle = _oracle()
+
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    bakeoff.main(
+        ["--models", "groq", "--sets", "polaridade", "--limit", "1", "--delay-ms", "0"]
+        + ["--out", str(tmp_path)],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    report = json.loads((tmp_path / "comparativo.json").read_text(encoding="utf-8"))
+    assert report["results"]["groq:openai/gpt-oss-20b"][0]["provider_errors"] == []
+    assert report["summaries"][0]["provider_errors"] == {}
+
+
+def test_comparativo_passa_prazo_do_cliente_e_teto_de_tokens_ao_construir_o_provedor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """--client-timeout-s e --max-output-tokens chegam ao provedor; sem eles, os do serviço."""
+    seen: list[tuple[float, int]] = []
+    oracle = _oracle()
+
+    def recording_build(
+        spec: ProviderSpec,
+        env: Mapping[str, str],
+        *,
+        client_timeout_s: float,
+        max_output_tokens: int,
+    ) -> Provider:
+        seen.append((client_timeout_s, max_output_tokens))
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    monkeypatch.setattr(bakeoff, "build_provider", recording_build)
+    common = ["--models", "opencode:kimi-k3", "--sets", "polaridade", "--limit", "1"]
+    common += ["--delay-ms", "0", "--out", str(tmp_path)]
+    env = {"IA_EMBEDDINGS": "off"}
+    assert bakeoff.main(common, env=env) == 0
+    larger = ["--client-timeout-s", "45", "--max-output-tokens", "8192", "--deadline-ms", "40000"]
+    assert bakeoff.main(common + larger, env=env) == 0
+    assert seen == [(6.0, 1024), (45.0, 8192)]
+    with pytest.raises(SystemExit):
+        bakeoff.main(common + ["--max-output-tokens", "0"], env=env)
