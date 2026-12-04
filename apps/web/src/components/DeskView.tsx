@@ -172,20 +172,25 @@ export function DeskView({
     if (speakingId && speakingId !== onDesk) stopSpeaking();
   }, [onDesk, speakingId, stopSpeaking]);
 
+  // o botão aparece em dois lugares, um de cada vez (styles.css): no pé da coluna da Lina e, em janela baixa, no cabeçalho
+  const trickToggle = (
+    <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
+      <ShieldIcon />
+      {conv.trick ? t.trickOff : t.trickOn}
+    </button>
+  );
+
   return (
     <div className="desk-page">
       <header className="desk-page__header">
         <div className="desk-page__brand">
           <span className="brand">{t.appName}</span>
-          {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">· {t.deskSubtitle}</span>}
+          {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">{t.deskSubtitle}</span>}
         </div>
         <div className="desk-page__actions">
           {/* em janela baixa as perguntas de exemplo sobem para cá, e a linha acima do campo some (styles.css) */}
           <Pills className="desk-page__try" examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
-          <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
-            <ShieldIcon />
-            {conv.trick ? t.trickOff : t.trickOn}
-          </button>
+          {trickToggle}
         </div>
       </header>
 
@@ -217,6 +222,7 @@ export function DeskView({
             />
           </div>
           <GabaritoCard gab={gab} />
+          {trickToggle}
         </section>
 
         <div className="desk-col">

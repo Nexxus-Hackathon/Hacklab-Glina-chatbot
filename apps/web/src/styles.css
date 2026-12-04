@@ -699,6 +699,7 @@ button { font: inherit; }
 .desk-page__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 40px; }
 .desk-page__brand { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .desk-page__subtitle { color: var(--muted); font-size: 14px; }
+.desk-page__subtitle::before { content: "· "; }
 .desk-page__main { position: relative; flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 32px; padding: 8px 40px 20px; }
 
 .lina-col { flex: none; width: 280px; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 40px; overflow-y: auto; scrollbar-width: none; }
@@ -1172,6 +1173,20 @@ button { font: inherit; }
 }
 @media (max-height: 760px) and (max-width: 1500px) {
   .desk-page__subtitle { display: none; }
+}
+/* Em janela com altura a mesa sobe até o topo da página: a marca fica em cima da coluna da Lina, e o "Tente me
+   enganar" desce para o pé dela. */
+.lina-col .trick-toggle { display: none; }
+@media (min-height: 761px) {
+  .desk-page { position: relative; }
+  .desk-page__header { position: absolute; top: 0; left: 0; width: 360px; padding: 22px 40px 0; gap: 4px; }
+  .desk-page__brand { gap: 4px 10px; }
+  .desk-page__actions { display: none; }
+  .desk-page__subtitle { font-size: 13px; }
+  .desk-page__subtitle::before { content: none; }
+  .desk-page__main { padding-top: 20px; }
+  .lina-col { padding-top: 84px; }
+  .lina-col .trick-toggle { display: inline-flex; }
 }
 /* As perguntas de exemplo, logo acima do campo da mesa. */
 .try { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
