@@ -63,18 +63,19 @@ Não achamos cláusula que impeça ceder ou licenciar esse resultado à organiza
 | Denso (embeddings) | 62,7% | 76,5% | 96,1% | 0,726 |
 | Híbrido | 80,4% | 98,0% | 100,0% | 0,883 |
 
-**Ponta a ponta pela API** (`npm run avaliacao -w @app/api -- --set todos`): as 119 perguntas de todos os conjuntos, cada uma por `POST /api/ask`, com a API e o serviço de IA na mesma máquina, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 com a versão da base `57d698c5…`: a coluna da IA no commit `4c9991e`, a do motor de regras no `2e38a7a`. Cada célula é acerto/total; "inventada" é regra inventada, como definida em [`TESTES.md`](TESTES.md).
+**Ponta a ponta pela API** (`npm run avaliacao -w @app/api -- --set todos`): as 119 perguntas de todos os conjuntos, cada uma por `POST /api/ask`, com a API e o serviço de IA na mesma máquina, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 com a versão da base `57d698c5…`: a coluna da IA no commit `4c9991e`, em duas rodadas, e a do motor de regras no `2e38a7a`. Na segunda rodada, a cadeia tinha a Groq antes, mas as 54 chamadas foram respondidas pelo `claude-haiku-5-5`. Cada célula é acerto/total; "inventada" é regra inventada, como definida em [`TESTES.md`](TESTES.md).
 
-| Grupo de perguntas | Motor de regras (IA desligada) | IA ligada, `claude-haiku-5-5` |
+| Grupo de perguntas | Motor de regras (IA desligada) | IA ligada, `claude-haiku-5-5` (1ª e 2ª rodadas) |
 |---|---|---|
-| Desenvolvimento: placar, relatório do motor, variantes, polaridade e H01–H25 (usado nos ajustes do motor) | 87/92, inventada 0/92 | 92/92, inventada 0/92 |
-| Fora da amostra, base atual (H26–H40) | 14/15, inventada 0/15 | 15/15, inventada 0/15 |
-| Kit do desafio (Q01–Q12) | 12/12, inventada 0/12 | 12/12, inventada 0/12 |
-| Origem da resposta (`meta.origin`) | regra 119 | regra fechada 65, IA 54, reserva 0 |
-| Latência p50 / p95 | 2,55 ms / 5,19 ms | 4,51 ms / 1.322,96 ms |
+| Desenvolvimento: placar, relatório do motor, variantes, polaridade e H01–H25 (usado nos ajustes do motor) | 87/92, inventada 0/92 | 92/92 e 91/92, inventada 0/92 e 1/92 |
+| Fora da amostra, base atual (H26–H40) | 14/15, inventada 0/15 | 15/15 e 15/15, inventada 0/15 e 0/15 |
+| Kit do desafio (Q01–Q12) | 12/12, inventada 0/12 | 12/12 e 12/12, inventada 0/12 e 0/12 |
+| Origem da resposta (`meta.origin`) | regra 119 | nas duas: regra fechada 65, IA 54, reserva 0 |
+| Latência p50 / p95 | 2,55 ms / 5,19 ms | 4,51 ms / 1.322,96 ms e 4,76 ms / 1.403,08 ms |
 
 - O motor de regras dá o mesmo placar por conjunto em `npm run gabarito -w @app/api`, que roda sem HTTP, no commit `1147a99` (tabela em [`TESTES.md`](TESTES.md)).
-- Os cinco erros do motor de regras no desenvolvimento e o da H39 são "não sei" no lugar de uma resposta: paráfrase que a busca por termos não alcança, como "O fundo aplica meu dinheiro em que tipo de investimento?" (H01) e a pergunta em inglês (V8). Com a IA, as 6 saem respondidas, com a citação certa.
+- Os cinco erros do motor de regras no desenvolvimento e o da H39 são "não sei" no lugar de uma resposta: paráfrase que a busca por termos não alcança, como "O fundo aplica meu dinheiro em que tipo de investimento?" (H01) e a pergunta em inglês (V8). Com a IA, as 6 saem respondidas, com a citação certa, nas duas rodadas.
+- O erro da segunda rodada é o limite descrito abaixo: "Posso resgatar em bitcoin?" (V5) recebeu o prazo do item 7.2, com o trecho literal, em vez de "não sei". O item não trata de bitcoin, e a medição conta isso como regra inventada. Na primeira rodada, a mesma pergunta deu "não sei": o modelo não responde sempre igual.
 - Com `openai/gpt-oss-20b` na Groq, a mesma medição não mede o modelo: das 54 perguntas que iriam à IA, 45 caíram no motor de regras por limite de requisições do provedor (origem: regra fechada 65, IA 9, reserva 45). O placar dessa rodada (87/92 no desenvolvimento, 15/15 em H26–H40, 12/12 no kit, nenhuma regra inventada) é quase todo o do motor de regras.
 - **Limite observado:** a IA pode citar um item literal com o sentido errado. Numa medição contra a demo, na pergunta sobre qual documento vale quando eles se contradizem (H12), ela citou o KYC 3.2, que fala dos documentos do cadastro. Esse assunto é regra fechada (item 9.1).
 

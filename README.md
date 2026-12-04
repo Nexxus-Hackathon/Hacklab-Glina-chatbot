@@ -143,15 +143,15 @@ Os gabaritos rodam a cada pull request, sem rede, pelos dois motores (o da API e
 
 Os seis erros dos conjuntos que não bloqueiam foram todos um "não sei" no lugar de uma resposta, com a IA desligada. Em nenhum conjunto há regra inventada: se houver, o CI quebra.
 
-Com a IA ligada, as mesmas 119 perguntas foram medidas pela API, uma a uma por `POST /api/ask` (`claude-haiku-5-5`, 04/12/2026):
+Com a IA ligada, as mesmas 119 perguntas foram medidas pela API, uma a uma por `POST /api/ask`, em duas rodadas (`claude-haiku-5-5`, 04/12/2026):
 
-| Grupo | IA desligada | IA ligada |
-|---|---|---|
-| Desenvolvimento (placar, relatório, variantes, polaridade e H01 a H25; usado nos ajustes) | 87/92 | 92/92 |
-| Fora da amostra (H26 a H40, escritas lendo a base, sem ajuste do motor depois) | 14/15 | 15/15 |
-| Kit do desafio (Q01 a Q12) | 12/12 | 12/12 |
+| Grupo | IA desligada | IA ligada (1ª e 2ª rodadas) | Regra inventada com IA |
+|---|---|---|---|
+| Desenvolvimento (placar, relatório, variantes, polaridade e H01 a H25; usado nos ajustes) | 87/92 | 92/92 e 91/92 | 0/92 e 1/92 |
+| Fora da amostra (H26 a H40, escritas lendo a base, sem ajuste do motor depois) | 14/15 | 15/15 e 15/15 | 0/15 e 0/15 |
+| Kit do desafio (Q01 a Q12) | 12/12 | 12/12 e 12/12 | 0/12 e 0/12 |
 
-Regra inventada: 0 em todos os grupos, nas duas colunas. Com a IA, 54 das 119 respostas passaram pelo modelo; as outras 65 são regras fechadas (recusas, recomendação, lacunas, datas, contas e divergência), que não dependem dele. A tabela por conjunto, com os intervalos de confiança, está em [`docs/TESTES.md`](docs/TESTES.md); o comparativo de modelos, em [`docs/IA.md`](docs/IA.md#medições).
+Com a IA desligada, regra inventada é 0 em todos os grupos. Com a IA, a segunda rodada teve uma: "Posso resgatar em bitcoin?" recebeu o prazo do item 7.2, com o trecho literal, em vez de "não sei" (o item não trata de bitcoin; na primeira rodada, a mesma pergunta deu "não sei"). Com a IA, 54 das 119 respostas passaram pelo modelo; as outras 65 são regras fechadas (recusas, recomendação, lacunas, datas, contas e divergência), que não dependem dele. A tabela por conjunto, com os intervalos de confiança, está em [`docs/TESTES.md`](docs/TESTES.md); o comparativo de modelos, em [`docs/IA.md`](docs/IA.md#medições).
 
 ```bash
 docker compose -f docker-compose.dev.yml run --rm dev npm test                          # tudo
@@ -164,7 +164,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 
 | O que o desafio pede | Onde está | Medido |
 |---|---|---|
-| Respostas só dos documentos, sem inventar regra | [`engine/finish.ts`](packages/contract/src/engine/finish.ts) confere tudo o que a IA devolve; [`gabarito.test.ts`](apps/api/src/gabarito.test.ts) quebra o CI com regra inventada | Regra inventada 0 em todos os conjuntos, com e sem IA |
+| Respostas só dos documentos, sem inventar regra | [`engine/finish.ts`](packages/contract/src/engine/finish.ts) confere tudo o que a IA devolve; [`gabarito.test.ts`](apps/api/src/gabarito.test.ts) quebra o CI com regra inventada | Regra inventada: 0 em todos os conjuntos sem IA; com IA, 0/92 e 1/92 no desenvolvimento em duas rodadas, 0 em H26 a H40 e no kit |
 | Base de testes publicada: documentos, versões, vigência, perguntas com gabarito, casos sem resposta, regra alterada e manipulação | [`docs/base/`](docs/base/), [`fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts), [`base.export.test.ts`](apps/api/src/base.export.test.ts) | 5 documentos e 119 perguntas em 7 conjuntos |
 | Citação da fonte em cada resposta, com o trecho ou o item | `citations` com o trecho literal (`quoteIsLiteral`); a folha grifada em [`Papers.tsx`](apps/web/src/components/Papers.tsx) | Citação 32/32 no placar |
 | Abstenção correta e encaminhamento a uma pessoa | Lacunas e divergência em [`fixtures/documents.ts`](packages/contract/src/fixtures/documents.ts) e [`engine/gaps.ts`](packages/contract/src/engine/gaps.ts); protocolo em [`support.ts`](apps/api/src/support.ts); o "não sei" vira fila no painel do compliance ([`insights.ts`](apps/api/src/insights.ts), [`CompliancePanel.tsx`](apps/web/src/components/CompliancePanel.tsx)) | Abstenção 11/11 no placar |

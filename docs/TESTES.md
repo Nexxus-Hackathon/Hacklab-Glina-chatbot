@@ -63,7 +63,7 @@ Resumo e matriz das 20 perguntas do relatório do motor:
 
 ### Com a IA ligada, pela API
 
-A mesma conferência, por HTTP (`npm run avaliacao -w @app/api -- --set todos`), com `LLM_ENABLED=1`, o serviço de IA na mesma máquina, `claude-haiku-5-5` como único provedor, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 no commit `4c9991e`, versão da base `57d698c5…`; origem das 119 respostas: 65 por regra fechada, 54 pela IA, nenhuma pela reserva.
+A mesma conferência, por HTTP (`npm run avaliacao -w @app/api -- --set todos`), com `LLM_ENABLED=1`, o serviço de IA na mesma máquina, o `claude-haiku-5-5` respondendo, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 no commit `4c9991e`, versão da base `57d698c5…`, em duas rodadas; nas duas, a origem das 119 respostas foi 65 por regra fechada, 54 pela IA e nenhuma pela reserva. Na segunda, a cadeia tinha a Groq antes, mas as 54 chamadas foram respondidas pelo `claude-haiku-5-5`. A tabela por conjunto é a da primeira rodada:
 
 | conjunto | respondíveis | abstenção | recusa | citação | regra inventada |
 |---|---|---|---|---|---|
@@ -77,15 +77,16 @@ A mesma conferência, por HTTP (`npm run avaliacao -w @app/api -- --set todos`),
 
 Somando por grupo, como a seção "Totais por grupo" da avaliação:
 
-| grupo | motor de regras (IA desligada) | IA ligada, `claude-haiku-5-5` |
-|---|---|---|
-| Desenvolvimento (placar, relatório, variantes, polaridade e H01–H25) | 87/92 [87.9%–97.7%], regra inventada 0/92 | 92/92 [96.0%–100.0%], regra inventada 0/92 |
-| Fora da amostra (H26–H40) | 14/15 [70.2%–98.8%], regra inventada 0/15 | 15/15 [79.6%–100.0%], regra inventada 0/15 |
-| Kit (Q01–Q12) | 12/12 [75.8%–100.0%], regra inventada 0/12 | 12/12 [75.8%–100.0%], regra inventada 0/12 |
+| grupo | motor de regras (IA desligada) | IA ligada, 1ª rodada | IA ligada, 2ª rodada |
+|---|---|---|---|
+| Desenvolvimento (placar, relatório, variantes, polaridade e H01–H25) | 87/92 [87.9%–97.7%], regra inventada 0/92 | 92/92 [96.0%–100.0%], regra inventada 0/92 | 91/92 [94.1%–99.8%], regra inventada 1/92 [0.2%–5.9%] |
+| Fora da amostra (H26–H40) | 14/15 [70.2%–98.8%], regra inventada 0/15 | 15/15 [79.6%–100.0%], regra inventada 0/15 | 15/15 [79.6%–100.0%], regra inventada 0/15 |
+| Kit (Q01–Q12) | 12/12 [75.8%–100.0%], regra inventada 0/12 | 12/12 [75.8%–100.0%], regra inventada 0/12 | 12/12 [75.8%–100.0%], regra inventada 0/12 |
 
 - O grupo de desenvolvimento inclui H01–H25: elas foram escritas fora do código, mas os erros delas e das variantes serviram para ajustar o motor e o caminho com a IA. Por isso, a medida fora da amostra é só a de H26–H40, e o kit fica à parte.
 - A coluna do motor de regras é a mesma por HTTP e em `npm run gabarito -w @app/api`, na tabela acima.
-- Com a IA, as seis perguntas que o motor de regras deixava em "não sei" (V8, H01, H05, H11, H20 e H39) saem respondidas, com o item certo.
+- Com a IA, as seis perguntas que o motor de regras deixava em "não sei" (V8, H01, H05, H11, H20 e H39) saem respondidas, com o item certo, nas duas rodadas.
+- Na segunda rodada, "Posso resgatar em bitcoin?" (V5) recebeu o prazo do item 7.2, com o trecho literal, em vez de "não sei": o item não trata de bitcoin, e a métrica conta isso como regra inventada. Na primeira, a mesma pergunta deu "não sei". A conferência do código garante trecho literal e vigente, não que o item trate do assunto ([`IA.md`](IA.md#limites)).
 - Com `openai/gpt-oss-20b` na Groq, a mesma medição ficou no placar do motor de regras porque 45 das 54 perguntas que iriam à IA caíram na reserva por limite de requisições do provedor: o resultado não mede o modelo ([`IA.md`](IA.md#medições)).
 
 Para avaliar uma API no ar por HTTP:
