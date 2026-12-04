@@ -27,6 +27,9 @@ function confetti(count: number) {
   }));
 }
 
+/** A mesa guarda as respostas da conversa uma embaixo da outra: a cena é com a que está à vista. */
+const onDeskOf = (page: Element): Element => page.querySelector(".desk__page--on") ?? page;
+
 /**
  * A LINA EM CENA, na mesa. Uma camada por cima da página, que não recebe clique, onde a Lina faz a resposta: a linha
  * que sai do dedo dela até o item citado, as moedas da taxa que vão para o cofrinho, os dois documentos que se
@@ -103,7 +106,7 @@ export function LinaScene({
         if (p) el.style.translate = `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`;
       };
       if (kind === "point" && path.current && dot.current) {
-        const item = page.querySelector(".stack__front .sheet__cited strong")?.getBoundingClientRect();
+        const item = onDeskOf(page).querySelector(".stack__front .sheet__cited strong")?.getBoundingClientRect();
         const a = local(handle.point("tip"));
         const b = item ? local({ x: item.left - 9, y: item.top + item.height / 2 }) : null;
         const on = !!a && !!b;
@@ -130,7 +133,8 @@ export function LinaScene({
   useEffect(() => {
     if (kind !== "coins" || beat !== 1) return;
     const origin = root.current?.getBoundingClientRect();
-    const mark = root.current?.parentElement?.querySelector(".stack__front .sheet__mark")?.getClientRects()[0];
+    const page = root.current?.parentElement;
+    const mark = page ? onDeskOf(page).querySelector(".stack__front .sheet__mark")?.getClientRects()[0] : undefined;
     const slot = lina.current?.point("slot");
     if (!origin || !mark || !slot) return;
     const a = { x: mark.left + Math.min(mark.width, 160) - origin.left, y: mark.top + mark.height / 2 - origin.top };
@@ -167,8 +171,8 @@ export function LinaScene({
       return p ? { x: p.x + dx, y: p.y - 30 } : null;
     };
     const targets: Record<ReturnType<typeof sceneLook>, Point | null> = {
-      sheet: middle(page.querySelector(".stack__front .sheet__cited")),
-      folder: middle(page.querySelector(".empty__folder")),
+      sheet: middle(onDeskOf(page).querySelector(".stack__front .sheet__cited")),
+      folder: middle(onDeskOf(page).querySelector(".empty__folder")),
       left: palm("palmL", -70),
       right: palm("palmR", 70),
       note: middle(note.current),
