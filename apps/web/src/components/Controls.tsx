@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { LIMITS } from "@app/contract";
 import type { FeedbackValue } from "@app/contract";
+import { VOICE_MODE } from "../api";
 import { useVoiceInput } from "../hooks/useVoice";
 import type { Speaker } from "../hooks/useVoice";
 import { useI18n } from "../i18n";
@@ -67,6 +68,12 @@ export function AskForm({
           {voice.problem === "denied" ? t.voiceDenied : t.voiceFailed}
         </p>
       )}
+      {/* com a voz pela API, a gravação sai da máquina: o aviso aparece enquanto o microfone está ligado */}
+      {VOICE_MODE === "api" && voiceState !== "idle" && !voice.problem && (
+        <p className="ask-box__note" role="status">
+          {t.micService}
+        </p>
+      )}
       <form className="ask" onSubmit={submit}>
         <label className="visually-hidden" htmlFor={id}>
           {t.askLabel}
@@ -90,6 +97,7 @@ export function AskForm({
             type="button"
             className={`ask__mic${voiceState === "idle" ? "" : " ask__mic--on"}`}
             aria-label={voiceState === "transcribing" ? t.micSending : voiceState === "listening" ? t.micStop : t.micStart}
+            title={VOICE_MODE === "api" ? t.micService : undefined}
             aria-busy={voiceState === "transcribing" || undefined}
             disabled={voiceState === "transcribing" || (busy && voiceState === "idle")}
             onClick={toggleMic}
@@ -242,16 +250,19 @@ export function Feedback({
   return (
     <div className={`feedback${onDesk ? " feedback--desk" : ""}`}>
       {children}
-      <button type="button" className={`feedback__icon${value === "up" ? " feedback__icon--up" : ""}`} aria-label={t.useful} aria-pressed={value === "up"} onClick={() => onRate("up")}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7" />
-        </svg>
-      </button>
-      <button type="button" className={`feedback__icon${value === "down" ? " feedback__icon--down" : ""}`} aria-label={t.notUseful} aria-pressed={value === "down"} onClick={() => onRate("down")}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M17 14V3h4v11zM17 14l-4 8a3 3 0 0 1-3-3v-4H4a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.4 3H17" />
-        </svg>
-      </button>
+      {/* os dois joinhas andam juntos: em linha estreita descem os dois, nunca um só */}
+      <span className="feedback__votes">
+        <button type="button" className={`feedback__icon${value === "up" ? " feedback__icon--up" : ""}`} aria-label={t.useful} aria-pressed={value === "up"} onClick={() => onRate("up")}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7" />
+          </svg>
+        </button>
+        <button type="button" className={`feedback__icon${value === "down" ? " feedback__icon--down" : ""}`} aria-label={t.notUseful} aria-pressed={value === "down"} onClick={() => onRate("down")}>
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M17 14V3h4v11zM17 14l-4 8a3 3 0 0 1-3-3v-4H4a2 2 0 0 1-2-2.3l1.4-8A2 2 0 0 1 5.4 3H17" />
+          </svg>
+        </button>
+      </span>
       {/* aria-disabled, e não disabled: o botão continua no Tab e não derruba o foco; o toque é ignorado em handOff */}
       <button
         type="button"

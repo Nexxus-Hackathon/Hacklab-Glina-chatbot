@@ -240,6 +240,7 @@ export const en: Texts = {
   micStart: "Ask by voice",
   micStop: "Stop listening",
   micSending: "Working out what you said…",
+  micService: "Audio is transcribed by ElevenLabs.",
   voiceDenied: "Allow the microphone to talk to Lina.",
   voiceFailed: "I couldn't hear you just now. You can type.",
   listen: "Listen",

@@ -428,6 +428,7 @@ button { font: inherit; }
 .score--small strong { font-size: 14px; }
 
 .feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 13px; }
+.feedback__votes { display: inline-flex; flex: none; gap: 2px; }
 .feedback__icon {
   width: 44px;
   height: 44px;
@@ -1225,6 +1226,7 @@ button { font: inherit; }
  * ------------------------------------------------------------------------------------------------------------- */
 
 .ask-box { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.ask-box__note { color: var(--muted); font-size: 12px; text-align: center; animation: fade-up 0.3s ease-out both; }
 .ask-box__problem { padding: 4px 14px; border-radius: 999px; background: var(--amber-soft); color: var(--amber-ink); font-size: 13px; text-align: center; animation: fade-up 0.3s ease-out both; }
 .ask__mic {
   width: 44px;
