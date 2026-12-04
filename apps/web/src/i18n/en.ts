@@ -10,6 +10,8 @@ export const en: Texts = {
   storeMemory: "in-memory data",
   storePostgres: "PostgreSQL",
   disclaimer: "Fictitious scenario and documents. Not investment advice.",
+  gabaritoShort: "Score",
+  disclaimerShort: "Fictitious documents · not investment advice",
   languageGroup: "Language",
 
   examples: [
