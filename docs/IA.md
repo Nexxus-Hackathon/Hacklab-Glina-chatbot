@@ -92,16 +92,16 @@ Não achamos cláusula que impeça ceder ou licenciar esse resultado à organiza
 
 Uma rodada com outros modelos ficou incompleta (quase todas as perguntas passaram do prazo de 20 s) e não entra na tabela.
 
-**Modelos pequenos rodando localmente.** As mesmas 65 perguntas, com a mesma base e a mesma busca, em quatro modelos abertos servidos pelo Ollama num computador sem GPU, com prazo de 60 s por pergunta. O provedor do Ollama usado nessa medição não entrou no repositório:
+**Modelos pequenos rodando localmente** (provedor `ollama`, ver [`apps/ia/README.md`](../apps/ia/README.md)). As mesmas 65 perguntas, com a mesma base e a mesma busca, em dois modelos abertos servidos pelo Ollama num computador com Windows, 16 GB de RAM e sem GPU, uma pergunta por vez, com prazo de 60 s por pergunta. Medido em 04/12/2026 no commit `2053270`:
 
 | Modelo | Sem resposta | JSON válido | Item certo | Ação certa | Veredito certo | p50 | p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `qwen3:4b` | 0 | 28/65 | 16/53 | 24/65 | 2/9 | 9.344 ms | 11.547 ms |
-| `llama3.2:3b` | 0 | 45/65 | 7/53 | 16/65 | 0/9 | 2.766 ms | 10.203 ms |
-| `gemma3:4b` | 0 | 18/65 | 9/53 | 16/65 | 0/9 | 10.453 ms | 13.937 ms |
-| `qwen3:8b` | 0 | 7/65 | 6/53 | 7/65 | 0/9 | 12.031 ms | 14.781 ms |
+| `qwen3:4b` (2,5 GB) | 0 | 64/65 | 50/53 | 58/65 | 4/9 | 3.750 ms | 4.453 ms |
+| `llama3.2:3b` (2,0 GB) | 0 | 60/65 | 16/53 | 18/65 | 0/9 | 2.625 ms | 6.625 ms |
 
-Nenhum deles entra na cadeia. O que mais acerta devolve JSON dentro do contrato em 28 das 65 perguntas e leva 9 s, acima do prazo de 5 s da API; o mais rápido respeita mais o formato, mas escolhe o item certo em 7 de 53. As respostas fora do contrato (campo de evidência vazio, trecho copiado do documento em vez da pergunta) são rejeitadas pela conferência, e a pergunta cai no motor de regras: resposta errada não chega à tela.
+- O `qwen3:4b` acerta o item em 50 de 53 e responde abaixo de 5 s no p95 nessa máquina. Fica abaixo do `claude-haiku-5-5` e do `openai/gpt-oss-20b` no veredito (4/9) e na ação (58/65). O `llama3.2:3b` devolve JSON dentro do contrato, mas escolhe o item certo em 16 de 53.
+- Dois ajustes levaram o `qwen3:4b` a esse ponto. Primeiro, o Ollama recebe o esquema simples, com operandos e evidências opcionais: com o estrito, que exige toda chave, o modelo preenchia evidência de número que a pergunta não tem com trecho vazio. Segundo, número copiado de um candidato, e não da pergunta, sai da resposta antes da conferência (descrito no README do serviço). Antes dos dois, o mesmo modelo devolvia JSON dentro do contrato em 28 das 65 perguntas, com p50 de 9,3 s.
+- Nenhum modelo local entra na cadeia da demo. No compose, o serviço de IA tem 1 CPU e 1,5 GB de RAM, e o modelo sozinho ocupa de 2 a 3 GB e precisa de CPU livre. O provedor serve para rodar e medir a IA sem chave e sem rede, numa máquina com folga.
 
 ## Limites
 
