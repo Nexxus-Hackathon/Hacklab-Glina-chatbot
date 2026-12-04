@@ -1070,7 +1070,15 @@ button { font: inherit; }
 /* As perguntas de exemplo, logo acima do campo da mesa. */
 .try { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
 .try__label { flex: none; color: var(--muted); font-size: 13px; }
+/* em janela média as seis pílulas só cabem numa linha sem o rótulo e com menos folga */
+@media (max-width: 1440px) {
+  .try__label { display: none; }
+  .try .pill, .desk-page__try .pill { padding: 0 13px; }
+  .try .pills, .desk-page__try { gap: 6px; }
+}
 .try .pills { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* quando as pílulas não cabem na linha, a ponta direita esmaece: há mais para o lado */
+.try .pills, .desk-page__try, .pills--scroll { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); padding-right: 24px; }
 .try .pills::-webkit-scrollbar { display: none; }
 .try .pill { flex: none; white-space: nowrap; }
 .gabarito-card { width: 100%; display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }

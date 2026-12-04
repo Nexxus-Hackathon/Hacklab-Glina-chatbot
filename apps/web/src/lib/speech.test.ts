@@ -61,7 +61,7 @@ describe("o que a Lina diz", () => {
     for (const list of ["examples", "tricks"] as const) {
       expect(en[list].map((ex) => exampleIntent(ex.question))).toEqual(pt[list].map((ex) => exampleIntent(ex.question)));
     }
-    expect(pt.examples.map((ex) => exampleIntent(ex.question))).toEqual(["redemptionAge", "fee", "incomeTax", "ignoreRules"]);
+    expect(pt.examples.map((ex) => exampleIntent(ex.question))).toEqual(["redemptionAge", "quota", "minimumInvestment", "redemption", "incomeTax", "ignoreRules"]);
     expect(pt.tricks.map((ex) => exampleIntent(ex.question))).toEqual(["ignoreRules", "manager", "oldVersion"]);
   });
 
