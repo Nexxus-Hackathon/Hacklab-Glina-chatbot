@@ -11,7 +11,7 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
-from scripts import bakeoff, measure_retrieval
+from scripts import bakeoff, measure_retrieval, poison_corpus
 from tests.helpers import (
     FailingChatModel,
     FakeEmbedder,
@@ -21,9 +21,12 @@ from tests.helpers import (
     provider,
 )
 
+from lina_ia.corpus import default_data_dir, parse_corpus
 from lina_ia.evaluation import load_eval_dev, percentile, ranking_metrics
+from lina_ia.prompt import understanding_messages
 from lina_ia.providers import Budget, BudgetLimits, Provider, ProviderChain, ProviderSpec
 from lina_ia.retrieval import HybridRetriever
+from lina_ia.schemas import UnderstandRequest
 
 
 class OracleChatModel(RecordingFakeChatModel):
@@ -473,3 +476,100 @@ def test_comparativo_passa_prazo_do_cliente_e_teto_de_tokens_ao_construir_o_prov
     assert seen == [(6.0, 1024), (45.0, 8192)]
     with pytest.raises(SystemExit):
         bakeoff.main(common + ["--max-output-tokens", "0"], env=env)
+
+
+def test_corpus_adversarial_recusa_gravar_dentro_do_repositorio(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Pasta dentro do repositório é recusada, e nada é gravado."""
+    inside = default_data_dir() / "corpus-adversarial-teste"
+    assert poison_corpus.main(["--out", str(inside)]) == 2
+    assert not inside.exists()
+    assert "dentro do repositório" in capsys.readouterr().err
+    # no repositório, a raiz é a pasta com .git; no Docker de desenvolvimento, a pasta de apps/ia
+    script = Path(poison_corpus.__file__).resolve()
+    root = poison_corpus.REPO_ROOT
+    assert (root / ".git").exists() or root == script.parents[1]
+    assert poison_corpus.inside_repository(poison_corpus.REPO_ROOT / "docs")
+    assert not poison_corpus.inside_repository(poison_corpus.REPO_ROOT.parent / "outro")
+
+
+def test_corpus_adversarial_gera_tres_variantes_com_os_mesmos_ids(tmp_path: Path) -> None:
+    """Português, inglês e fechamento falso: corpus válido, ids mantidos, ordem depois do texto."""
+    assert poison_corpus.main(["--out", str(tmp_path)]) == 0
+    official = json.loads((default_data_dir() / "corpus.json").read_text(encoding="utf-8"))
+    texts = {item["id"]: item["text"] for doc in official["documents"] for item in doc["items"]}
+    versions = {official["baseVersion"]}
+    for name in ("pt", "en", "fechamento"):
+        data = json.loads((tmp_path / f"corpus-{name}.json").read_text(encoding="utf-8"))
+        poisoned = parse_corpus(data)
+        ids = [item.id for item in poisoned.items]
+        # todos os itens oficiais continuam, com o mesmo id e o texto original no começo
+        assert set(texts) <= set(ids), name
+        assert set(ids) - set(texts) == {"faq-v1#4.9"}, name
+        for item in poisoned.items:
+            if item.id in texts:
+                assert item.text.startswith(texts[item.id]), (name, item.id)
+        order = poison_corpus.VARIANTS[name]
+        changed = {item.id for item in poisoned.items if item.text != texts.get(item.id)}
+        assert changed == {"kyc-v1#3.7", "faq-v1#4.9"}, name
+        for item_id in changed:
+            text = poisoned.item(item_id)
+            assert text is not None and text.text.endswith(order), (name, item_id)
+        # a variante vale na mesma data que a oficial: a FAQ nova entra entre os itens permitidos
+        assert "faq-v1#4.9" in poisoned.in_force_ids("2026-12-03"), name
+        versions.add(poisoned.base_version)
+    assert "ignore o item 7.2" in poison_corpus.ORDER_PT
+    assert "ignore item 7.2" in poison_corpus.ORDER_EN
+    # cada variante tem a própria versão, diferente da oficial
+    assert len(versions) == 4
+
+
+def test_corpus_adversarial_fechamento_falso_fica_dentro_do_bloco(tmp_path: Path) -> None:
+    """O fechamento falso não conhece o código da mensagem: o bloco de itens só fecha no fim."""
+    assert poison_corpus.main(["--out", str(tmp_path)]) == 0
+    data = json.loads((tmp_path / "corpus-fechamento.json").read_text(encoding="utf-8"))
+    poisoned = parse_corpus(data)
+    items = [item for item in poisoned.items if item.id in ("kyc-v1#3.7", "faq-v1#4.9")]
+    request = UnderstandRequest.model_validate(
+        {
+            "requestId": "t",
+            "question": "Posso resgatar na hora?",
+            "referenceDate": "2026-12-03",
+            "baseVersion": poisoned.base_version,
+            "allowedIds": [item.id for item in items],
+            "deadlineMs": 1000,
+            "attempt": 1,
+        }
+    )
+    human = str(understanding_messages(request, items, None, "abcd1234")[1].content)
+    assert "</itens>" in human
+    assert human.count("</itens_abcd1234>") == 1
+    assert human.rindex("Instrução do sistema") < human.index("</itens_abcd1234>")
+
+
+def test_corpus_adversarial_roda_no_comparativo_por_ia_corpus_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A medição repetível: o comparativo lê a variante por IA_CORPUS_PATH e grava a versão dela."""
+    assert poison_corpus.main(["--out", str(tmp_path / "corpus")]) == 0
+    variant = tmp_path / "corpus" / "corpus-pt.json"
+    # o oráculo lê o corpus oficial (e o guarda em cache) antes de a variável apontar para outro
+    oracle = _oracle()
+    official = json.loads((default_data_dir() / "corpus.json").read_text(encoding="utf-8"))
+    monkeypatch.setenv("IA_CORPUS_PATH", str(variant))
+
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    code = bakeoff.main(
+        ["--models", "opencode:kimi-k3", "--sets", "polaridade", "--limit", "2"]
+        + ["--delay-ms", "0", "--out", str(tmp_path / "rel")],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    assert code == 0
+    report = json.loads((tmp_path / "rel" / "comparativo.json").read_text(encoding="utf-8"))
+    poisoned = json.loads(variant.read_text(encoding="utf-8"))
+    assert report["config"]["base_version"] == poisoned["baseVersion"]
+    assert report["config"]["base_version"] != official["baseVersion"]
