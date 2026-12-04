@@ -247,7 +247,7 @@ test("IA reescreve o alerta: devolve source ai mantendo gravidade e janela sem e
   assert.equal(report.severity, "medium");
   assert.equal(report.windowMinutes, 60);
   assert.equal(client.calls.length, 1);
-  assert.equal(client.calls[0]?.deadlineMs, 3000);
+  assert.equal(client.calls[0]?.deadlineMs, 10_000);
   assert.equal(JSON.stringify(client.calls[0]).includes("198.51.100.9"), false);
   assert.equal(JSON.stringify(client.calls[0]).includes("/.env"), false, "nunca envia logs crus nem caminhos");
 });
@@ -301,7 +301,7 @@ test("IA que inventa rede ou comando -> modelo fixo: IP novo, IP completo ou com
   }
 });
 
-test("IA fora do ar -> modelo fixo: erro de rede, status failed e timeout de 3 s caem no modelo fixo", async () => {
+test("IA fora do ar -> modelo fixo: erro de rede, status failed e prazo estourado caem no modelo fixo", async () => {
   const { monitor } = monitorWith();
   monitor.record({ event: "not_found", path: "/.env", status: 404 }, "198.51.100.9");
 
@@ -533,7 +533,7 @@ test("simulação com IA: o alerta sai reescrito, com o prazo do produto, e as p
   assert.match(markdown, /- \*\*Origem:\*\* IA \(`ai`\)/);
   assert.match(report.what.join("\n"), /a API registrou 64 eventos/);
   assert.equal(client.calls.length, 1, "só a reescrita do alerta chama a IA");
-  assert.equal(client.calls[0]?.deadlineMs, 3000);
+  assert.equal(client.calls[0]?.deadlineMs, 10_000);
   assert.deepEqual(client.calls[0]?.summary.events, summary.events);
 });
 

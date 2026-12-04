@@ -19,14 +19,17 @@ import type { SecurityMonitor } from "./monitor";
  *    (`gravidade`, `what` = "O que houve", `where` = "Onde olhar", `now` = "O que fazer agora"), sem IP completo e
  *    sem texto de pergunta.
  * 2. Com `LLM_ENABLED=1` e o serviço de IA no ar, envia só o resumo estruturado + modelo fixo para `POST /v1/incident`
- *    (prazo de 3 s, cache de 5 min) e confere estritamente as frases reescritas: nenhum número fora do resumo, nenhuma
+ *    (prazo de 10 s, cache de 5 min) e confere estritamente as frases reescritas: nenhum número fora do resumo, nenhuma
  *    rede nova ou IP completo e nenhum comando inventado. Falhou qualquer etapa, devolve o modelo fixo.
  */
 
 export const INCIDENT_SERVICE = Symbol("INCIDENT_SERVICE");
 
-/** Prazo máximo da chamada à IA para reescrever o alerta (3 segundos). */
-export const INCIDENT_IA_TIMEOUT_MS = 3_000;
+/**
+ * Prazo máximo da chamada à IA para reescrever o alerta (10 segundos). Cabem duas tentativas do modelo, a segunda com
+ * o motivo da recusa da primeira. Quem lê o alerta é a pessoa de plantão, e a reescrita aceita fica 5 minutos em cache.
+ */
+export const INCIDENT_IA_TIMEOUT_MS = 10_000;
 
 /** Tempo de cache para o alerta reescrito quando o resumo não mudou (5 minutos). */
 export const INCIDENT_CACHE_TTL_MS = 5 * 60_000;

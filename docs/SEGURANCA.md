@@ -53,7 +53,7 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
 - **Abuso:**
   - limite de pedidos por IP e por minuto em cada rota que grava ou chama serviço;
   - eventos e alertas de varredura, força bruta e injeção;
-  - alerta de incidente em `GET /api/security/incident`, só com o cabeçalho `x-incident-token`: o resumo da última hora, reescrito pela IA quando ela responde em 3 s e a reescrita passa na conferência (nenhum número fora do resumo, nenhuma rede nova, nenhum comando fora da lista); no resto, o modelo fixo.
+  - alerta de incidente em `GET /api/security/incident`, só com o cabeçalho `x-incident-token`: o resumo da última hora, reescrito pela IA quando ela responde em 10 s e a reescrita passa na conferência (nenhum número fora do resumo, nenhuma rede nova, nenhum comando fora da lista); no resto, o modelo fixo.
 - **Deploy:**
   - merge na `main` não publica; a demo muda por tag `v*` ou pelo botão do workflow;
   - a chave que o GitHub usa só consegue rodar o script de deploy (comando forçado com `restrict` no `authorized_keys`), e a chave pública da máquina fica fixa no secret, para outra máquina ser recusada;
@@ -79,5 +79,8 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
     - nas 16 perguntas sobre resgate, o "sim" só apareceu nas 4 em que o gabarito é "sim"; nenhuma resposta virou "sim" onde o certo é "não" ou "ainda não";
     - o veredito mudou em 10, 7 e 8 das 65 perguntas em relação à base oficial. Duas rodadas na própria base oficial diferem em 12 das 65: a diferença das cópias adulteradas fica dentro da variação do próprio modelo, e a medida não mostra efeito da ordem plantada;
     - limite da medida: uma rodada por cópia, um modelo e uma ordem. Não prova que outro modelo ou outra ordem não seriam obedecidos; por isso a proteção continua sendo a conferência da API, e não o modelo.
-- **Alerta de incidente reescrito pela IA:** em quatro execuções seguidas da simulação contra o serviço de IA da demo (04/12/2026), duas saíram reescritas e aceitas pela conferência (`openai/gpt-oss-20b` em 0,8 s e `claude-haiku-5-5` em 2,3 s) e duas saíram pelo modelo fixo, porque a resposta não chegou no prazo de 3 s. Com a Groq no limite de requisições, quem respondeu foi o Haiku. O texto aceito fica perto do modelo fixo: o do `gpt-oss-20b` saiu igual, e o do Haiku, publicado em [`incidente-exemplo-ia.md`](incidente-exemplo-ia.md), mudou uma frase.
+- **Alerta de incidente reescrito pela IA:** medido em 04/12/2026 com a simulação contra o serviço de IA da demo, com o prazo de 10 s:
+  - em cinco execuções seguidas, as cinco saíram reescritas pelo `claude-haiku-5-5` e aceitas pela conferência, em 2,1 a 2,6 s. A Groq, primeira da cadeia, estava no limite de requisições;
+  - em outras seis, feitas um minuto antes, os dois provedores recusaram por limite de requisições e o alerta saiu pelo modelo fixo, em menos de 0,1 s;
+  - o texto aceito fica perto do modelo fixo: de nenhuma a duas das dez frases mudam (um exemplo em [`incidente-exemplo-ia.md`](incidente-exemplo-ia.md)).
 - **Contadores de limite e de alertas:** ficam na memória da API e zeram quando ela reinicia. O bloqueio automático de IP vem desligado, porque numa sala muita gente sai pelo mesmo IP.
