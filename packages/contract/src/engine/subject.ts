@@ -52,8 +52,18 @@ const NOT_SUBJECT: ReadonlySet<string> = new Set([
   "existe", "existem", "possui", "possuem", "oferece", "oferecem", "disponibiliza", "disponibilizam",
   "aqui", "ai", "la", "ca",
   "mes", "meses", "semana", "semanas",
+  // Quantidade, ordem e frequência não dizem o que se cobra: "toda vez", "no total", "só na primeira", "sempre".
+  "vez", "vezes", "total", "todo", "toda", "todos", "todas", "primeiro", "primeira", "ultimo", "ultima",
+  "sempre", "nunca", "apenas", "algo", "nada", "tudo",
 ]);
 const ADVERB = /^\w{3,}mente$/;
+
+/** Substantivo de cobrança: o nome do que se cobra vem logo depois ("taxa fixa", "taxa de administração"). */
+const CHARGE_NOUN = /^(?:taxas?|tarifas?|custos?|cobrancas?|fees?)$/;
+/** Liga o substantivo de cobrança ao nome: "taxa de administração", "tarifa do Pix". */
+const NAME_LINK: ReadonlySet<string> = new Set(["de", "da", "do", "das", "dos"]);
+/** Marca de moeda ao lado de um valor: "US$ 10", "10 dólares", "R$ 5". */
+const CURRENCY: ReadonlySet<string> = new Set(["us", "usd", "r", "dolar", "dolares", "real", "reais"]);
 
 /** Pontuação que separa trechos da pergunta. O ponto entre algarismos ("US$ 1.000", "item 2.1") não separa. */
 const CLAUSE_BREAK = /[,;:?!]+|\.(?!\d)/;
@@ -209,15 +219,75 @@ export function unknownQualifier(question: string, index: Index, timed = false):
   return qualifierWords(question, timed ? REQUEST_OPERATION : OPERATION).some((word) => !knownWord(word, index));
 }
 
+/** Os termos dos itens da Tabela de Taxas vigente: os nomes das cobranças que a base tem. */
+const feeTableTerms = new WeakMap<Index, Set<string>>();
+
+function feeTerms(index: Index): Set<string> {
+  const cached = feeTableTerms.get(index);
+  if (cached) return cached;
+  const fees = index.docs.filter((doc) => doc.title === "Taxas");
+  const found = new Set(fees.flatMap((doc) => doc.clauses.flatMap((clause) => textTerms([clause.text, ...(clause.keywords ?? [])].join(" ")))));
+  feeTableTerms.set(index, found);
+  return found;
+}
+
+/** Algarismo, número por extenso ou marca de moeda: parte de um valor ("US$ 10", "dez dólares", "1,2"). */
+function valueWord(word: string): boolean {
+  return /^\d/.test(word) || CURRENCY.has(word) || parseNumberWords([word]) !== undefined;
+}
+
+/**
+ * O trecho nomeia uma cobrança da base: logo depois de "taxa", "tarifa", "custo" ou "cobrança" vem um nome da Tabela de
+ * Taxas ("taxa fixa", "taxa de administração", "tarifa do Pix") ou o valor dela ("a taxa de US$ 10 é cobrada...").
+ * Depois de um valor, "de" abre outro nome, que também tem de ser da tabela ("taxa de 10% de corretagem" não é).
+ * Aí a pergunta é sobre uma cobrança que a base tem, e o resto da frase ("em toda aquisição ou só na primeira?",
+ * "é cobrada à parte?", "meu assessor disse que...") diz como ela se aplica, não outra coisa cobrada.
+ * Outra cobrança no mesmo trecho com nome que não é da tabela ("taxa de custódia da taxa fixa") desfaz isso.
+ */
+function namesBaseCharge(clause: string, index: Index): boolean {
+  const words = tokenize(clause);
+  const names = feeTerms(index);
+  let named = false;
+  for (const [at, word] of words.entries()) {
+    if (!CHARGE_NOUN.test(word)) continue;
+    let next = at + 1;
+    const skipLink = (): void => {
+      if (NAME_LINK.has(words[next] ?? "")) next++;
+      while (DETERMINER.has(words[next] ?? "")) next++;
+    };
+    skipLink();
+    let value = false;
+    while (next < words.length && valueWord(words[next] ?? "")) {
+      value = true;
+      next++;
+    }
+    if (value) {
+      // Valor sem "de" depois: o valor é o que identifica a cobrança.
+      if (!NAME_LINK.has(words[next] ?? "")) {
+        named = true;
+        continue;
+      }
+      skipLink();
+    }
+    // Palavra sem termo (verbo auxiliar, preposição) não é nome: "a taxa é...", "a taxa para...".
+    const nameTerms = terms(words[next] ?? "");
+    if (nameTerms.length === 0) continue;
+    if (!nameTerms.some((term) => names.has(term))) return false;
+    named = true;
+  }
+  return named;
+}
+
 /**
  * Algum trecho de cobrança ou de existência tem, no assunto, palavra que nenhum item vigente usa nem o glossário
- * conhece. A resposta é "não sei", sem item.
+ * conhece. A resposta é "não sei", sem item. Trecho que nomeia uma cobrança da base não conta: palavra de fora ali é
+ * do resto da frase, e a pergunta segue para a busca e para a IA, que ainda têm de citar item que nomeie o assunto.
  */
 export function unknownSubject(question: string, index: Index): boolean {
   return question
     .split(CLAUSE_BREAK)
     .filter((clause) => asksCharge(clause) || EXISTENCE.test(normalize(clause)))
-    .some((clause) => subjectTerms(clause).some((term) => unknownTerm(term, index)));
+    .some((clause) => !namesBaseCharge(clause, index) && subjectTerms(clause).some((term) => unknownTerm(term, index)));
 }
 
 /**
