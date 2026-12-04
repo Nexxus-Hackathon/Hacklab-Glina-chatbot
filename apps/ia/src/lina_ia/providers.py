@@ -1,8 +1,9 @@
 """A cadeia de provedores de modelo: Groq, Cloudflare Workers AI e Anthropic, na ordem configurada.
 
 `IA_PROVIDERS` diz a ordem, como "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b". Vazio,
-vale Groq e depois Cloudflare, cada um só se as chaves dele existirem. A Anthropic só entra quando
-aparece em `IA_PROVIDERS`.
+vale Groq e depois Cloudflare, cada um só se as chaves dele existirem. A Anthropic e o Ollama
+(modelo aberto rodando numa máquina, em `OLLAMA_BASE_URL`) só entram quando aparecem em
+`IA_PROVIDERS`.
 
 Cada provedor tem um orçamento no processo (pedidos por minuto e por dia, tokens por minuto), no
 máximo 2 chamadas ao mesmo tempo e o prazo que sobra do pedido. 429, erro 5xx, prazo estourado,
@@ -12,6 +13,7 @@ As chaves só vêm de variável de ambiente e nunca vão para o log: o log leva 
 status e a classe do erro, nunca a mensagem dele.
 """
 
+import copy
 import logging
 import os
 import threading
@@ -24,13 +26,16 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.runnables import Runnable
+
+from lina_ia.schemas import MAX_ITEMS
 
 logger = logging.getLogger(__name__)
 
 PROVIDERS_ENV = "IA_PROVIDERS"
-KNOWN_PROVIDERS = ("groq", "cloudflare", "anthropic")
+KNOWN_PROVIDERS = ("groq", "cloudflare", "anthropic", "ollama")
 # Provedores aceitos só no comparativo de modelos: os termos não permitem servir aplicação pública.
 EVAL_PROVIDERS = ("opencode",)
 OPENCODE_DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
@@ -40,7 +45,10 @@ DEFAULT_MODELS: dict[str, str] = {
     "groq": "openai/gpt-oss-20b",
     "cloudflare": "@cf/openai/gpt-oss-20b",
     "anthropic": "claude-haiku-5-5",
+    "ollama": "qwen3:4b",
 }
+OLLAMA_URL_ENV = "OLLAMA_BASE_URL"
+OLLAMA_DEFAULT_URL = "http://localhost:11434"
 # Modelos da Groq com `json_schema` estrito (decodificação restrita ao esquema). Os outros recebem
 # `json_object`.
 GROQ_STRICT_MODELS = frozenset({"openai/gpt-oss-20b", "openai/gpt-oss-120b"})
@@ -136,6 +144,7 @@ DEFAULT_LIMITS: dict[str, BudgetLimits] = {
     "cloudflare": BudgetLimits(rpm=60, rpd=200, tpm=None),
     "anthropic": BudgetLimits(rpm=50, rpd=None, tpm=50000),
     "opencode": BudgetLimits(),
+    "ollama": BudgetLimits(),
 }
 
 
@@ -436,11 +445,120 @@ def _anthropic(
     return Provider(spec, model, budget=Budget(limits_from_env("anthropic", env)), binder=bind)
 
 
+_OLLAMA_ROLES = {"system": "system", "human": "user", "ai": "assistant"}
+
+
+class OllamaChat(BaseChatModel):
+    """Cliente fino da API nativa do Ollama (`/api/chat`), sem dependência nova.
+
+    O endpoint compatível com OpenAI não aplica o esquema antes do raciocínio dos modelos que pensam
+    (o qwen3 gasta os tokens pensando e devolve texto vazio). A API nativa aceita `format` com o
+    esquema JSON, restringe a geração a ele e, com `think: false`, responde direto.
+    """
+
+    model: str
+    base_url: str
+    timeout_s: float
+    max_tokens: int
+
+    @property
+    def _llm_type(self) -> str:
+        return "ollama-native"
+
+    def payload(self, messages: list[BaseMessage], schema: object = None) -> dict[str, Any]:
+        """O corpo do pedido: temperatura 0, sem raciocínio, teto de saída e o esquema."""
+        body: dict[str, Any] = {
+            "model": self.model,
+            "stream": False,
+            "think": False,
+            "options": {"temperature": 0, "num_predict": self.max_tokens},
+            "messages": [
+                {"role": _OLLAMA_ROLES.get(m.type, "user"), "content": extract_text(m.content)}
+                for m in messages
+            ],
+        }
+        if schema:
+            body["format"] = schema
+        return body
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: Any = None,
+        **kwargs: Any,
+    ) -> ChatResult:
+        import httpx
+
+        body = self.payload(messages, kwargs.get("format"))
+        response = httpx.post(f"{self.base_url}/api/chat", json=body, timeout=self.timeout_s)
+        response.raise_for_status()
+        return ollama_result(response.json())
+
+
+def ollama_result(data: Mapping[str, Any]) -> ChatResult:
+    """A resposta do `/api/chat` como mensagem do LangChain, com os tokens de entrada e saída."""
+    tokens_in = int(data.get("prompt_eval_count") or 0)
+    tokens_out = int(data.get("eval_count") or 0)
+    message = data.get("message") or {}
+    content = message.get("content", "") if isinstance(message, Mapping) else ""
+    return ChatResult(
+        generations=[
+            ChatGeneration(
+                message=AIMessage(
+                    content=str(content),
+                    usage_metadata={
+                        "input_tokens": tokens_in,
+                        "output_tokens": tokens_out,
+                        "total_tokens": tokens_in + tokens_out,
+                    },
+                )
+            )
+        ]
+    )
+
+
+def ollama_schema(fmt: OutputFormat) -> dict[str, Any]:
+    """O esquema simples, com o teto de itens do contrato quando o formato tem lista de itens.
+
+    Com o esquema estrito, que exige toda chave, os modelos pequenos preenchem a evidência de número
+    que a pergunta não tem com trecho vazio, e a conferência recusa a resposta inteira. O teto de
+    itens entra no esquema porque o Ollama restringe a geração a ele.
+    """
+    schema = copy.deepcopy(fmt.plain_schema)
+    items = schema.get("properties", {}).get("items")
+    if isinstance(items, dict) and items.get("type") == "array":
+        items["maxItems"] = MAX_ITEMS
+    return schema
+
+
+def _ollama(
+    spec: ProviderSpec,
+    env: Mapping[str, str],
+    *,
+    client_timeout_s: float = CLIENT_TIMEOUT_S,
+    max_output_tokens: int = MAX_OUTPUT_TOKENS,
+) -> Provider:
+    base_url = env.get(OLLAMA_URL_ENV, "").strip() or OLLAMA_DEFAULT_URL
+    model = OllamaChat(
+        model=spec.model,
+        base_url=base_url.rstrip("/"),
+        timeout_s=client_timeout_s,
+        max_tokens=max_output_tokens,
+    )
+
+    def bind(chat: BaseChatModel, fmt: OutputFormat) -> Runnable[Any, Any]:
+        return chat.bind(format=ollama_schema(fmt))
+
+    return Provider(spec, model, budget=Budget(limits_from_env("ollama", env)), binder=bind)
+
+
 _BUILDERS: dict[str, Callable[..., Provider]] = {
     "groq": _groq,
     "cloudflare": _cloudflare,
     "anthropic": _anthropic,
     "opencode": _opencode,
+    "ollama": _ollama,
 }
 
 

@@ -53,6 +53,8 @@ services:
     command: sh -c "uv sync && uv run uvicorn --factory lina_ia.app:create_app --host 0.0.0.0 --port 8000 --reload"
     environment:
       IA_PROVIDERS: ${IA_PROVIDERS:-}
+      # Endereço do Ollama (modelo aberto rodando fora do contêiner), para ollama:<modelo> em IA_PROVIDERS.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}

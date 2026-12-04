@@ -12,7 +12,7 @@ O modelo nunca escreve texto de resposta: a API confere tudo de novo e monta a r
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, TypedDict
 
@@ -97,6 +97,44 @@ def drop_nulls(payload: object) -> object:
     return out
 
 
+def drop_document_operands(payload: object, question: str, item_texts: Sequence[str]) -> object:
+    """Tira o número que o modelo copiou de um item, e não da pergunta, com a evidência dele.
+
+    O prompt pede só números da própria pergunta. Quando o trecho da evidência não está na pergunta
+    mas está literalmente num dos candidatos, o número é do documento (o prazo de 30 dias, a taxa
+    de US$ 10): sai da resposta, que segue para a conferência sem ele. Sem operando, a API cita o
+    item como ele é e não faz conta. Trecho que não está nem na pergunta nem num candidato continua
+    reprovando a resposta.
+    """
+    if not isinstance(payload, dict):
+        return payload
+    evidence = payload.get("evidence")
+    if not isinstance(evidence, dict):
+        return payload
+    copied = [
+        name
+        for name, entry in evidence.items()
+        if isinstance(entry, dict)
+        and isinstance(entry.get("span"), str)
+        and entry["span"].strip()
+        and not span_in_question(entry["span"], question)
+        and any(span_in_question(entry["span"], text) for text in item_texts)
+    ]
+    if not copied:
+        return payload
+    out: dict[str, Any] = dict(payload)
+    for key in _OPTIONAL_KEYS:
+        value = out.get(key)
+        if not isinstance(value, dict):
+            continue
+        kept = {name: entry for name, entry in value.items() if name not in copied}
+        if kept:
+            out[key] = kept
+        else:
+            del out[key]
+    return out
+
+
 def parse_json_object(raw: str) -> object:
     """O JSON da resposta. Aceita a resposta inteira entre cercas de markdown, nada além disso."""
     text = raw.strip()
@@ -111,8 +149,13 @@ def validate_output(
     raw_output: str | None,
     candidates: list[RetrievalItem],
     question: str,
+    item_texts: Sequence[str] = (),
 ) -> tuple[LlmUnderstanding | None, str, str | None]:
-    """Valida o JSON, os ids entre os candidatos e cada número contra o trecho da pergunta."""
+    """Valida o JSON, os ids entre os candidatos e cada número contra o trecho da pergunta.
+
+    `item_texts` são os textos dos candidatos: número copiado de um deles sai antes da conferência
+    (`drop_document_operands`).
+    """
     text = (raw_output or "").strip()
     if not text:
         return None, "invalid_json", "Resposta vazia do modelo; era esperado um JSON válido."
@@ -123,7 +166,8 @@ def validate_output(
         return None, "invalid_json", f"JSON inválido na resposta do modelo: {exc.msg}."
 
     try:
-        parsed = LlmUnderstanding.model_validate(drop_nulls(payload))
+        cleaned = drop_document_operands(drop_nulls(payload), question, item_texts)
+        parsed = LlmUnderstanding.model_validate(cleaned)
     except ValidationError as exc:
         first = exc.errors()[0]
         where = ".".join(str(part) for part in first.get("loc", ()))
@@ -228,7 +272,10 @@ def build_understanding_graph(
         if state["failure_reason"] is not None:
             return {}
         parsed, check_status, reason = validate_output(
-            state["raw_output"], state["candidates"], state["request"].question
+            state["raw_output"],
+            state["candidates"],
+            state["request"].question,
+            [item.text for item in state["candidate_items"]],
         )
         tried = list(state["tried"])
         label = f"{state['provider_name']}:{state['model_name']}"
