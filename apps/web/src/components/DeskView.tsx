@@ -11,7 +11,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { DESK_LINA_MAX, deskFit, deskLinaSize } from "../lib/layout";
+import { DESK_LINA_MAX, deskFit, deskFitMax, deskLinaMax, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -71,9 +71,10 @@ export function DeskView({
     const last = column?.lastElementChild;
     if (!column || !frame || !last) return;
     const content = last.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop;
-    setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight)));
+    setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight), deskLinaMax(window.innerWidth)));
   }, []);
-  // a resposta encolhe para caber na mesa sem rolar: procura a maior escala em que cabe, medindo a cada tentativa
+  // a resposta encolhe para caber na mesa sem rolar e, em mesa larga, cresce para ocupá-la: procura a maior escala
+  // em que cabe, medindo a cada tentativa
   const deskRef = useRef<HTMLDivElement>(null);
   const fitDesk = useCallback(() => {
     const desk = deskRef.current;
@@ -82,7 +83,7 @@ export function DeskView({
       desk.style.setProperty("--fit", String(scale));
       return desk.scrollHeight <= desk.clientHeight;
     };
-    desk.style.setProperty("--fit", String(deskFit(fits)));
+    desk.style.setProperty("--fit", String(deskFit(fits, deskFitMax(desk.clientWidth))));
   }, []);
   const fitAll = useCallback(() => {
     fitLina();
@@ -93,6 +94,13 @@ export function DeskView({
     window.addEventListener("resize", fitAll);
     return () => window.removeEventListener("resize", fitAll);
   }, [fitAll]);
+  // folha que ainda está caindo na mesa conta na altura medida: mede de novo quando cada animação termina
+  useEffect(() => {
+    const desk = deskRef.current;
+    if (!desk) return;
+    desk.addEventListener("animationend", fitDesk);
+    return () => desk.removeEventListener("animationend", fitDesk);
+  }, [fitDesk]);
   const [historyOpen, setHistoryOpen] = useState(false);
   // o documento aberto para leitura por cima da mesa (uma pasta clicada, ou "Ver no documento inteiro" numa folha)
   const [reader, setReader] = useState<ReaderTarget | null>(null);
@@ -164,20 +172,25 @@ export function DeskView({
     if (speakingId && speakingId !== onDesk) stopSpeaking();
   }, [onDesk, speakingId, stopSpeaking]);
 
+  // o botão aparece em dois lugares, um de cada vez (styles.css): no pé da coluna da Lina e, em janela baixa, no cabeçalho
+  const trickToggle = (
+    <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
+      <ShieldIcon />
+      {conv.trick ? t.trickOff : t.trickOn}
+    </button>
+  );
+
   return (
     <div className="desk-page">
       <header className="desk-page__header">
         <div className="desk-page__brand">
           <span className="brand">{t.appName}</span>
-          {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">· {t.deskSubtitle}</span>}
+          {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">{t.deskSubtitle}</span>}
         </div>
         <div className="desk-page__actions">
           {/* em janela baixa as perguntas de exemplo sobem para cá, e a linha acima do campo some (styles.css) */}
           <Pills className="desk-page__try" examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
-          <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
-            <ShieldIcon />
-            {conv.trick ? t.trickOff : t.trickOn}
-          </button>
+          {trickToggle}
         </div>
       </header>
 
@@ -209,6 +222,7 @@ export function DeskView({
             />
           </div>
           <GabaritoCard gab={gab} />
+          {trickToggle}
         </section>
 
         <div className="desk-col">
