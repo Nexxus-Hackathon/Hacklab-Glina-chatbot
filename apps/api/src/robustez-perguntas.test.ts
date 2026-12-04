@@ -122,3 +122,29 @@ test("Mês e ano de duração: pede o número de dias ou a data", async () => {
   assert.deepEqual(refs(ask("A taxa de administração é de quanto ao ano?")), ["taxas-v1#2.5"]);
   assert.notEqual(reason("O cadastro precisa ser atualizado a cada 2 anos?"), "vague-date");
 });
+
+// --- d. Conta de cotas --------------------------------------------------------------------------------------------
+
+test("Conta de cotas sem os dois valores em dólar: pede os valores", async () => {
+  for (const question of ["Quantas cotas compro com 1980 dólares com cota de 10?", "calcula pra mim quantas cotas eu consigo comprar", "Quantas cotas compro com US$ 1.000?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.equal(answer.text, "Para fazer a conta, preciso de dois valores em dólar (US$): quanto você vai aplicar e o preço da cota.", question);
+    assert.deepEqual(refs(answer).slice(0, 2), ["regulamento-v2#5.1", "taxas-v1#2.1"], question);
+    assert.equal(answer.calculation, undefined, question);
+    assert.equal((await viaRoute(question)).handoff, undefined, question);
+  }
+});
+
+test("Conta de cotas em reais: lacuna de câmbio", () => {
+  for (const question of ["Converto R$ 1980 e a cota vale US$ 10, quantas compro?", "Quantas cotas compro com R$ 5.000?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(answer.text, "Os documentos não definem câmbio nem spread.", question);
+    assert.equal(answer.basis?.section, "2.1", question);
+    assert.deepEqual(answer.citations, [], question);
+  }
+  // com os dois valores em dólar, a conta continua; sem pedir quantidade, a busca responde
+  assert.equal(ask("Quantas cotas compro com US$ 500 e cota a US$ 20?").text, "A conta dá 24,5 cotas: (500 - 10) / 20.");
+  assert.deepEqual(refs(ask("Em que moeda é informado o valor da cota?")), ["regulamento-v2#5.4"]);
+});

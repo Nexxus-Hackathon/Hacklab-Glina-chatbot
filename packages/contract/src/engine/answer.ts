@@ -1,7 +1,7 @@
 import { baseVersionOf } from "../base-version";
 import { addDays, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parsePeriod, parseQuestionDate, todayIn } from "../dates";
 import { TODAY } from "../engine";
-import { documentTexts } from "../fixtures/documents";
+import { GAPS, documentTexts } from "../fixtures/documents";
 import type { Gap } from "../fixtures/documents";
 import type { Answer, AnswerConflict, AnswerMeta, Citation, Divergence, SourceDocument, TimelineStep } from "../types";
 import { isIsoDate } from "../validate";
@@ -468,6 +468,7 @@ export type Decision =
   | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
   | { kind: "priority"; cited: Located; explanation: Explanation }
   | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
+  | { kind: "quota-values"; fee: FeeItem; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
 
 function bestOf(hit: Hit | undefined, termCount: number): Explanation["best"] {
@@ -567,6 +568,18 @@ export function decide(question: string, ctx: Context): Decision {
   const fee = quota ? feeItem(ctx.search) : undefined;
   if (quota && fee) {
     return { kind: "quota", fee, amountUsd: quota.amountUsd.value, quotaPrice: quota.quotaPrice.value, explanation: explanation("quota", queryTerms) };
+  }
+
+  // Pede a quantidade de cotas, mas a conta não fecha. Em reais, falta o câmbio, que os documentos não definem: é a
+  // lacuna de câmbio. Sem os dois valores em dólar, a resposta pede os valores e mostra como a conta é feita. Com
+  // dois valores em dólar sem dizer qual é o preço da cota, segue como antes (a busca, e a recusa do exemplo 2.2).
+  if (!quota && asksQuotaCount(q)) {
+    const exchange = BRL_AMOUNT.test(q) ? GAPS.find((g) => g.id === "exchangeRate") : undefined;
+    if (exchange) return { kind: "gap", gap: exchange, explanation: explanation("gap", queryTerms) };
+    const missing = feeItem(ctx.search);
+    if (missing && !isUnresolvedQuotaQuestion(question) && (/\d/.test(q) || PURCHASE.test(q))) {
+      return { kind: "quota-values", fee: missing, explanation: explanation("quota", queryTerms) };
+    }
   }
 
   // Qual documento vale quando eles se contradizem: o item 9.1 do regulamento vigente na data. Regra fechada, porque a
@@ -689,6 +702,23 @@ export function itemAnswer(
 /** A nota de quando a busca chegou ao item oficial pela pergunta da FAQ. */
 export const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref ? `Também está na FAQ, pergunta ${hit.clause.section}.` : undefined);
 
+/** Pedido de quantidade de cotas sem os dois valores em dólar. */
+export const QUOTA_VALUES_TEXT = "Para fazer a conta, preciso de dois valores em dólar (US$): quanto você vai aplicar e o preço da cota.";
+
+/**
+ * A pergunta pede quantas cotas: fala de cota e de quantidade ("quantas", "how many"). "Quantos dias" e "quantos
+ * documentos" são outra quantidade, e "posso comprar cotas por boleto?" não pede quantidade.
+ */
+const QUOTA_WORD = /\bcotas?\b/;
+const QUOTA_QUANTITY = /\bquant[ao]s\b(?!\s+(?:dias?|semanas?|meses|anos?|horas?|vezes|documentos?|por cento)\b)|\bhow many\b/;
+export function asksQuotaCount(q: string): boolean {
+  return QUOTA_WORD.test(q) && QUOTA_QUANTITY.test(q);
+}
+/** Valor em reais na pergunta (texto normalizado). */
+const BRL_AMOUNT = /r\$\s*\d|\d\s*reais\b|\bem reais\b/;
+/** Quem pergunta quer comprar ou fazer a conta, mesmo sem número: "calcula quantas cotas eu consigo comprar". */
+const PURCHASE = /\b(compr\w*|adquir\w*|apliq\w*|aplic\w*|invest\w*|calcul\w*|conta)\b/;
+
 /** As premissas da conta de cotas: o que é suposição da conta, e não regra escrita no documento. */
 export const QUOTA_NOTE = "A taxa fixa sai uma vez do saldo em dólares, e o preço da cota é o que você informou.";
 
@@ -760,6 +790,17 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
 
     case "quota":
       return quotaAnswer(ctx, base, decision.fee, decision.amountUsd, decision.quotaPrice) ?? abstainedAnswer(base);
+
+    case "quota-values": {
+      // O item que diz como a conta é feita vem primeiro, com a taxa fixa junto; o texto pede os dois valores.
+      const { fee } = decision;
+      const main = fee.quotaDay ?? fee.item;
+      const answer = itemAnswer(ctx, base, main, { extra: [fee.item] });
+      answer.text = QUOTA_VALUES_TEXT;
+      const note = joinNotes(versionNote(ctx, main), main.clause.plain);
+      if (note !== undefined) answer.note = note;
+      return answer;
+    }
 
     case "previous-deadline": {
       // A decisão já viu que o número é o prazo da versão anterior: a resposta diz isso, mesmo sem marca de prazo.
