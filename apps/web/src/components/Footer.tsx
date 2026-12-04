@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Lang } from "@app/contract";
 import { API_MODE, api } from "../api";
@@ -5,54 +6,116 @@ import { useI18n } from "../i18n";
 
 const LANGS: Lang[] = ["pt", "en"];
 
+/**
 /** Diz de onde a tela está tirando os dados: é a primeira coisa a olhar quando algo parece errado na demo. */
 function StatusBadge() {
   const { t } = useI18n();
   const health = useQuery({ queryKey: ["health"], queryFn: api.getHealth, refetchInterval: 30_000 });
 
-  if (API_MODE === "mock") return <span className="badge">{t.modeMock}</span>;
-  if (health.isError) return <span className="badge badge--bad" role="status">{t.healthDown}</span>;
-  if (!health.data) return <span className="badge">{t.modeHttp}</span>;
+  const mock = API_MODE === "mock";
+  const text = mock ? t.modeMock : health.isError ? t.healthDown : !health.data ? t.modeHttp : `${t.modeHttp} · ${health.data.data === "postgres" ? t.storePostgres : t.storeMemory}`;
+  const state = mock || (!health.isError && !health.data) ? "" : health.isError ? " badge--bad" : " badge--ok";
   return (
-    <span className="badge badge--ok" role="status">
-      {t.modeHttp} · {health.data.data === "postgres" ? t.storePostgres : t.storeMemory}
+    <span className={`badge${state}`} role={state ? "status" : undefined}>
+      {text}
     </span>
   );
 }
 
-/**
- * O rodapé: o aviso de que tudo é fictício, o placar do gabarito (na conversa), o "Colocar no seu site" (fora de um
- * iframe), de onde vêm os dados e o idioma.
- */
-export function Footer({ compact = false, onGabarito, onEmbed }: { compact?: boolean; onGabarito?: () => void; onEmbed?: () => void }) {
+function LangToggle() {
   const { t, lang, setLang } = useI18n();
   return (
-    <footer className={`footer${compact ? " footer--compact" : ""}`}>
+    <span className="lang" role="group" aria-label={t.languageGroup}>
+      {LANGS.map((code) => (
+        <button key={code} type="button" className={`lang__option${code === lang ? " lang__option--active" : ""}`} aria-pressed={code === lang} onClick={() => setLang(code)}>
+          {code.toUpperCase()}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** O rodapé da mesa: o aviso de que tudo é fictício, o "Colocar no seu site" (fora de um iframe), de onde vêm os dados e o idioma. */
+export function Footer({ onEmbed }: { onEmbed?: () => void }) {
+  const { t } = useI18n();
+  return (
+    <footer className="footer">
       <span className="footer__disclaimer">{t.disclaimer}</span>
-      {(onGabarito || onEmbed) && (
+      {onEmbed && (
         <span className="footer__links">
-          {onGabarito && (
-            <button type="button" className="link footer__link" onClick={onGabarito}>
-              {t.gabaritoTitle}
-            </button>
-          )}
-          {onEmbed && (
-            <button type="button" className="link footer__link" onClick={onEmbed}>
-              {t.embedLink}
-            </button>
-          )}
+          <button type="button" className="link footer__link" onClick={onEmbed}>
+            {t.embedLink}
+          </button>
         </span>
       )}
       <span className="footer__tools">
         <StatusBadge />
-        <span className="lang" role="group" aria-label={t.languageGroup}>
-          {LANGS.map((code) => (
-            <button key={code} type="button" className={`lang__option${code === lang ? " lang__option--active" : ""}`} aria-pressed={code === lang} onClick={() => setLang(code)}>
-              {code.toUpperCase()}
-            </button>
-          ))}
-        </span>
+        <LangToggle />
       </span>
     </footer>
+  );
+}
+
+/**
+ * OS TRÊS PONTINHOS do cabeçalho da conversa, que não tem rodapé: o placar do gabarito, o "Colocar no seu site"
+ * (fora de um iframe), o idioma, de onde vêm os dados e o aviso de que tudo é fictício. Fecha com Esc, com um toque
+ * fora ou depois de escolher um item.
+ */
+export function MoreMenu({ onGabarito, onEmbed }: { onGabarito: () => void; onEmbed?: () => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    const onDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+
+  const pick = (action: () => void) => () => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <div className="more" ref={root}>
+      <button type="button" className="icon-button" aria-label={t.more} aria-expanded={open} aria-controls="more-panel" onClick={() => setOpen((was) => !was)}>
+        <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="5" cy="12" r="1.8" />
+          <circle cx="12" cy="12" r="1.8" />
+          <circle cx="19" cy="12" r="1.8" />
+        </svg>
+      </button>
+      {open && (
+        <div id="more-panel" className="more__panel">
+          <button type="button" className="more__item" onClick={pick(onGabarito)}>
+            {t.gabaritoTitle}
+          </button>
+          {onEmbed && (
+            <button type="button" className="more__item" onClick={pick(onEmbed)}>
+              {t.embedLink}
+            </button>
+          )}
+          <div className="more__row">
+            <span>{t.languageGroup}</span>
+            <LangToggle />
+          </div>
+          <div className="more__row">
+            <StatusBadge />
+          </div>
+          <p className="more__note">{t.disclaimer}</p>
+        </div>
+      )}
+    </div>
   );
 }
