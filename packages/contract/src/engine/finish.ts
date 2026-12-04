@@ -4,6 +4,7 @@ import type { Answer } from "../types";
 import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, searchTextOf, viaFaqNote } from "./answer";
 import type { DayReply, ExplainReason, Prepared } from "./answer";
 import { locateInForce, refOf } from "./corpus";
+import { parseDayCondition } from "./days";
 import type { Located } from "./corpus";
 import { operandValue, spanInQuestion } from "./operands";
 import { feeItem, parseQuotaQuestion } from "./quota";
@@ -22,9 +23,12 @@ import { namesCharge, namesQualifier } from "./subject";
  * - o veredito não bate com a conta do código (dias ou cotas);
  * - a IA diz que há conflito em itens que a base não marca como divergentes;
  * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts);
- * - a pergunta diz a forma do pedido ("em dólar", "por Pix") e o item escolhido não a nomeia (`namesQualifier`).
+ * - a pergunta diz a forma do pedido ("em dólar", "por Pix") e o item escolhido não a nomeia (`namesQualifier`),
+ *   fora da pergunta com prazo em dias, que é da conta.
  *
- * Citação extra que não nomeia o assunto da cobrança ou a forma do pedido sai da resposta.
+ * Em pergunta de cobrança, citação extra que não nomeia nada do assunto sai da resposta. Citação extra não precisa
+ * nomear a forma do pedido: ela completa o item principal ("Envio o valor em reais: como funciona a conta das cotas?"
+ * cita a conversão e a fórmula).
  */
 
 export type Finished =
@@ -146,7 +150,9 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const asked = searchTextOf(prepared);
   if (!namesCharge(asked, [first, main])) return reject(CHARGE_FEEDBACK);
-  if (!namesQualifier(asked, [first, main])) return reject(QUALIFIER_FEEDBACK);
+  // Pergunta com prazo em dias é da conta: "em reais" ou "em cotas" ali não é forma que o 7.2 precise nomear.
+  const dayQuestion = operands.days !== undefined || parseDayCondition(prepared.question, { bareAge: true }) !== undefined;
+  if (!dayQuestion && !namesQualifier(asked, [first, main])) return reject(QUALIFIER_FEEDBACK);
 
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {
@@ -158,7 +164,7 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const extra = rest
     .map((item) => official(prepared, item))
-    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && namesCharge(asked, [item]) && namesQualifier(asked, [item]));
+    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && namesCharge(asked, [item]));
   const viaFaq = viaFaqNote(first);
   return done(itemAnswer(ctx, base, main, day ? { day, viaFaq, extra } : { viaFaq, extra }), "match");
 }
