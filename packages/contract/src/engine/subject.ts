@@ -279,6 +279,49 @@ function namesBaseCharge(clause: string, index: Index): boolean {
 }
 
 /**
+ * NOME DE CLIENTE PARA UMA COBRANÇA DA BASE. Quem pergunta nem sempre usa o nome da Tabela de Taxas: "uma parte do
+ * lucro" é a taxa de performance, "criar cadastro" é a abertura de conta, "mensalidade da conta" é a manutenção de
+ * conta. Só vale em trecho de cobrança ou de existência que ainda não nomeia uma cobrança da base: "Quanto rende o
+ * fundo?" não é pergunta de taxa, e "a taxa de administração incide sobre o rendimento?" já diz qual cobrança é.
+ * Cada nome troca para palavras que a Tabela de Taxas usa; a busca, o filtro de assunto e a conferência da IA veem a
+ * mesma troca (`customerChargeText`).
+ */
+const CUSTOMER_CHARGE_NAMES: readonly { pattern: RegExp; base: string; when?: RegExp }[] = [
+  // parte, percentual ou comissão sobre o ganho: a taxa de performance
+  {
+    pattern: /\b(?:(?:uma|a)\s+)?(?:parte|percentual|porcentagem|fatia|comissao)\s+(?:do|dos|sobre\s+o|sobre\s+os|no|nos)\s+(?:meu\s+|meus\s+)?(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b/g,
+    base: "taxa de performance",
+  },
+  { pattern: /\bsobre\s+(?:o\s+|os\s+)?(?:meu\s+|meus\s+)?(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b/g, base: "de performance" },
+  // criar ou abrir o cadastro ou a conta, e fazer o cadastro: a abertura de conta. "Fazer a conta" é calcular.
+  {
+    pattern: /\b(?:(?:criar|crio|cria|abrir|abro|abre)\s+(?:(?:o|a|um|uma|meu|minha)\s+)?(?:cadastro|conta)|(?:fazer|faco|faz)\s+(?:(?:o|um|meu)\s+)?cadastro)\b/g,
+    base: "abertura de conta",
+  },
+  // mensalidade de quem já tem conta: a manutenção de conta. Sem "conta" no trecho ("mensalidade do aplicativo"),
+  // fica só o sinônimo da busca, e o resto do trecho ainda é conferido.
+  { pattern: /\b(?:uma\s+|alguma\s+|a\s+)?mensalidades?\b/g, base: "taxa de manutencao", when: /\bconta\b/ },
+];
+
+/** A pergunta com os nomes de cliente de cobrança trocados pelos da Tabela de Taxas, trecho a trecho. */
+export function customerChargeText(text: string, index: Index): string {
+  const parts = normalize(text).split(/([,;:?!]+|\.(?!\d))/);
+  let changed = false;
+  const out = parts.map((part, at) => {
+    // os separadores ficam nas posições ímpares
+    if (at % 2 === 1 || !(asksCharge(part) || EXISTENCE.test(part)) || namesBaseCharge(part, index)) return part;
+    let clause = part;
+    for (const { pattern, base, when } of CUSTOMER_CHARGE_NAMES) {
+      if (when && !when.test(clause)) continue;
+      clause = clause.replace(pattern, ` ${base} `);
+    }
+    if (clause !== part) changed = true;
+    return clause;
+  });
+  return changed ? out.join("") : text;
+}
+
+/**
  * Algum trecho de cobrança ou de existência tem, no assunto, palavra que nenhum item vigente usa nem o glossário
  * conhece. A resposta é "não sei", sem item. Trecho que nomeia uma cobrança da base não conta: palavra de fora ali é
  * do resto da frase, e a pergunta segue para a busca e para a IA, que ainda têm de citar item que nomeie o assunto.

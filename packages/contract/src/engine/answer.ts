@@ -22,7 +22,7 @@ import {
 } from "./corpus";
 import type { Hit, Index, Located } from "./corpus";
 import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
-import { namesCharge, namesQualifier, unknownQualifier, unknownSubject } from "./subject";
+import { customerChargeText, namesCharge, namesQualifier, unknownQualifier, unknownSubject } from "./subject";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
@@ -154,6 +154,14 @@ export function sameDocumentsIn(corpus: readonly SourceDocument[], from: string,
 /** A pergunta como a busca a vê: sem o mês ou ano sem dia, que já virou a data da pergunta. */
 export function searchQuestionOf(ctx: Context, question: string): string {
   return ctx.dateSpan === undefined ? question : normalize(question).replace(ctx.dateSpan, " ");
+}
+
+/**
+ * A pergunta como a busca, o filtro de assunto e a conferência da IA a veem: sem o mês ou ano sem dia, com semana e
+ * quinzena em dias e com o nome de cliente de cada cobrança trocado pelo da Tabela de Taxas (subject.ts).
+ */
+function searchTextFor(ctx: Context, question: string): string {
+  return customerChargeText(daySearchQuestion(searchQuestionOf(ctx, question)), ctx.search);
 }
 
 /** Mês ou ano sem dia que atravessa uma troca de documentos: a resposta pede o dia. */
@@ -859,7 +867,7 @@ export function decide(question: string, ctx: Context): Decision {
     if (focus !== null) return { kind: "what-changed", changes, focus, explanation: reasoned };
   }
 
-  const searchText = daySearchQuestion(searchQuestionOf(ctx, question));
+  const searchText = searchTextFor(ctx, question);
   const searchTerms = terms(searchText);
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
   // Cobrança ou existência de coisa que nenhum item vigente nomeia ("taxa de corretagem", "vocês têm aplicativo?"):
@@ -1192,7 +1200,7 @@ export function prepare(question: string, opts: AskOptions): Prepared {
 /** A pergunta como a busca do motor de regras a vê, na data. */
 export function searchTextOf(prepared: Prepared): string {
   const { ctx } = internalsOf(prepared);
-  return daySearchQuestion(searchQuestionOf(ctx, prepared.question));
+  return searchTextFor(ctx, prepared.question);
 }
 
 /** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
