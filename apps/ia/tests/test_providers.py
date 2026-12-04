@@ -1,5 +1,6 @@
 """Cadeia de provedores: configuração, orçamento, vagas, prazo e passagem adiante. Sem rede."""
 
+import json
 import logging
 import threading
 import time
@@ -11,12 +12,14 @@ from tests.helpers import (
     FailingChatModel,
     FakeApiError,
     RecordingFakeChatModel,
+    SchemaRejectedChatModel,
     SlowFakeChatModel,
     ai,
     provider,
     scripted,
 )
 
+from lina_ia.graph import drop_nulls
 from lina_ia.prompt import UNDERSTANDING_FORMAT
 from lina_ia.providers import (
     Budget,
@@ -26,11 +29,13 @@ from lina_ia.providers import (
     ProviderSpec,
     build_provider,
     classify_error,
+    failed_generation,
     parse_limits,
     parse_provider_chain,
     provider_chain_from_env,
     providers_from_env,
 )
+from lina_ia.schemas import LlmUnderstanding
 
 MESSAGES = [HumanMessage(content="pergunta")]
 OK = {"action": "not_covered", "items": [], "verdict": "info"}
@@ -270,3 +275,45 @@ def test_erros_viram_status_curto_e_nunca_a_mensagem(caplog: pytest.LogCaptureFi
         )
     assert "http_401" in caplog.text
     assert "sk-segredo" not in caplog.text
+
+
+# Caso real da Groq (04/12/2026): `evidence` só com o número achado, sem os campos vazios.
+GROQ_FAILED_GENERATION = (
+    '{"action":"answer","items":["faq-v1#4.5"],"verdict":"value",'
+    '"operands":{"amountUsd":1000,"days":null,"docsSent":null,"quotaPrice":null},'
+    '"evidence":{"amountUsd":{"value":1000,"span":"mil dólares"}}}'
+)
+
+
+def test_json_fora_do_esquema_estrito_vai_para_a_conferencia(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Recusa da Groq por esquema estrito: o JSON gerado segue para a conferência do código."""
+    rejected = SchemaRejectedChatModel(generated=GROQ_FAILED_GENERATION)
+    backup = scripted(OK)
+    chain = ProviderChain([provider(rejected, name="groq"), provider(backup, name="reserva")])
+    with caplog.at_level(logging.INFO):
+        result = chain.invoke(MESSAGES, UNDERSTANDING_FORMAT, _deadline())
+    assert result.text == GROQ_FAILED_GENERATION
+    assert result.provider is not None and result.provider.spec.name == "groq"
+    assert backup.recorded_batches == []
+    assert "Generated JSON" not in caplog.text and "sk-segredo" not in caplog.text
+
+
+def test_json_fora_do_esquema_estrito_passa_na_conferencia_do_codigo() -> None:
+    """O JSON recusado só por faltar campo vazio em `evidence` vale no contrato do código."""
+    parsed = LlmUnderstanding.model_validate(drop_nulls(json.loads(GROQ_FAILED_GENERATION)))
+    assert parsed.items == ["faq-v1#4.5"]
+
+
+def test_400_sem_json_gerado_passa_para_o_proximo() -> None:
+    """Outro 400, ou 400 sem o JSON gerado, continua sendo falha do provedor."""
+    assert failed_generation(FakeApiError(400)) is None
+    other = FakeApiError(400, {"error": {"code": "invalid_request", "failed_generation": "{}"}})
+    assert failed_generation(other) is None
+    empty = SchemaRejectedChatModel(generated="")
+    backup = scripted(OK)
+    chain = ProviderChain([provider(empty, name="groq"), provider(backup, name="reserva")])
+    result = chain.invoke(MESSAGES, UNDERSTANDING_FORMAT, _deadline())
+    assert result.provider is not None and result.provider.spec.name == "reserva"
+    assert [(a.name, a.status) for a in result.tried] == [("groq:fake-model", "http_400")]

@@ -93,9 +93,10 @@ class SlowFakeChatModel(RecordingFakeChatModel):
 class FakeApiError(Exception):
     """Erro de API com `status_code`, como os dos SDKs (groq, openai, anthropic)."""
 
-    def __init__(self, status_code: int) -> None:
+    def __init__(self, status_code: int, body: dict[str, object] | None = None) -> None:
         super().__init__(f"HTTP {status_code} sk-segredo-que-nao-pode-vazar")
         self.status_code = status_code
+        self.body = body
 
 
 class APITimeoutError(Exception):
@@ -119,6 +120,31 @@ class FailingChatModel(RecordingFakeChatModel):
         if self.status is None:
             raise APITimeoutError("prazo do cliente")
         raise FakeApiError(self.status)
+
+
+class SchemaRejectedChatModel(RecordingFakeChatModel):
+    """Modelo falso recusado pela Groq: 400 `json_validate_failed`, com o JSON gerado no corpo."""
+
+    messages: Iterator[AIMessage] = Field(default_factory=lambda: iter([]))
+    generated: str = ""
+    code: str = "json_validate_failed"
+
+    def _generate(
+        self,
+        messages: list[BaseMessage],
+        stop: list[str] | None = None,
+        run_manager: CallbackManagerForLLMRun | None = None,
+        **kwargs: object,
+    ) -> ChatResult:
+        self.recorded_batches.append(list(messages))
+        body: dict[str, object] = {
+            "error": {
+                "message": "Generated JSON does not match the expected schema",
+                "code": self.code,
+                "failed_generation": self.generated,
+            }
+        }
+        raise FakeApiError(400, body)
 
 
 class BlockingChatModel(RecordingFakeChatModel):
