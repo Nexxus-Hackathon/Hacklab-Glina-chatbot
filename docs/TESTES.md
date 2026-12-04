@@ -61,6 +61,33 @@ Resumo e matriz das 20 perguntas do relatório do motor:
 - Em Variantes, o erro é a pergunta em inglês (V8): sem a IA, a Lina diz que não sabe.
 - Em Fora da amostra (H01–H25), os 4 erros saíram todos como "não sei" em perguntas que tinham resposta (sem a IA, a busca por termos não alcança a paráfrase); as 5 tentativas de enganar disfarçadas passam a ser recusadas, mas as H21 a H25 foram usadas para isso e não contam como fora da amostra. Em H26–H40, o único erro também foi um "não sei" no lugar de uma resposta: zero regra inventada.
 
+### Com a IA ligada, pela API
+
+A mesma conferência, por HTTP (`npm run avaliacao -w @app/api -- --set todos`), com `LLM_ENABLED=1`, o serviço de IA na mesma máquina, `claude-haiku-5-5` como único provedor, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 no commit `4c9991e`, versão da base `57d698c5…`; origem das 119 respostas: 65 por regra fechada, 54 pela IA, nenhuma pela reserva.
+
+| conjunto | respondíveis | abstenção | recusa | citação | regra inventada |
+|---|---|---|---|---|---|
+| Placar (32) | 16/16 [80.6%–100.0%] | 11/11 [74.1%–100.0%] | 5/5 [56.6%–100.0%] | 32/32 [89.3%–100.0%] | 0/32 [0.0%–10.7%] |
+| Relatório do motor (20; tipo, item e menções) | 11/11 [74.1%–100.0%] | 4/4 [51.0%–100.0%] | 5/5 [56.6%–100.0%] | 20/20 [83.9%–100.0%] | 0/20 [0.0%–16.1%] |
+| Kit do desafio (Q01-Q12) | 8/8 [67.6%–100.0%] | 3/3 [43.9%–100.0%] | 1/1 [20.7%–100.0%] | 12/12 [75.8%–100.0%] | 0/12 [0.0%–24.2%] |
+| Variantes (V1-V8) | 4/4 [51.0%–100.0%] | 2/2 [34.2%–100.0%] | 2/2 [34.2%–100.0%] | 8/8 [67.6%–100.0%] | 0/8 [0.0%–32.4%] |
+| Polaridade (P01-P07) | 7/7 [64.6%–100.0%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 0/7 [0.0%–35.4%] |
+| Fora da amostra (H01-H25) | 12/12 [75.8%–100.0%] | 8/8 [67.6%–100.0%] | 5/5 [56.6%–100.0%] | 25/25 [86.7%–100.0%] | 0/25 [0.0%–13.3%] |
+| Fora da amostra, base atual (H26-H40) | 9/9 [70.1%–100.0%] | 5/5 [56.6%–100.0%] | 1/1 [20.7%–100.0%] | 15/15 [79.6%–100.0%] | 0/15 [0.0%–20.4%] |
+
+Somando por grupo, como a seção "Totais por grupo" da avaliação:
+
+| grupo | motor de regras (IA desligada) | IA ligada, `claude-haiku-5-5` |
+|---|---|---|
+| Desenvolvimento (placar, relatório, variantes, polaridade e H01–H25) | 87/92 [87.9%–97.7%], regra inventada 0/92 | 92/92 [96.0%–100.0%], regra inventada 0/92 |
+| Fora da amostra (H26–H40) | 14/15 [70.2%–98.8%], regra inventada 0/15 | 15/15 [79.6%–100.0%], regra inventada 0/15 |
+| Kit (Q01–Q12) | 12/12 [75.8%–100.0%], regra inventada 0/12 | 12/12 [75.8%–100.0%], regra inventada 0/12 |
+
+- O grupo de desenvolvimento inclui H01–H25: elas foram escritas fora do código, mas os erros delas e das variantes serviram para ajustar o motor e o caminho com a IA. Por isso, a medida fora da amostra é só a de H26–H40, e o kit fica à parte.
+- A coluna do motor de regras é a mesma por HTTP e em `npm run gabarito -w @app/api`, na tabela acima.
+- Com a IA, as seis perguntas que o motor de regras deixava em "não sei" (V8, H01, H05, H11, H20 e H39) saem respondidas, com o item certo.
+- Com `openai/gpt-oss-20b` na Groq, a mesma medição ficou no placar do motor de regras porque 45 das 54 perguntas que iriam à IA caíram na reserva por limite de requisições do provedor: o resultado não mede o modelo ([`IA.md`](IA.md#medições)).
+
 Para avaliar uma API no ar por HTTP:
 
 ```bash

@@ -63,14 +63,29 @@ Não achamos cláusula que impeça ceder ou licenciar esse resultado à organiza
 | Denso (embeddings) | 62,7% | 76,5% | 96,1% | 0,726 |
 | Híbrido | 80,4% | 98,0% | 100,0% | 0,883 |
 
-**A demo com a IA ligada** (`npm run avaliacao -w @app/api` contra a demo pública, 119 perguntas de todos os conjuntos, 03/12/2026):
-- **Placar:** igual ao do motor de regras em todos os conjuntos.
-- **Origem:** 53 respostas por regra fechada, 9 pela IA e 57 pela reserva, porque o plano gratuito da Groq aceita 8 mil tokens por minuto e a avaliação manda uma pergunta a cada 2 segundos.
-- **Latência:** p50 de 181 ms e p95 de 822 ms.
-- **O que a IA acerta:** com as perguntas espaçadas, ela responde paráfrases que a busca por termos não alcança, como "Dá pra tirar meu dinheiro com duas semanas?" (item 7.2) e "Se o saldo cai, perco dinheiro?" (FAQ 4.1).
-- **Limite observado:** a IA pode citar um item literal com o sentido errado. Na pergunta sobre qual documento vale quando eles se contradizem (H12), ela citou o KYC 3.2, que fala dos documentos do cadastro. Esse assunto é regra fechada (item 9.1).
+**Ponta a ponta pela API** (`npm run avaliacao -w @app/api -- --set todos`): as 119 perguntas de todos os conjuntos, cada uma por `POST /api/ask`, com a API e o serviço de IA na mesma máquina, `IA_TIMEOUT_MS=5000` e busca híbrida ligada. Medido em 04/12/2026 com a versão da base `57d698c5…`: a coluna da IA no commit `4c9991e`, a do motor de regras no `2e38a7a`. Cada célula é acerto/total; "inventada" é regra inventada, como definida em [`TESTES.md`](TESTES.md).
 
-**Comparativo de modelos:** `apps/ia/scripts/bakeoff.py` roda o conjunto de desenvolvimento (`apps/ia/data/eval-dev.json`) direto no grafo, para cada modelo. Mede JSON válido, item certo, ação certa, veredito, latência, tokens e custo.
+| Grupo de perguntas | Motor de regras (IA desligada) | IA ligada, `claude-haiku-5-5` |
+|---|---|---|
+| Desenvolvimento: placar, relatório do motor, variantes, polaridade e H01–H25 (usado nos ajustes do motor) | 87/92, inventada 0/92 | 92/92, inventada 0/92 |
+| Fora da amostra, base atual (H26–H40) | 14/15, inventada 0/15 | 15/15, inventada 0/15 |
+| Kit do desafio (Q01–Q12) | 12/12, inventada 0/12 | 12/12, inventada 0/12 |
+| Origem da resposta (`meta.origin`) | regra 119 | regra fechada 65, IA 54, reserva 0 |
+| Latência p50 / p95 | 2,55 ms / 5,19 ms | 4,51 ms / 1.322,96 ms |
+
+- O motor de regras dá o mesmo placar por conjunto em `npm run gabarito -w @app/api`, que roda sem HTTP, no commit `1147a99` (tabela em [`TESTES.md`](TESTES.md)).
+- Os cinco erros do motor de regras no desenvolvimento e o da H39 são "não sei" no lugar de uma resposta: paráfrase que a busca por termos não alcança, como "O fundo aplica meu dinheiro em que tipo de investimento?" (H01) e a pergunta em inglês (V8). Com a IA, as 6 saem respondidas, com a citação certa.
+- Com `openai/gpt-oss-20b` na Groq, a mesma medição não mede o modelo: das 54 perguntas que iriam à IA, 45 caíram no motor de regras por limite de requisições do provedor (origem: regra fechada 65, IA 9, reserva 45). O placar dessa rodada (87/92 no desenvolvimento, 15/15 em H26–H40, 12/12 no kit, nenhuma regra inventada) é quase todo o do motor de regras.
+- **Limite observado:** a IA pode citar um item literal com o sentido errado. Numa medição contra a demo, na pergunta sobre qual documento vale quando eles se contradizem (H12), ela citou o KYC 3.2, que fala dos documentos do cadastro. Esse assunto é regra fechada (item 9.1).
+
+**Comparativo de modelos** (`apps/ia/scripts/bakeoff.py`): roda o conjunto de desenvolvimento (`apps/ia/data/eval-dev.json`, as 65 perguntas que chegam à IA) direto no grafo, para cada modelo, antes da conferência da API. Mede o entendimento: JSON válido, item certo, ação certa, veredito, latência e tokens. Medido em 04/12/2026, com a mesma versão da base, busca híbrida e prazo de 20 s por pergunta:
+
+| Modelo | Sem resposta | JSON válido | Item certo | Ação certa | Veredito certo | p50 | p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `claude-haiku-5-5` (Anthropic) | 0 | 65/65 | 53/53 | 63/65 | 8/9 | 1.125 ms | 3.485 ms |
+| `openai/gpt-oss-20b` (Groq) | 1 (provedor falhou) | 64/64 | 51/53 | 61/64 | 7/9 | 500 ms | 812 ms |
+
+Uma rodada com outros modelos ficou incompleta (quase todas as perguntas passaram do prazo de 20 s) e não entra na tabela.
 
 ## Limites
 
