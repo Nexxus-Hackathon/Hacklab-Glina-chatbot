@@ -282,6 +282,8 @@ Em execução, com `LLM_ENABLED=1`, o serviço `apps/ia` usa:
 
 No desenvolvimento, o código, os documentos fictícios e os gabaritos contaram com assistência de agentes de código (Claude Code CLI e Antigravity CLI). A revisão e os commits são do time.
 
+Modelos, para quê, termos de cada ferramenta, titularidade do resultado e medições: [`docs/IA.md`](docs/IA.md).
+
 ## Licença
 
 [MIT](LICENSE)
