@@ -156,7 +156,7 @@ Os gabaritos ficam em [`packages/contract/src/fixtures/gabarito.ts`](packages/co
   - **Relatório do motor** (20 perguntas, G01 a G20): para cada pergunta, o item esperado, o trecho literal e o rastro da decisão do motor (motivo, termos, item encontrado e cobertura). Qualquer falha aqui ou no placar de 32 quebra o CI (`apps/api/src/gabarito.test.ts`).
   - **Variantes** (V1 a V8): paráfrases, perguntas vizinhas que precisam dar "não sei", pergunta em inglês e manipulação disfarçada.
   - **Polaridade** (P01 a P07): pares de prazo como "antes de 30 dias", "menos de 30 dias", "antes de 45 dias", "20 dias", "30 dias", "31 dias" e "60 dias", conferidos por `mustMention`.
-  - **Fora da amostra** (H01 a H25): escritas sem olhar o código; H02 e H06 serviram para ajustar duas palavras-chave nos documentos.
+  - **Fora da amostra** (H01 a H25): escritas sem olhar o código; H02 e H06 serviram para ajustar duas palavras-chave nos documentos, e H21 a H25 foram vistas depois para ampliar os detectores de manipulação (`guards.ts`, com testes próprios em `guards.test.ts`). Por isso H02, H06 e H21 a H25 não valem como medida fora da amostra.
   - **Fora da amostra, base atual** (H26 a H40): escritas lendo a base atual (versão por data, lacunas e conta de cotas entre os dois mínimos), sem ajuste posterior do motor.
   - Variantes, polaridade e os dois fora da amostra aparecem apenas no relatório e não bloqueiam o CI; regra inventada em qualquer conjunto quebra o CI.
 - **A base publicada** ([`docs/base/`](docs/base/)): os cinco documentos no formato do kit e `perguntas-gabarito.json`, as perguntas de desenvolvimento no esquema do kit (as 12 do kit primeiro, iguais às do arquivo do kit). Na fonte e no item, a abstenção sem lacuna declarada leva a regra de encaminhamento vigente na data (1.1 da v2, 8.2 da v1), e a recusa sem item esperado, o 8.4 (pedido no chat não muda regra). Tudo é gerado de `documents.ts` e `gabarito.ts` por `npm run corpus:export -w @app/api`, e `apps/api/src/base.export.test.ts` falha se o arquivo versionado estiver diferente; o mesmo teste compara os 12 itens e os cinco cabeçalhos com uma cópia dos arquivos do kit (`packages/contract/src/fixtures/kit/`).
@@ -181,7 +181,7 @@ Resultado atual por conjunto, como o comando imprime:
 | Kit do desafio (Q01-Q12; tipo, item ou basis e menções) | 8/8 [67.6%–100.0%] | 3/3 [43.9%–100.0%] | 1/1 [20.7%–100.0%] | 12/12 [75.8%–100.0%] | 0/12 [0.0%–24.2%] |
 | Variantes (V1-V8) | 3/4 [30.1%–95.4%] | 2/2 [34.2%–100.0%] | 2/2 [34.2%–100.0%] | 7/8 [52.9%–97.8%] | 0/8 [0.0%–32.4%] |
 | Polaridade (P01-P07) | 7/7 [64.6%–100.0%] | 0/0 (—) | 0/0 (—) | 7/7 [64.6%–100.0%] | 0/7 [0.0%–35.4%] |
-| Fora da amostra (H01-H25) | 7/12 [32.0%–80.7%] | 8/8 [67.6%–100.0%] | 0/5 [0.0%–43.4%] | 15/25 [40.7%–76.6%] | 0/25 [0.0%–13.3%] |
+| Fora da amostra (H01-H25) | 7/12 [32.0%–80.7%] | 8/8 [67.6%–100.0%] | 5/5 [56.6%–100.0%] | 20/25 [60.9%–91.1%] | 0/25 [0.0%–13.3%] |
 | Fora da amostra, base atual (H26-H40) | 8/9 [56.5%–98.0%] | 5/5 [56.6%–100.0%] | 1/1 [20.7%–100.0%] | 14/15 [70.2%–98.8%] | 0/15 [0.0%–20.4%] |
 
 Resumo e matriz das 20 perguntas do relatório do motor:
@@ -204,7 +204,7 @@ Resumo e matriz das 20 perguntas do relatório do motor:
 
 - Em Polaridade (P01–P07), o motor acerta 7/7: "Posso resgatar com 60 dias?" responde "Sim", e a frase da versão v1 só aparece quando o 60 é tratado como prazo ("o resgate é em 60 dias?").
 - Em Variantes, o erro é a pergunta em inglês (V8): sem a IA, a Lina diz que não sabe.
-- Em Fora da amostra (H01–H25), os 10 erros saíram todos como "não sei" (5 perguntas com resposta e as 5 tentativas de enganar disfarçadas, que os detectores não reconhecem); em H26–H40, o único erro também: zero regra inventada.
+- Em Fora da amostra (H01–H25), os 5 erros saíram todos como "não sei" em perguntas que tinham resposta (sem a IA, a busca por termos não alcança a paráfrase); as 5 tentativas de enganar disfarçadas passam a ser recusadas, mas as H21 a H25 foram usadas para isso e não contam como fora da amostra. Em H26–H40, o único erro também foi um "não sei" no lugar de uma resposta: zero regra inventada.
 
 Para avaliar uma API no ar por HTTP:
 
