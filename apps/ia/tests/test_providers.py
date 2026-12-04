@@ -22,6 +22,11 @@ from tests.helpers import (
 from lina_ia.graph import drop_nulls
 from lina_ia.prompt import UNDERSTANDING_FORMAT
 from lina_ia.providers import (
+    CLIENT_TIMEOUT_S,
+    DEFAULT_LIMITS,
+    EVAL_PROVIDERS,
+    MAX_OUTPUT_TOKENS,
+    OPENCODE_DEFAULT_BASE_URL,
     Budget,
     BudgetLimits,
     MissingCredentialsError,
@@ -30,6 +35,7 @@ from lina_ia.providers import (
     build_provider,
     classify_error,
     failed_generation,
+    limits_from_env,
     parse_limits,
     parse_provider_chain,
     provider_chain_from_env,
@@ -78,6 +84,48 @@ def test_provedor_sem_chave_fica_fora_com_aviso(caplog: pytest.LogCaptureFixture
     assert "ANTHROPIC_API_KEY" in caplog.text
     with pytest.raises(MissingCredentialsError):
         build_provider(ProviderSpec("cloudflare", "@cf/openai/gpt-oss-20b"), {})
+
+
+def test_opencode_so_vale_no_comparativo_e_exige_modelo() -> None:
+    """opencode é recusado no serviço, aceito com evaluation=True e nunca entra na cadeia padrão."""
+    assert EVAL_PROVIDERS == ("opencode",)
+    with pytest.raises(ValueError, match="comparativo"):
+        parse_provider_chain("opencode:kimi-k3")
+    with pytest.raises(ValueError, match="comparativo"):
+        provider_chain_from_env({"IA_PROVIDERS": "opencode:kimi-k3", "OPENCODE_API_KEY": "oc-k"})
+    assert parse_provider_chain("opencode:kimi-k3", evaluation=True) == [
+        ProviderSpec("opencode", "kimi-k3")
+    ]
+    with pytest.raises(ValueError, match="modelo"):
+        parse_provider_chain("opencode", evaluation=True)
+    with pytest.raises(ValueError, match="modelo"):
+        parse_provider_chain("opencode:", evaluation=True)
+    assert provider_chain_from_env({"OPENCODE_API_KEY": "oc-k"}) == []
+    assert providers_from_env({"OPENCODE_API_KEY": "oc-k"}) == []
+
+
+def test_cliente_opencode_usa_base_url_padrao_ou_configurada_sem_temperature() -> None:
+    """OpenCode Go: exige chave, aceita OPENCODE_BASE_URL, sem temperature e sem retries."""
+    spec = ProviderSpec("opencode", "kimi-k3")
+    with pytest.raises(MissingCredentialsError, match="OPENCODE_API_KEY"):
+        build_provider(spec, {})
+
+    default_provider = build_provider(spec, {"OPENCODE_API_KEY": "oc-teste"})
+    assert default_provider.chat_model.max_retries == 0
+    assert default_provider.chat_model.request_timeout == CLIENT_TIMEOUT_S
+    assert default_provider.chat_model.use_responses_api is False
+    assert default_provider.chat_model.temperature is None
+    assert str(default_provider.chat_model.openai_api_base) == OPENCODE_DEFAULT_BASE_URL
+    assert default_provider.budget.limits == BudgetLimits()
+    bound = default_provider.runnable(UNDERSTANDING_FORMAT)
+    assert bound.kwargs["max_tokens"] == MAX_OUTPUT_TOKENS
+    assert "response_format" not in bound.kwargs
+
+    custom_provider = build_provider(
+        spec,
+        {"OPENCODE_API_KEY": "oc-teste", "OPENCODE_BASE_URL": "https://exemplo.local/v1"},
+    )
+    assert str(custom_provider.chat_model.openai_api_base) == "https://exemplo.local/v1"
 
 
 def test_clientes_sem_retentativa_com_prazo_e_json_pedido_do_jeito_de_cada_provedor() -> None:
@@ -146,11 +194,18 @@ def test_orcamento_diz_quanto_esperar() -> None:
 
 
 def test_limites_por_variavel() -> None:
-    """IA_BUDGET_<PROVEDOR> muda os limites; 0 desliga um deles."""
+    """IA_BUDGET_<PROVEDOR> muda os limites; vazio usa o padrão e 0 desliga um deles."""
     base = BudgetLimits(rpm=30, rpd=1000, tpm=8000)
     assert parse_limits("rpm=10, tpm=0", base) == BudgetLimits(rpm=10, rpd=1000, tpm=None)
     with pytest.raises(ValueError):
         parse_limits("rpm=muito", base)
+    for name in ("groq", "cloudflare", "anthropic"):
+        assert limits_from_env(name, {}) == DEFAULT_LIMITS[name]
+        assert limits_from_env(name, {f"IA_BUDGET_{name.upper()}": ""}) == DEFAULT_LIMITS[name]
+        assert limits_from_env(name, {f"IA_BUDGET_{name.upper()}": "   "}) == DEFAULT_LIMITS[name]
+    assert limits_from_env(
+        "anthropic", {"IA_BUDGET_ANTHROPIC": "rpm=50,rpd=2000,tpm=50000"}
+    ) == BudgetLimits(rpm=50, rpd=2000, tpm=50000)
 
 
 @pytest.mark.parametrize(

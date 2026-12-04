@@ -49,7 +49,7 @@ Orçamentos padrão:
 | cloudflare | 60 | 200 | sem limite |
 | anthropic | 50 | sem limite | 50000 |
 
-Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite.
+Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite. Os arquivos do Docker Compose repassam as três (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE` e `IA_BUDGET_ANTHROPIC`).
 
 As chaves só vêm do ambiente. O log leva o provedor, o status e a classe do erro, nunca a mensagem do erro nem a pergunta. A telemetria do LangSmith fica desligada.
 
@@ -81,7 +81,7 @@ Variáveis:
 |---|---|
 | `IA_PROVIDERS` | ordem dos provedores (ver acima) |
 | `GROQ_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `ANTHROPIC_API_KEY` | chaves |
-| `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor |
+| `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE`, `IA_BUDGET_ANTHROPIC` no compose) |
 | `IA_EMBEDDINGS` | `off` deixa a busca só com BM25 |
 | `IA_EMBEDDING_MODEL` | outro modelo do `fastembed` |
 | `IA_EMBEDDING_THREADS` | threads do ONNX (1 na imagem) |
@@ -122,6 +122,8 @@ Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para 
 uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b"
 uv run python scripts/bakeoff.py --sets heldout --prices precos.json --out /tmp/comparativo
 ```
+
+Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go permitem apenas uso interno do assinante, não como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um.
 
 Preços por arquivo (`--prices`) ou por `IA_PRICES`, em US$ por milhão de tokens: `{"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}`. Modelo sem preço sai com custo "—".
 

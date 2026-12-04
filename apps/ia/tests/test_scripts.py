@@ -235,3 +235,36 @@ def test_comparativo_sem_resposta_nao_conta_como_json_invalido() -> None:
     summary = bakeoff.summarize("m", [quota, invalid], None)
     assert summary.unanswered == {"quota": 1}
     assert (summary.json_valid.hits, summary.json_valid.total) == (0, 1)
+
+
+def test_comparativo_aceita_opencode_e_deixa_custo_sem_preco_como_traco(tmp_path: Path) -> None:
+    """--models aceita opencode:<modelo> e modelo sem preço sai com custo "—"."""
+    oracle = _oracle()
+
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    code = bakeoff.main(
+        [
+            "--models",
+            "opencode:kimi-k3",
+            "--sets",
+            "polaridade",
+            "--limit",
+            "1",
+            "--delay-ms",
+            "0",
+            "--out",
+            str(tmp_path),
+        ],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    assert code == 0
+    report = json.loads((tmp_path / "comparativo.json").read_text(encoding="utf-8"))
+    summary = report["summaries"][0]
+    assert summary["model"] == "opencode:kimi-k3"
+    assert summary["cost_usd"] is None
+    markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
+    assert "| opencode:kimi-k3 | 1 |" in markdown
+    assert markdown.strip().endswith("| — |")

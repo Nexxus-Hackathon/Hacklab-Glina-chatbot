@@ -57,6 +57,10 @@ services:
       CF_ACCOUNT_ID: ${CF_ACCOUNT_ID:-}
       CF_API_TOKEN: ${CF_API_TOKEN:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Orçamento por provedor (rpm=, rpd=, tpm=); vazio usa o padrão do código.
+      IA_BUDGET_GROQ: ${IA_BUDGET_GROQ:-}
+      IA_BUDGET_CLOUDFLARE: ${IA_BUDGET_CLOUDFLARE:-}
+      IA_BUDGET_ANTHROPIC: ${IA_BUDGET_ANTHROPIC:-}
       IA_EMBEDDINGS: ${IA_EMBEDDINGS:-on}
       # O modelo de embeddings é baixado na primeira subida e fica no volume do .venv.
       FASTEMBED_CACHE_PATH: /app/.venv/.fastembed-cache
