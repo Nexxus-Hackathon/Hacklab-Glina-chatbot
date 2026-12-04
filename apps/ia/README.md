@@ -18,7 +18,8 @@ Só a API fala com este serviço, pela rede interna do Docker. As chaves dos pro
 3. **Conferir.** O JSON precisa seguir o contrato:
    - no máximo 5 itens, sem repetir, todos entre os candidatos;
    - cada número com o trecho da pergunta de onde saiu (até 200 caracteres), com o mesmo valor do operando;
-   - o trecho é comparado como a API compara: sem acento, maiúscula nem espaço repetido.
+   - o trecho é comparado como a API compara: sem acento, maiúscula nem espaço repetido;
+   - número cujo trecho não está na pergunta, mas está literalmente num dos candidatos (o prazo de 30 dias do item, por exemplo), foi copiado do documento: sai da resposta, com a evidência dele, antes da conferência. Sem esse número, a API cita o item como ele é e não faz conta. Trecho que não está nem na pergunta nem num candidato reprova a resposta.
 
    Reprovado, uma nova tentativa com o motivo, dentro do prazo do pedido.
 
@@ -26,13 +27,16 @@ Só a API fala com este serviço, pela rede interna do Docker. As chaves dos pro
 
 ## Provedores
 
-`IA_PROVIDERS` diz a ordem, como `groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b,anthropic:claude-haiku-5-5`. Provedor sem modelo usa o padrão. Vazio, valem Groq e depois Cloudflare, cada um só se as chaves dele existirem. A Anthropic só entra quando aparece em `IA_PROVIDERS`.
+`IA_PROVIDERS` diz a ordem, como `groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b,anthropic:claude-haiku-5-5`. Provedor sem modelo usa o padrão. Vazio, valem Groq e depois Cloudflare, cada um só se as chaves dele existirem. A Anthropic e o Ollama só entram quando aparecem em `IA_PROVIDERS`.
 
 | Provedor | Cliente | Chaves | JSON |
 |---|---|---|---|
 | `groq` | `langchain-groq` | `GROQ_API_KEY` | `json_schema` estrito nos `openai/gpt-oss-*`; `json_object` nos outros |
 | `cloudflare` | `langchain-openai`, no endpoint compatível com OpenAI da conta | `CF_ACCOUNT_ID`, `CF_API_TOKEN` | pedido no prompt e validado no código |
 | `anthropic` | `langchain-anthropic` (SDK oficial) | `ANTHROPIC_API_KEY` | saída estruturada (`output_config.format`), esforço `low` |
+| `ollama` | cliente próprio da API nativa (`/api/chat`, com `httpx`), em `OLLAMA_BASE_URL` | nenhuma | `format` com o esquema simples (campos opcionais e até 5 itens), sem raciocínio (`think: false`), temperatura 0 |
+
+O `ollama` serve um modelo aberto numa máquina sua, como `ollama:qwen3:4b` ou `ollama:llama3.2:3b` (padrão: `qwen3:4b`). Baixe o modelo antes (`ollama pull qwen3:4b`). No Docker, o endereço padrão é `http://host.docker.internal:11434`, o Ollama da máquina que roda o Docker; fora dele, `http://localhost:11434`. Usa a API nativa porque o endpoint compatível com OpenAI não aplica o esquema antes do raciocínio do qwen3, que gasta os tokens pensando e devolve texto vazio. Recebe o esquema simples porque, com o estrito, que exige toda chave, os modelos pequenos preenchem a evidência de número que a pergunta não tem com trecho vazio. Sem GPU, cada pergunta leva mais que o prazo de 5 s da API (ver [`docs/IA.md`](../../docs/IA.md), "Medições"), e a pergunta cai no motor de regras: serve para usar e medir a IA sem chave e sem rede.
 
 Cada provedor:
 - tem um orçamento no processo, com pedidos por minuto e por dia e tokens por minuto;
@@ -48,6 +52,7 @@ Orçamentos padrão:
 | groq | 30 | 1000 | 8000 |
 | cloudflare | 60 | 200 | sem limite |
 | anthropic | 50 | sem limite | 50000 |
+| ollama | sem limite | sem limite | sem limite |
 
 Cada um muda por `IA_BUDGET_<PROVEDOR>`, como `IA_BUDGET_GROQ=rpm=30,rpd=1000,tpm=8000`; `0` desliga o limite. Os arquivos do Docker Compose repassam as três (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE` e `IA_BUDGET_ANTHROPIC`).
 
@@ -81,6 +86,7 @@ Variáveis:
 |---|---|
 | `IA_PROVIDERS` | ordem dos provedores (ver acima) |
 | `GROQ_API_KEY`, `CF_ACCOUNT_ID`, `CF_API_TOKEN`, `ANTHROPIC_API_KEY` | chaves |
+| `OLLAMA_BASE_URL` | endereço do Ollama (padrão: `http://localhost:11434`; no compose, `http://host.docker.internal:11434`) |
 | `IA_BUDGET_<PROVEDOR>` | orçamento de cada provedor (`IA_BUDGET_GROQ`, `IA_BUDGET_CLOUDFLARE`, `IA_BUDGET_ANTHROPIC` no compose) |
 | `IA_EMBEDDINGS` | `off` deixa a busca só com BM25 |
 | `IA_EMBEDDING_MODEL` | outro modelo do `fastembed` |
@@ -130,6 +136,12 @@ Modelos com raciocínio podem passar dos 6 s do cliente HTTP e dos 1024 tokens d
 
 ```bash
 uv run python scripts/bakeoff.py --models "opencode:kimi-k3" --deadline-ms 60000 --client-timeout-s 55 --max-output-tokens 8192
+```
+
+Os modelos do Ollama, sem GPU, também precisam de prazos maiores no comparativo:
+
+```bash
+uv run python scripts/bakeoff.py --models "ollama:qwen3:4b,ollama:llama3.2:3b" --deadline-ms 60000 --client-timeout-s 60 --delay-ms 0
 ```
 
 Pergunta que fica sem resposta leva no JSON, em `provider_errors`, cada falha do provedor: a classe do erro e o status HTTP (nunca a mensagem), ou `finish_reason=length` quando o teto de tokens cortou a resposta. O Markdown soma essas falhas por modelo embaixo da tabela.
