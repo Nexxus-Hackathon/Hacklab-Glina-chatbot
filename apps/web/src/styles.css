@@ -633,6 +633,8 @@ button { font: inherit; }
 .empty--compact .empty__text { font-size: 13px; gap: 0; }
 .empty--compact .empty__text strong { font-size: 14px; }
 .empty--compact .empty__card { flex: none; max-width: none; gap: 4px; padding: 14px; border-radius: 14px; animation-name: fade-up; animation-delay: 0.6s; }
+/* na conversa o carimbo fica na borda de cima da pasta, para não cobrir o motivo */
+.empty--compact .empty__stamp { top: -11px; right: 12px; padding: 2px 8px; border-width: 2.5px; background: var(--paper); font-size: 11px; transform: rotate(-4deg); animation-delay: 0.5s; }
 .empty--compact .empty__tag { font-size: 11px; }
 .empty--compact .empty__title { font-size: 17px; }
 
@@ -714,6 +716,15 @@ button { font: inherit; }
   .empty__card { padding: 16px 18px; }
   .desk__idle { gap: 16px; padding-top: 20px; }
   .desk__search { padding-top: 40px; }
+}
+/* Mesa estreita: no "não sei" com trecho da base, a pasta vazia vira uma faixa no alto e os dois cartões ficam lado a lado. */
+@container desk (max-width: 820px) {
+  .empty--evidence:not(.empty--compact) { align-items: stretch; gap: 16px; padding-top: 8px; }
+  .empty--evidence:not(.empty--compact) .empty__folder { flex: 0 0 100%; max-width: none; min-height: 0; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 14px 18px; text-align: left; transform: none; }
+  .empty--evidence:not(.empty--compact) .empty__folder svg { width: 36px; height: 36px; flex: none; }
+  .empty--evidence:not(.empty--compact) .empty__stamp { top: -12px; right: 14px; padding: 2px 9px; font-size: 12px; background: var(--paper); transform: rotate(-4deg); }
+  .empty--evidence:not(.empty--compact) :is(.empty__basis, .empty__card) { flex: 1 1 200px; max-width: none; padding: 14px 16px; }
+  .empty--evidence:not(.empty--compact) .empty__title { font-size: 18px; }
 }
 .desk__scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 28px; padding: 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
 .desk__scroll > * { flex: none; zoom: var(--fit, 1); }

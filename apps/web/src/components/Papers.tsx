@@ -98,7 +98,7 @@ export function EmptyFolder({
 }) {
   const { t } = useI18n();
   return (
-    <div className={`empty${compact ? " empty--compact" : ""}`}>
+    <div className={`empty${compact ? " empty--compact" : ""}${basis || sides?.length ? " empty--evidence" : ""}`}>
       <div className="empty__folder">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 7h6l2 2h10v10H3z" />
