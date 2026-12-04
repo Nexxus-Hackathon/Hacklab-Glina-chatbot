@@ -119,8 +119,8 @@ export function LinaScene({
         place(right.current, local(handle.point("palmR")));
       }
       if (kind === "refuse") {
-        // sem mão espalmada na pose (braços cruzados), o papel fica ao lado dela
-        place(note.current, local(handle.point("palm") ?? (box ? { x: box.left + box.width * 0.62, y: box.top + box.height * 0.55 } : null)));
+        // o papel fica na frente dela, da cintura para baixo, dentro da coluna: não cobre a folha da mesa
+        place(note.current, local(box ? { x: box.left + box.width / 2, y: box.top + box.height * 0.66 } : null));
       }
     });
     return () => cancelAnimationFrame(id);
