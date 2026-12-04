@@ -157,6 +157,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 | [`docs/API.md`](docs/API.md) | Rotas, limites, registro de respostas e eventos de segurança |
 | [`docs/TESTES.md`](docs/TESTES.md) | Gabaritos, resultados e avaliação por HTTP |
 | [`docs/IA.md`](docs/IA.md) | Uso de IA: modelos, para quê, termos, titularidade do resultado e medições |
+| [`docs/SEGURANCA.md`](docs/SEGURANCA.md) | O que o projeto protege (a resposta, os dados e a máquina), como, e os limites observados |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Como a demo pública é publicada |
 | [`apps/ia/README.md`](apps/ia/README.md) | O serviço de IA: busca híbrida, provedores e medições |
 | [`AGENTS.md`](AGENTS.md) | Como trabalhar no código: comandos, estrutura e convenções |
