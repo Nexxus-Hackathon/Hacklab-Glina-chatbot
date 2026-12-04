@@ -323,7 +323,9 @@ export function DeskView({
           </div>
           <AskForm id="ask-desk" onSend={send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
-        <HistoryPanel turns={earlier} open={historyOpen} onToggle={toggleHistory} onPick={pick} />
+        {/* com um painel por cima da mesa (documento, placar), o botão de menu sairia em cima do "fechar" dele: a barra
+            só fica quando está aberta na própria coluna, em janela larga */}
+        {(!covered || (historyOpen && window.innerWidth >= DESK_WIDE_WIDTH)) && <HistoryPanel turns={earlier} open={historyOpen} onToggle={toggleHistory} onPick={pick} />}
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
       <Footer onEmbed={embed?.show} />
