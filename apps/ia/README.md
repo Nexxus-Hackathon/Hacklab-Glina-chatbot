@@ -108,13 +108,13 @@ Busca: recall@1, @3 e @8 e MRR de BM25, denso e híbrido, cada pergunta buscando
 uv run python scripts/measure_retrieval.py
 ```
 
-| 61 perguntas únicas com item a achar | recall@1 | recall@3 | recall@8 | MRR |
+| 51 perguntas únicas com item a achar | recall@1 | recall@3 | recall@8 | MRR |
 |---|---:|---:|---:|---:|
-| BM25 | 72,1% (44) | 85,2% (52) | 91,8% (56) | 0,802 |
-| Denso | 67,2% (41) | 85,2% (52) | 93,4% (57) | 0,774 |
-| Híbrido | 78,7% (48) | 90,2% (55) | 98,4% (60) | 0,859 |
+| BM25 | 88,2% (45) | 94,1% (48) | 98,0% (50) | 0,916 |
+| Denso | 62,7% (32) | 76,5% (39) | 96,1% (49) | 0,726 |
+| Híbrido | 80,4% (41) | 98,0% (50) | 100,0% (51) | 0,883 |
 
-Nas 16 perguntas de H01 a H25 com item a achar (escritas sem olhar o código), o recall@8 vai de 81,2% (BM25) para 100% (híbrido).
+Nas 13 perguntas de H01 a H25 com item a achar (escritas sem olhar o código; H02 e H06 serviram para ajustar duas palavras-chave nos documentos), o recall@3 vai de 84,6% (BM25) para 92,3% (híbrido), e o recall@8 é de 100% (13/13) nos dois modos.
 
 Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. As taxas contam só as perguntas em que o modelo respondeu; cota, prazo e provedor fora aparecem em "Sem resposta". Quando a cota acaba, o comparativo espera ela voltar e repete a pergunta: com os 8 mil tokens por minuto da Groq, a conta dá cerca de 20 minutos por modelo no conjunto inteiro. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
 

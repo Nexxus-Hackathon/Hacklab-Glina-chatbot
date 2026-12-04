@@ -80,31 +80,34 @@ test("POST ask: pílula do resgate com 20 dias responde citando reg v2 7.2", asy
   assert.equal(answer.citations[0]?.section, "7.2");
   const clause = sourceDocuments.find((d) => d.id === "regulamento-v2")?.clauses.find((c) => c.section === "7.2");
   assert.equal(answer.citations[0]?.quote, clause?.text);
-  assert.deepEqual(answer.citations[0]?.previous, { version: "v1", text: "60 dias", archivedOn: "2026-02-28" });
+  assert.deepEqual(answer.citations[0]?.previous, { version: "v1", text: "60 dias", archivedOn: "2026-09-30" });
 });
 
 const refs = (answer: { citations: { documentId: string; section: string }[] }): string[] =>
   answer.citations.map((c) => `${c.documentId}#${c.section}`);
 
 test("POST ask: resposta com mais de um trecho vem com o principal primeiro", async () => {
-  const answer = await askController().ask({ question: "Quanto pago para sacar em reais?" });
+  const answer = await askController().ask({ question: "A taxa é em reais ou dólares?" });
   assert.equal(answer.kind, "answered");
-  assert.deepEqual(refs(answer), ["taxas-v1#2.3", "taxas-v1#2.1", "taxas-v1#2.2"]);
+  assert.deepEqual(refs(answer), ["taxas-v1#2.1", "taxas-v1#2.2"]);
   assert.equal("timeline" in answer, false);
 });
 
-test("POST ask: pergunta com data de aplicação traz a linha do tempo e a regra de transição", async () => {
-  const answer = await askController().ask({ question: "Apliquei em 15/02/2026, quando posso pedir o resgate?" });
+test("POST ask: pergunta com data de aplicação traz a linha do tempo, pelo prazo vigente na data da pergunta", async () => {
+  const answer = await askController().ask({ question: "Apliquei em 10/11/2026, quando posso pedir o resgate?", referenceDate: "2026-11-20" });
   assert.equal(answer.kind, "answered");
-  assert.equal(answer.text, "A partir de 16/04/2026.");
-  assert.deepEqual(refs(answer).slice(0, 2), ["regulamento-v2#7.4", "regulamento-v1#7.2"]);
+  assert.equal(answer.text, "A partir de 10/12/2026.");
+  assert.deepEqual(refs(answer), ["regulamento-v2#7.2"]);
   assert.deepEqual(
-    answer.timeline?.map((step) => step.date),
-    ["2026-02-15", "2026-04-16", "2026-04-23"],
+    answer.timeline?.map((step) => [step.label, step.date]),
+    [
+      ["Aquisição", "2026-11-10"],
+      ["Pode pedir o resgate", "2026-12-10"],
+    ],
   );
 });
 
-test("POST ask: assunto divergente é abstenção sem citação, e o registro diz o motivo do encaminhamento", async () => {
+test("POST ask: assunto divergente, lacuna e assunto fora dos documentos são abstenção sem citação, e o registro diz o motivo do encaminhamento", async () => {
   const logged: string[] = [];
   const spy = mock.method(Logger.prototype, "log", (message: unknown) => {
     logged.push(String(message));
@@ -115,12 +118,17 @@ test("POST ask: assunto divergente é abstenção sem citação, e o registro di
     assert.equal(divergent.kind, "abstained");
     assert.deepEqual(divergent.citations, []);
     assert.match(divergent.text, /dizem coisas diferentes sobre a aplicação mínima/);
-    await ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
+    const gap = await ask.ask({ question: "Quanto vou pagar de imposto de renda?" });
+    assert.deepEqual(gap.citations, []);
+    assert.equal(`${gap.basis?.documentId}#${gap.basis?.section}`, "faq-v1#4.3");
+    assert.ok(gap.handoff);
+    await ask.ask({ question: "Vocês têm cartão de crédito?" });
   } finally {
     spy.mock.restore();
   }
   // cada encaminhamento sai com o protocolo que a resposta leva em `handoff`
-  assert.equal(logged.length, 2);
+  assert.equal(logged.length, 3);
   assert.match(logged[0], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(documentos divergentes\) "[0-9a-f-]{36}": "Qual o valor mínimo para investir\?"$/);
-  assert.match(logged[1], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(fora dos documentos\) "[0-9a-f-]{36}": "Quanto vou pagar de imposto de renda\?"$/);
+  assert.match(logged[1], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(regra ausente na base\) "[0-9a-f-]{36}": "Quanto vou pagar de imposto de renda\?"$/);
+  assert.match(logged[2], /^handoff LINA-[2-9A-HJ-NP-Z]{6} \(fora dos documentos\) "[0-9a-f-]{36}": "Vocês têm cartão de crédito\?"$/);
 });

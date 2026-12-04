@@ -3,7 +3,7 @@
   "action": "answer",
   "items": [
     "regulamento-v2#7.2",
-    "regulamento-v2#7.3"
+    "regulamento-v2#5.2"
   ],
   "verdict": "not_yet",
   "operands": {
@@ -23,19 +23,19 @@
       "rrf": 0.0328
     },
     {
-      "id": "faq-v1#4.1",
+      "id": "faq-v1#4.4",
       "bm25": 5.12,
       "dense": 0.79,
       "rrf": 0.0323
     },
     {
-      "id": "regulamento-v2#7.3",
+      "id": "regulamento-v2#5.2",
       "bm25": 3.9,
       "dense": 0.61,
       "rrf": 0.0315
     },
     {
-      "id": "regulamento-v2#7.4",
+      "id": "faq-v1#4.2",
       "bm25": 3.2,
       "dense": 0.58,
       "rrf": 0.031

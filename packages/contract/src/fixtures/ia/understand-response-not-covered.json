@@ -5,7 +5,7 @@
   "verdict": "info",
   "retrieval": [
     {
-      "id": "taxas-v1#3.1",
+      "id": "taxas-v1#2.7",
       "bm25": 1.2,
       "dense": 0.31,
       "rrf": 0.0164

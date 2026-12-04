@@ -20,7 +20,7 @@ def _retriever(embedder: FakeEmbedder | None = None) -> HybridRetriever:
 
 def test_busca_so_entre_allowed_ids() -> None:
     """Nenhum candidato fora de allowedIds, mesmo que case melhor com a pergunta."""
-    allowed = ["taxas-v1#2.1", "taxas-v1#2.2", "kyc-v1#1.1"]
+    allowed = ["taxas-v1#2.1", "taxas-v1#2.2", "kyc-v1#3.1"]
     hits = _retriever(FakeEmbedder()).search("Quando posso pedir o resgate?", allowed)
     assert {hit.id for hit in hits} <= set(allowed)
     assert "regulamento-v2#7.2" not in {hit.id for hit in hits}
@@ -43,7 +43,7 @@ def test_hibrida_junta_bm25_e_denso_por_rrf() -> None:
         if hit.id in bm25_rank:
             expected += 1 / (RRF_K + bm25_rank[hit.id])
         assert hit.rrf == pytest.approx(expected), hit.id
-    assert {"faq-v1#4.1", "regulamento-v2#7.2"} <= {hit.id for hit in hits[:8]}
+    assert {"faq-v1#4.4", "regulamento-v2#7.2"} <= {hit.id for hit in hits[:8]}
     assert all(type(value) is float for hit in hits for value in (hit.bm25, hit.dense, hit.rrf))
     assert [hit.rrf for hit in hits] == sorted((hit.rrf for hit in hits), reverse=True)
 

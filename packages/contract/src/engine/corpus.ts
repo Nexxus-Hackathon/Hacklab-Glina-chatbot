@@ -1,4 +1,5 @@
 import type { Citation, Clause, SourceClause, SourceDocument } from "../types";
+import type { RedemptionRule } from "./days";
 import { textTerms } from "./text";
 
 /**
@@ -177,6 +178,22 @@ export function locateInForce(index: Index, ref: string): Located | undefined {
   return found && index.docs.includes(found.doc) ? found : undefined;
 }
 
+/**
+ * O item do prazo de resgate vigente na data do índice: o primeiro item com prazo mínimo (`minDays`, o 7.2), fora dos
+ * itens divergentes. O prazo das contas sai daqui, nunca de número escrito no código.
+ */
+export function redemptionItem(index: Index): Located | undefined {
+  return index.entries.find((entry) => entry.clause.minDays !== undefined && entry.clause.divergent === undefined);
+}
+
+/** O prazo do item e a vigência da versão dele, para a conta pela data da aplicação. */
+export function ruleOf({ doc, clause }: Located): RedemptionRule | undefined {
+  if (clause.minDays === undefined) return undefined;
+  const rule: RedemptionRule = { days: clause.minDays, version: doc.version, validFrom: doc.validFrom };
+  if (doc.validUntil !== undefined) rule.validUntil = doc.validUntil;
+  return rule;
+}
+
 /** O regulamento vigente na data do índice e um item dele. */
 export function regulationItem(index: Index, section: string): Located | undefined {
   const regulation = index.docs.find((doc) => doc.title === "Regulamento");
@@ -186,7 +203,7 @@ export function regulationItem(index: Index, section: string): Located | undefin
 
 // --- Citações ---------------------------------------------------------------------------------------------------
 
-/** "2026-03-01" → "01/03/2026", sem passar por Date (fuso não muda o dia). */
+/** "2026-10-01" → "01/10/2026", sem passar por Date (fuso não muda o dia). */
 export function formatDate(iso: string): string {
   const [year, month, day] = iso.split("-");
   return `${day}/${month}/${year}`;
@@ -218,13 +235,12 @@ export function citationOf(corpus: readonly SourceDocument[], { doc, clause }: L
 
 /**
  * O item principal primeiro, depois os `seeAlso` dele, sem repetir. Fica fora o complemento divergente, o que não
- * existe e o que ainda não começou a valer na data. Complemento de versão arquivada fica: é a regra de transição
- * (7.4) apontando para o prazo da versão anterior.
+ * existe e o que não vale na data (versão futura ou já substituída).
  */
 export function citationsOf(corpus: readonly SourceDocument[], main: Located, date: string): Citation[] {
   const extras = (main.clause.seeAlso ?? [])
     .map((ref) => locateRef(corpus, ref))
-    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && item.doc.validFrom <= date);
+    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && inForce(item.doc, date, corpus));
   const seen = new Set<string>();
   return [main, ...extras]
     .filter((item) => {

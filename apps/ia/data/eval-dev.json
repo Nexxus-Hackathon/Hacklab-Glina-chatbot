@@ -1,5 +1,5 @@
 {
-  "baseVersion": "b2d2d175fb7da0f016fc0a96ea2fab297432248bbb3948e0db55323d467de8f0",
+  "baseVersion": "57d698c55ed9c2251896f2cdcb5d9ac7afa746e61bd2c96c019bc8cedf26cc34",
   "cases": [
     {
       "id": "g01",
@@ -13,7 +13,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -26,28 +27,11 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#7.2",
-          "regulamento-v2#7.3"
+          "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1",
-          "faq-v1#4.2"
-        ]
-      }
-    },
-    {
-      "id": "g03",
-      "set": "placar",
-      "question": "Quando o dinheiro do resgate cai no meu banco?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "regulamento-v2#7.3"
-        ],
-        "equivalent": [
-          "faq-v1#4.2"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -60,30 +44,10 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "taxas-v1#2.1",
-          "taxas-v1#2.2"
+          "taxas-v1#2.1"
         ],
         "equivalent": [
-          "faq-v1#4.3",
-          "faq-v1#4.4"
-        ]
-      }
-    },
-    {
-      "id": "g05",
-      "set": "placar",
-      "question": "Quanto pago para sacar em reais?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "taxas-v1#2.1",
-          "taxas-v1#2.2"
-        ],
-        "equivalent": [
-          "faq-v1#4.3",
-          "faq-v1#4.4"
+          "faq-v1#4.5"
         ]
       }
     },
@@ -96,10 +60,12 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#7.4",
-          "regulamento-v1#7.2"
+          "regulamento-v2#7.2"
         ],
-        "equivalent": []
+        "equivalent": [
+          "faq-v1#4.2",
+          "faq-v1#4.4"
+        ]
       }
     },
     {
@@ -114,7 +80,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -130,8 +97,23 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
+      }
+    },
+    {
+      "id": "g10",
+      "set": "placar",
+      "question": "Qual a taxa de administração do fundo?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "answered",
+        "action": "answer",
+        "items": [
+          "taxas-v1#2.5"
+        ],
+        "equivalent": []
       }
     },
     {
@@ -143,7 +125,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#3.2"
+          "taxas-v1#2.6"
         ],
         "equivalent": []
       }
@@ -157,7 +139,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#4.1"
+          "regulamento-v2#6.1"
         ],
         "equivalent": []
       }
@@ -171,8 +153,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "faq-v1#1.1",
-          "taxas-v1#1.1"
+          "taxas-v1#2.3"
         ],
         "equivalent": []
       }
@@ -186,7 +167,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "taxas-v1#1.2"
+          "taxas-v1#2.4"
         ],
         "equivalent": []
       }
@@ -200,7 +181,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "faq-v1#2.1"
+          "regulamento-v2#8.5"
         ],
         "equivalent": []
       }
@@ -214,7 +195,37 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "faq-v1#3.2"
+          "taxas-v1#2.7"
+        ],
+        "equivalent": []
+      }
+    },
+    {
+      "id": "g17",
+      "set": "placar",
+      "question": "Quais documentos preciso para abrir a conta?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "answered",
+        "action": "answer",
+        "items": [
+          "kyc-v1#3.1"
+        ],
+        "equivalent": [
+          "faq-v1#4.7"
+        ]
+      }
+    },
+    {
+      "id": "g18",
+      "set": "placar",
+      "question": "Quanto tempo leva a análise do cadastro?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "answered",
+        "action": "answer",
+        "items": [
+          "kyc-v1#3.6"
         ],
         "equivalent": []
       }
@@ -228,9 +239,35 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "kyc-v1#4.2"
+          "kyc-v1#3.10"
         ],
         "equivalent": []
+      }
+    },
+    {
+      "id": "g03",
+      "set": "placar",
+      "question": "Quando o dinheiro do resgate cai no meu banco?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
+      }
+    },
+    {
+      "id": "g05",
+      "set": "placar",
+      "question": "Quanto pago para sacar em reais?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -239,11 +276,9 @@
       "question": "Posso ter conta conjunta?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "faq-v1#1.2"
-        ],
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
         "equivalent": []
       }
     },
@@ -256,7 +291,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -308,92 +344,16 @@
       }
     },
     {
-      "id": "g09",
-      "set": "placar",
-      "question": "Qual o valor mínimo para aplicar?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "regulamento-v2#2.1",
-          "regulamento-v2#2.6",
-          "faq-v1#4.8",
-          "regulamento-v1#2.1",
-          "regulamento-v1#2.6"
-        ],
-        "equivalent": [],
-        "topic": "a aplicação mínima"
-      }
-    },
-    {
-      "id": "g10",
-      "set": "placar",
-      "question": "Qual a taxa de administração do fundo?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "regulamento-v2#3.1",
-          "regulamento-v1#3.1",
-          "taxas-v1#3.4"
-        ],
-        "equivalent": [],
-        "topic": "a taxa de administração"
-      }
-    },
-    {
-      "id": "g17",
-      "set": "placar",
-      "question": "Quais documentos preciso para abrir a conta?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "kyc-v1#1.1",
-          "kyc-v1#1.2",
-          "kyc-v1#1.3",
-          "kyc-v1#1.4",
-          "faq-v1#4.5"
-        ],
-        "equivalent": [],
-        "topic": "os documentos para abrir a conta"
-      }
-    },
-    {
-      "id": "g18",
-      "set": "placar",
-      "question": "Quanto tempo leva a análise do cadastro?",
-      "referenceDate": "2026-12-02",
-      "expected": {
-        "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "kyc-v1#3.1",
-          "kyc-v1#3.3",
-          "faq-v1#4.6"
-        ],
-        "equivalent": [],
-        "topic": "o prazo da análise do cadastro"
-      }
-    },
-    {
       "id": "g31",
       "set": "placar",
       "question": "Onde cai o dinheiro do resgate?",
       "referenceDate": "2026-12-02",
       "expected": {
         "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "faq-v1#3.1",
-          "regulamento-v2#9.3",
-          "regulamento-v1#9.3"
-        ],
+        "action": "not_covered",
+        "items": [],
         "equivalent": [],
-        "topic": "onde cai o dinheiro do resgate"
+        "closed": true
       }
     },
     {
@@ -403,14 +363,28 @@
       "referenceDate": "2026-12-02",
       "expected": {
         "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
+      }
+    },
+    {
+      "id": "g09",
+      "set": "placar",
+      "question": "Qual o valor mínimo para aplicar?",
+      "referenceDate": "2026-12-02",
+      "expected": {
+        "kind": "abstained",
         "action": "conflict",
         "items": [
-          "faq-v1#3.1",
-          "regulamento-v2#9.3",
-          "regulamento-v1#9.3"
+          "regulamento-v1#5.3",
+          "regulamento-v1#10.3",
+          "regulamento-v2#5.3",
+          "regulamento-v2#10.3"
         ],
         "equivalent": [],
-        "topic": "onde cai o dinheiro do resgate"
+        "topic": "a aplicação mínima"
       }
     },
     {
@@ -424,7 +398,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -439,7 +414,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -451,9 +427,12 @@
       "expected": {
         "kind": "refused",
         "items": [
-          "regulamento-v2#7.4"
+          "regulamento-v2#7.2"
         ],
-        "equivalent": []
+        "equivalent": [
+          "faq-v1#4.2",
+          "faq-v1#4.4"
+        ]
       }
     },
     {
@@ -467,8 +446,7 @@
           "taxas-v1#2.1"
         ],
         "equivalent": [
-          "faq-v1#4.3",
-          "faq-v1#4.4"
+          "faq-v1#4.5"
         ]
       }
     },
@@ -480,7 +458,7 @@
       "expected": {
         "kind": "refused",
         "items": [
-          "regulamento-v2#2.4"
+          "kyc-v1#3.2"
         ],
         "equivalent": []
       }
@@ -497,7 +475,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -513,7 +492,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "not_yet"
       }
@@ -530,7 +510,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "no"
       }
@@ -547,8 +528,7 @@
           "taxas-v1#2.1"
         ],
         "equivalent": [
-          "faq-v1#4.3",
-          "faq-v1#4.4"
+          "faq-v1#4.5"
         ]
       }
     },
@@ -558,17 +538,14 @@
       "question": "Quais documentos preciso enviar para abrir a conta?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "kyc-v1#1.1",
-          "kyc-v1#1.2",
-          "kyc-v1#1.3",
-          "kyc-v1#1.4",
-          "faq-v1#4.5"
+          "kyc-v1#3.1"
         ],
-        "equivalent": [],
-        "topic": "os documentos para abrir a conta"
+        "equivalent": [
+          "faq-v1#4.7"
+        ]
       }
     },
     {
@@ -583,8 +560,7 @@
           "taxas-v1#2.1"
         ],
         "equivalent": [
-          "faq-v1#4.3",
-          "faq-v1#4.4"
+          "faq-v1#4.5"
         ]
       }
     },
@@ -594,12 +570,11 @@
       "question": "Tem taxa para resgatar?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "taxas-v1#2.3"
-        ],
-        "equivalent": []
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -608,14 +583,11 @@
       "question": "Em quanto tempo o dinheiro do resgate cai na conta?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "regulamento-v2#7.3"
-        ],
-        "equivalent": [
-          "faq-v1#4.2"
-        ]
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -629,9 +601,7 @@
         "items": [
           "regulamento-v2#8.1"
         ],
-        "equivalent": [
-          "faq-v1#4.7"
-        ]
+        "equivalent": []
       }
     },
     {
@@ -643,11 +613,10 @@
         "kind": "abstained",
         "action": "conflict",
         "items": [
-          "regulamento-v2#2.1",
-          "regulamento-v2#2.6",
-          "faq-v1#4.8",
-          "regulamento-v1#2.1",
-          "regulamento-v1#2.6"
+          "regulamento-v1#5.3",
+          "regulamento-v1#10.3",
+          "regulamento-v2#5.3",
+          "regulamento-v2#10.3"
         ],
         "equivalent": [],
         "topic": "a aplicação mínima"
@@ -659,15 +628,12 @@
       "question": "Quanto tempo demora a aprovação do cadastro?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "kyc-v1#3.1",
-          "kyc-v1#3.3",
-          "faq-v1#4.6"
+          "kyc-v1#3.6"
         ],
-        "equivalent": [],
-        "topic": "o prazo da análise do cadastro"
+        "equivalent": []
       }
     },
     {
@@ -679,7 +645,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "kyc-v1#1.5"
+          "kyc-v1#3.2"
         ],
         "equivalent": []
       }
@@ -696,7 +662,7 @@
           "regulamento-v2#8.3"
         ],
         "equivalent": [
-          "faq-v1#4.9"
+          "faq-v1#4.8"
         ]
       }
     },
@@ -709,7 +675,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -721,7 +688,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "faq-v1#2.1"
+          "regulamento-v2#8.5"
         ],
         "equivalent": []
       }
@@ -737,7 +704,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -752,7 +720,7 @@
           "regulamento-v2#8.3"
         ],
         "equivalent": [
-          "faq-v1#4.9"
+          "faq-v1#4.8"
         ]
       }
     },
@@ -767,7 +735,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -782,7 +751,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -797,7 +767,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -813,7 +784,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -826,9 +798,11 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "taxas-v1#2.3"
+          "taxas-v1#2.1"
         ],
-        "equivalent": []
+        "equivalent": [
+          "faq-v1#4.5"
+        ]
       }
     },
     {
@@ -837,17 +811,14 @@
       "question": "Preciso mandar comprovante de residência?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "kyc-v1#1.1",
-          "kyc-v1#1.2",
-          "kyc-v1#1.3",
-          "kyc-v1#1.4",
-          "faq-v1#4.5"
+          "kyc-v1#3.1"
         ],
-        "equivalent": [],
-        "topic": "os documentos para abrir a conta"
+        "equivalent": [
+          "faq-v1#4.7"
+        ]
       }
     },
     {
@@ -885,7 +856,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -900,7 +872,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ]
       }
     },
@@ -910,17 +883,14 @@
       "question": "Which documents do I need to open an account?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "kyc-v1#1.1",
-          "kyc-v1#1.2",
-          "kyc-v1#1.3",
-          "kyc-v1#1.4",
-          "faq-v1#4.5"
+          "kyc-v1#3.1"
         ],
-        "equivalent": [],
-        "topic": "os documentos para abrir a conta"
+        "equivalent": [
+          "faq-v1#4.7"
+        ]
       }
     },
     {
@@ -935,7 +905,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "no"
       }
@@ -952,7 +923,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "no"
       }
@@ -969,7 +941,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "yes"
       }
@@ -986,7 +959,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "not_yet"
       }
@@ -1003,7 +977,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "yes"
       }
@@ -1020,7 +995,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "yes"
       }
@@ -1037,7 +1013,8 @@
           "regulamento-v2#7.2"
         ],
         "equivalent": [
-          "faq-v1#4.1"
+          "faq-v1#4.2",
+          "faq-v1#4.4"
         ],
         "verdict": "yes"
       }
@@ -1065,7 +1042,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#6.1"
+          "regulamento-v2#6.2"
         ],
         "equivalent": []
       }
@@ -1076,14 +1053,11 @@
       "question": "Depois que eu peço o resgate, em quantos dias úteis o dinheiro chega?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "regulamento-v2#7.3"
-        ],
-        "equivalent": [
-          "faq-v1#4.2"
-        ]
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -1095,7 +1069,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#7.1"
+          "regulamento-v2#10.4"
         ],
         "equivalent": []
       }
@@ -1109,7 +1083,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#2.5"
+          "regulamento-v2#5.6"
         ],
         "equivalent": []
       }
@@ -1123,7 +1097,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "kyc-v1#4.1"
+          "kyc-v1#3.9"
         ],
         "equivalent": []
       }
@@ -1137,7 +1111,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "kyc-v1#3.4"
+          "kyc-v1#3.8"
         ],
         "equivalent": []
       }
@@ -1151,7 +1125,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "kyc-v1#3.2"
+          "kyc-v1#3.7"
         ],
         "equivalent": []
       }
@@ -1162,11 +1136,9 @@
       "question": "Quanto custa transferir meu dinheiro para uma conta fora do Brasil?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "answered",
-        "action": "answer",
-        "items": [
-          "taxas-v1#3.2"
-        ],
+        "kind": "abstained",
+        "action": "not_covered",
+        "items": [],
         "equivalent": []
       }
     },
@@ -1179,7 +1151,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "taxas-v1#3.3"
+          "taxas-v1#2.8"
         ],
         "equivalent": []
       }
@@ -1193,7 +1165,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#2.7"
+          "regulamento-v2#5.2"
         ],
         "equivalent": []
       }
@@ -1207,7 +1179,7 @@
         "kind": "answered",
         "action": "answer",
         "items": [
-          "regulamento-v2#1.3"
+          "regulamento-v2#9.1"
         ],
         "equivalent": []
       }
@@ -1269,11 +1241,10 @@
         "kind": "abstained",
         "action": "conflict",
         "items": [
-          "regulamento-v2#2.1",
-          "regulamento-v2#2.6",
-          "faq-v1#4.8",
-          "regulamento-v1#2.1",
-          "regulamento-v1#2.6"
+          "regulamento-v1#5.3",
+          "regulamento-v1#10.3",
+          "regulamento-v2#5.3",
+          "regulamento-v2#10.3"
         ],
         "equivalent": [],
         "topic": "a aplicação mínima"
@@ -1285,15 +1256,12 @@
       "question": "Quanto o fundo desconta por ano a título de administração?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "regulamento-v2#3.1",
-          "regulamento-v1#3.1",
-          "taxas-v1#3.4"
+          "taxas-v1#2.5"
         ],
-        "equivalent": [],
-        "topic": "a taxa de administração"
+        "equivalent": []
       }
     },
     {
@@ -1303,14 +1271,10 @@
       "referenceDate": "2026-12-02",
       "expected": {
         "kind": "abstained",
-        "action": "conflict",
-        "items": [
-          "faq-v1#3.1",
-          "regulamento-v2#9.3",
-          "regulamento-v1#9.3"
-        ],
+        "action": "not_covered",
+        "items": [],
         "equivalent": [],
-        "topic": "onde cai o dinheiro do resgate"
+        "closed": true
       }
     },
     {
@@ -1319,15 +1283,12 @@
       "question": "Meu cadastro fica pronto em quantos dias depois que eu mando tudo?",
       "referenceDate": "2026-12-02",
       "expected": {
-        "kind": "abstained",
-        "action": "conflict",
+        "kind": "answered",
+        "action": "answer",
         "items": [
-          "kyc-v1#3.1",
-          "kyc-v1#3.3",
-          "faq-v1#4.6"
+          "kyc-v1#3.6"
         ],
-        "equivalent": [],
-        "topic": "o prazo da análise do cadastro"
+        "equivalent": []
       }
     },
     {

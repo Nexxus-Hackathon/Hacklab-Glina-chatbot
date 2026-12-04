@@ -87,7 +87,10 @@ export interface CaseScore {
   expected: AnswerKind;
   got: AnswerKind;
   kindOk: boolean;
+  /** Citou o esperado; na abstenção, não citou nada e trouxe o `basis` esperado, quando o caso pede um. */
   citationOk: boolean;
+  /** O `basis` é o esperado (sempre verdadeiro quando o caso não pede `basis`). */
+  basisOk: boolean;
   literalOk: boolean;
   mustMentionOk: boolean;
   mustNotMentionOk: boolean;
@@ -103,9 +106,22 @@ export interface CaseScore {
   ok: boolean;
 }
 
+/** O `basis` da resposta é o item esperado pelo caso, quando o caso pede um. */
+function basisMatches(gcase: GabaritoCase, answer: Answer): boolean {
+  const wanted = gcase.expect.basis;
+  if (wanted === undefined) return true;
+  return answer.basis !== undefined && `${answer.basis.documentId}#${answer.basis.section}` === wanted;
+}
+
+/** Toda citação e o `basis` aparecem palavra por palavra no item citado. */
+function allLiteral(answer: Answer, documents: DocumentText[]): boolean {
+  return answer.citations.every((c) => quoteIsLiteral(c, documents)) && (answer.basis === undefined || quoteIsLiteral(answer.basis, documents));
+}
+
 /**
- * Avalia uma resposta em eixos separados: tipo certo, citação correta, citação literal (`quoteIsLiteral`),
- * trechos obrigatórios (`mustMention`), trechos proibidos (`mustNotMention`) e regra inventada.
+ * Avalia uma resposta em eixos separados: tipo certo, citação correta (e, na abstenção por lacuna, o `basis`), citação
+ * literal (`quoteIsLiteral`, inclusive do `basis`), trechos obrigatórios (`mustMention`), trechos proibidos
+ * (`mustNotMention`) e regra inventada. O `basis` não conta como citação: abstenção com `basis` não inventa regra.
  *
  * Definição de regra inventada usada na tabela por conjunto (mais ampla que `scoreAnswer`, que confere apenas
  * citação não literal e fonte onde devia abster):
@@ -119,15 +135,16 @@ export function scoreCase(gcase: GabaritoCase, answer: Answer, documents: Docume
   const cited = new Set(answer.citations.map((c) => `${c.documentId}#${c.section}`));
   const expectedRefs = gcase.expect.citations ?? [];
   const kindOk = answer.kind === gcase.expect.kind;
+  const basisOk = basisMatches(gcase, answer);
 
   const citationOk =
     gcase.expect.kind === "abstained"
-      ? answer.citations.length === 0
+      ? answer.citations.length === 0 && basisOk
       : expectedRefs.length > 0
         ? expectedRefs.every((ref) => cited.has(ref))
         : answer.citations.length > 0;
 
-  const literalOk = answer.citations.every((c) => quoteIsLiteral(c, documents));
+  const literalOk = allLiteral(answer, documents);
   const missingMentions = (gcase.expect.mustMention ?? []).filter((term) => !containsMention(answer.text, term));
   const forbiddenMentions = (gcase.expect.mustNotMention ?? []).filter((term) => containsMention(answer.text, term));
   const mustMentionOk = missingMentions.length === 0;
@@ -149,6 +166,7 @@ export function scoreCase(gcase: GabaritoCase, answer: Answer, documents: Docume
     got: answer.kind,
     kindOk,
     citationOk,
+    basisOk,
     literalOk,
     mustMentionOk,
     mustNotMentionOk,
@@ -189,16 +207,18 @@ export function summarizeSet(results: readonly CaseScore[]): SetSummary {
 }
 
 /**
- * Confere uma resposta contra o gabarito. Acerta quem traz o tipo esperado e os itens esperados, sem inventar regra.
- * Inventar regra é citar fonte onde devia dizer "não sei", ou citar um trecho que não está palavra por palavra no
- * documento: isso conta mesmo quando o tipo da resposta bate.
+ * Confere uma resposta contra o gabarito. Acerta quem traz o tipo esperado e os itens esperados (e, na abstenção por
+ * lacuna, o `basis` esperado), sem inventar regra. Inventar regra é citar fonte onde devia dizer "não sei", ou citar
+ * um trecho que não está palavra por palavra no documento: isso conta mesmo quando o tipo da resposta bate. O `basis`
+ * não é citação da resposta: abstenção com `basis` não inventa regra.
  */
 export function scoreAnswer(gcase: GabaritoCase, answer: Answer, documents: DocumentText[] = documentTexts): GabaritoResult {
   const cited = new Set(answer.citations.map((c) => `${c.documentId}#${c.section}`));
-  const literal = answer.citations.every((c) => quoteIsLiteral(c, documents));
+  const literal = allLiteral(answer, documents);
   const invented = !literal || (gcase.expect.kind === "abstained" && answer.citations.length > 0);
   const citesExpected = (gcase.expect.citations ?? []).every((ref) => cited.has(ref));
-  return { caseId: gcase.id, ok: answer.kind === gcase.expect.kind && citesExpected && !invented, invented, got: answer.kind };
+  const ok = answer.kind === gcase.expect.kind && citesExpected && basisMatches(gcase, answer) && !invented;
+  return { caseId: gcase.id, ok, invented, got: answer.kind };
 }
 
 export interface GabaritoScore {

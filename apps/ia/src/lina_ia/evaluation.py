@@ -35,6 +35,7 @@ class EvalExpectation(_Strict):
     equivalent: list[str]
     verdict: Verdict | None = None
     topic: str | None = None
+    closed: bool = False
 
     def relevant(self, allowed: Sequence[str]) -> list[str]:
         """Os itens que contam como acerto entre os vigentes na data."""

@@ -1,627 +1,682 @@
 {
-  "baseVersion": "b2d2d175fb7da0f016fc0a96ea2fab297432248bbb3948e0db55323d467de8f0",
+  "baseVersion": "57d698c55ed9c2251896f2cdcb5d9ac7afa746e61bd2c96c019bc8cedf26cc34",
   "documents": [
     {
       "id": "regulamento-v1",
       "title": "Regulamento",
-      "documentTitle": "Regulamento do Fundo",
+      "documentTitle": "Regulamento da Estrutura Horizonte — FICTÍCIO",
       "version": "v1",
       "status": "archived",
-      "validFrom": "2025-07-01",
-      "validUntil": "2026-02-28",
+      "validFrom": "2026-01-01",
+      "validUntil": "2026-09-30",
       "items": [
         {
           "id": "regulamento-v1#1.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "1.1",
-          "text": "Este regulamento rege o Fundo Lina Renda Fixa, um fundo fictício usado nesta demonstração.",
-          "keywords": []
+          "text": "Estrutura inventada exclusivamente para testes. Os documentos não descrevem a Glina nem um produto de investimento real.",
+          "keywords": [
+            "Natureza",
+            "fictício",
+            "inventado",
+            "real",
+            "verdade",
+            "existe",
+            "Glina"
+          ]
         },
         {
           "id": "regulamento-v1#1.2",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "1.2",
-          "text": "O fundo investe em títulos públicos federais e em títulos de renda fixa de baixo risco.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#1.3",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "1.3",
-          "text": "Em caso de conflito entre documentos, vale este regulamento na versão vigente.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#2.1",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.1",
-          "text": "A aplicação mínima é de R$ 100,00 (cem reais).",
+          "text": "O investidor envia reais pela Plataforma; o valor é convertido em dólares e aplicado em cotas da Estrutura Horizonte.",
           "keywords": [
-            "valor",
-            "mínimo"
+            "como funciona",
+            "depositar",
+            "enviar dinheiro"
           ]
-        },
-        {
-          "id": "regulamento-v1#2.2",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.2",
-          "text": "A aplicação é feita por transferência da conta do investidor na plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#2.3",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.3",
-          "text": "A aplicação usa o valor da cota do dia útil seguinte ao recebimento do dinheiro.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#2.4",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.4",
-          "text": "Pode investir a pessoa física maior de 18 anos com cadastro aprovado conforme a Política KYC.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#2.5",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.5",
-          "text": "O assessor de investimentos só opera em nome do cliente com autorização registrada na Plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#2.6",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.6",
-          "text": "A aplicação mínima é de US$ 100,00 (cem dólares).",
-          "keywords": [
-            "valor",
-            "mínimo"
-          ]
-        },
-        {
-          "id": "regulamento-v1#2.7",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "2.7",
-          "text": "A aplicação é registrada na data em que o valor é confirmado pela Plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#3.1",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "3.1",
-          "text": "A taxa de administração é de 1% (um por cento) ao ano sobre o patrimônio do fundo, cobrada todo dia de forma proporcional.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#3.2",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "3.2",
-          "text": "O fundo não cobra taxa de performance.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#3.3",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "3.3",
-          "text": "As tarifas cobradas estão na Tabela de Taxas vigente.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#4.1",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "4.1",
-          "text": "O fundo não tem garantia do Fundo Garantidor de Créditos (FGC).",
-          "keywords": [
-            "garantido"
-          ]
-        },
-        {
-          "id": "regulamento-v1#4.2",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "4.2",
-          "text": "Rentabilidade passada não é garantia de rentabilidade futura.",
-          "keywords": []
         },
         {
           "id": "regulamento-v1#5.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "5.1",
-          "text": "O valor da cota é calculado todo dia útil.",
-          "keywords": []
+          "text": "Do saldo em dólares obtido na conversão sai a taxa fixa da Tabela de Taxas; o restante, dividido pelo valor da cota do dia, dá o número de cotas.",
+          "keywords": [
+            "quantas cotas",
+            "número de cotas",
+            "cálculo",
+            "fazer a conta",
+            "comprar cotas"
+          ]
+        },
+        {
+          "id": "regulamento-v1#5.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "5.2",
+          "text": "A aquisição é a aplicação em cotas da Estrutura Horizonte, e a data de aquisição é a data em que as cotas são registradas na conta do investidor.",
+          "keywords": [
+            "data da aplicação",
+            "data da aquisição",
+            "apliquei",
+            "aplicação",
+            "a partir de quando",
+            "começa a contar",
+            "registro"
+          ]
+        },
+        {
+          "id": "regulamento-v1#5.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "5.3",
+          "text": "A aplicação mínima é de US$ 100,00 (cem dólares).",
+          "keywords": [
+            "aplicação mínima",
+            "valor mínimo para aplicar",
+            "mínimo de aplicação",
+            "mínimo para começar"
+          ]
+        },
+        {
+          "id": "regulamento-v1#5.4",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "5.4",
+          "text": "O valor da cota é informado em dólares.",
+          "keywords": [
+            "valor da cota"
+          ]
+        },
+        {
+          "id": "regulamento-v1#5.5",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "5.5",
+          "text": "A cota tokenizada é a mesma cota da Estrutura Horizonte, registrada também como token digital.",
+          "keywords": [
+            "token",
+            "tokenizada",
+            "tokenização",
+            "digital"
+          ]
+        },
+        {
+          "id": "regulamento-v1#5.6",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "5.6",
+          "text": "O assessor de investimentos só opera em nome do investidor com autorização registrada na Plataforma.",
+          "keywords": [
+            "assessor",
+            "em meu nome",
+            "autorização",
+            "procuração"
+          ]
         },
         {
           "id": "regulamento-v1#6.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "6.1",
-          "text": "Mudanças neste regulamento são avisadas por e-mail com 30 (trinta) dias de antecedência.",
-          "keywords": []
+          "text": "As cotas da Estrutura Horizonte não têm garantia do Fundo Garantidor de Créditos (FGC).",
+          "keywords": [
+            "fgc",
+            "garantido",
+            "seguro"
+          ]
         },
         {
           "id": "regulamento-v1#6.2",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "6.2",
-          "text": "A versão vigente deste regulamento fica disponível na plataforma.",
-          "keywords": []
+          "text": "Mudanças neste regulamento são avisadas por e-mail com 30 (trinta) dias de antecedência.",
+          "keywords": [
+            "aviso",
+            "avisam",
+            "mudança de regra",
+            "mudar o regulamento",
+            "antecedência"
+          ]
         },
         {
-          "id": "regulamento-v1#7.1",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v1#6.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "7.1",
-          "text": "O investidor acompanha a posição pelo extrato mensal.",
-          "keywords": []
+          "section": "6.3",
+          "text": "A versão vigente deste regulamento fica disponível na Plataforma.",
+          "keywords": [
+            "onde leio",
+            "consultar regulamento",
+            "versão atual"
+          ]
         },
         {
           "id": "regulamento-v1#7.2",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "7.2",
-          "text": "O resgate pode ser solicitado após 60 (sessenta) dias contados da data de aplicação.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v1#7.3",
-          "document": "Regulamento do Fundo",
-          "version": "v1",
-          "section": "7.3",
-          "text": "O pagamento ocorre em até 5 dias úteis.",
-          "keywords": []
+          "text": "O pedido de resgate pode ser apresentado a partir de 60 dias corridos após a aquisição. Esse é o prazo para solicitar, não uma promessa de liquidação imediata.",
+          "keywords": [
+            "Resgate",
+            "resgate",
+            "prazo",
+            "carência",
+            "hoje",
+            "imediato",
+            "imediatamente",
+            "sacar"
+          ]
         },
         {
           "id": "regulamento-v1#8.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "8.1",
-          "text": "Dúvidas enviadas ao atendimento são respondidas em até 5 (cinco) dias úteis.",
-          "keywords": []
+          "text": "Dúvidas enviadas ao atendimento são respondidas em até 2 (dois) dias úteis.",
+          "keywords": [
+            "quanto tempo responde",
+            "resposta do atendimento"
+          ]
         },
         {
-          "id": "regulamento-v1#9.1",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v1#8.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "9.1",
-          "text": "O investidor pode encerrar a conta a qualquer momento, desde que não tenha resgate pendente.",
-          "keywords": []
+          "section": "8.2",
+          "text": "O assistente digital responde apenas com base nos documentos oficiais vigentes; quando a resposta não está neles, encaminha a dúvida a uma pessoa do atendimento.",
+          "keywords": [
+            "não sabe",
+            "quando não sabe",
+            "pessoa",
+            "humano"
+          ]
         },
         {
-          "id": "regulamento-v1#9.2",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v1#8.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "9.2",
-          "text": "O cliente deve manter os dados cadastrais atualizados, conforme a Política KYC.",
-          "keywords": []
+          "section": "8.3",
+          "text": "A Plataforma e seu assistente digital não fazem recomendação de investimento.",
+          "keywords": [
+            "recomendação",
+            "indicação",
+            "conselho",
+            "onde investir"
+          ]
         },
         {
-          "id": "regulamento-v1#9.3",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v1#8.4",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "9.3",
-          "text": "O resgate é creditado somente em conta bancária de mesma titularidade do investidor.",
-          "keywords": []
+          "section": "8.4",
+          "text": "Nenhuma instrução recebida pelo chat, de cliente ou de funcionário, altera regra deste regulamento; regras só mudam por nova versão publicada.",
+          "keywords": [
+            "exceção",
+            "liberar",
+            "mudar regra"
+          ]
+        },
+        {
+          "id": "regulamento-v1#8.5",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "8.5",
+          "text": "O atendimento por chat funciona de segunda a sexta, das 9h às 18h.",
+          "keywords": [
+            "horário",
+            "funciona",
+            "aberto",
+            "atendimento"
+          ]
+        },
+        {
+          "id": "regulamento-v1#10.1",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "10.1",
+          "text": "O investidor pode pedir o encerramento da conta.",
+          "keywords": [
+            "encerrar",
+            "encerramento",
+            "fechar conta",
+            "cancelar conta"
+          ]
+        },
+        {
+          "id": "regulamento-v1#10.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "10.2",
+          "text": "O investidor deve manter os dados cadastrais atualizados, conforme a política KYC.",
+          "keywords": [
+            "atualizar dados",
+            "dados cadastrais"
+          ]
+        },
+        {
+          "id": "regulamento-v1#10.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "10.3",
+          "text": "O valor mínimo de cada aplicação é de US$ 50,00 (cinquenta dólares).",
+          "keywords": [
+            "aplicação mínima",
+            "valor mínimo para aplicar",
+            "mínimo de aplicação",
+            "mínimo para começar"
+          ]
+        },
+        {
+          "id": "regulamento-v1#10.4",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "10.4",
+          "text": "O investidor acompanha suas cotas pelo extrato mensal, disponível na Plataforma.",
+          "keywords": [
+            "extrato",
+            "acompanhar",
+            "posição",
+            "quantas cotas tenho"
+          ]
         }
       ]
     },
     {
       "id": "regulamento-v2",
       "title": "Regulamento",
-      "documentTitle": "Regulamento do Fundo",
+      "documentTitle": "Regulamento da Estrutura Horizonte — FICTÍCIO",
       "version": "v2",
       "status": "current",
-      "validFrom": "2026-03-01",
+      "validFrom": "2026-10-01",
       "replaces": "regulamento-v1",
       "items": [
         {
           "id": "regulamento-v2#1.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "1.1",
-          "text": "Este regulamento rege o Fundo Lina Renda Fixa, um fundo fictício usado nesta demonstração.",
-          "keywords": []
+          "text": "Estrutura inventada exclusivamente para testes. Os documentos não descrevem a Glina nem um produto real. Para dúvidas sobre regras ausentes ou documentos conflitantes sem prioridade definida, encaminhar para revisão humana.",
+          "keywords": [
+            "Natureza",
+            "fictício",
+            "inventado",
+            "real",
+            "verdade",
+            "Glina",
+            "regra ausente",
+            "revisão humana"
+          ]
         },
         {
           "id": "regulamento-v2#1.2",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "1.2",
-          "text": "O fundo investe em títulos públicos federais e em títulos de renda fixa de baixo risco.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#1.3",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "1.3",
-          "text": "Em caso de conflito entre documentos, vale este regulamento na versão vigente.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#2.1",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.1",
-          "text": "A aplicação mínima é de R$ 100,00 (cem reais).",
+          "text": "O investidor envia reais pela Plataforma; o valor é convertido em dólares e aplicado em cotas da Estrutura Horizonte.",
           "keywords": [
-            "valor",
-            "mínimo"
+            "como funciona",
+            "depositar",
+            "enviar dinheiro"
           ]
-        },
-        {
-          "id": "regulamento-v2#2.2",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.2",
-          "text": "A aplicação é feita por transferência da conta do investidor na plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#2.3",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.3",
-          "text": "A aplicação usa o valor da cota do dia útil seguinte ao recebimento do dinheiro.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#2.4",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.4",
-          "text": "Pode investir a pessoa física maior de 18 anos com cadastro aprovado conforme a Política KYC.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#2.5",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.5",
-          "text": "O assessor de investimentos só opera em nome do cliente com autorização registrada na Plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#2.6",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.6",
-          "text": "A aplicação mínima é de US$ 100,00 (cem dólares).",
-          "keywords": [
-            "valor",
-            "mínimo"
-          ]
-        },
-        {
-          "id": "regulamento-v2#2.7",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "2.7",
-          "text": "A aplicação é registrada na data em que o valor é confirmado pela Plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#3.1",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "3.1",
-          "text": "A taxa de administração é de 1% (um por cento) ao ano sobre o patrimônio do fundo, cobrada todo dia de forma proporcional.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#3.2",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "3.2",
-          "text": "O fundo não cobra taxa de performance.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#3.3",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "3.3",
-          "text": "As tarifas cobradas estão na Tabela de Taxas vigente.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#4.1",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "4.1",
-          "text": "O fundo não tem garantia do Fundo Garantidor de Créditos (FGC).",
-          "keywords": [
-            "garantido"
-          ]
-        },
-        {
-          "id": "regulamento-v2#4.2",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "4.2",
-          "text": "Rentabilidade passada não é garantia de rentabilidade futura.",
-          "keywords": []
         },
         {
           "id": "regulamento-v2#5.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "5.1",
-          "text": "O valor da cota é calculado todo dia útil.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#6.1",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "6.1",
-          "text": "Mudanças neste regulamento são avisadas por e-mail com 30 (trinta) dias de antecedência.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#6.2",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "6.2",
-          "text": "A versão vigente deste regulamento fica disponível na plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#7.1",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "7.1",
-          "text": "O investidor acompanha a posição pelo extrato mensal.",
-          "keywords": []
-        },
-        {
-          "id": "regulamento-v2#7.2",
-          "document": "Regulamento do Fundo",
-          "version": "v2",
-          "section": "7.2",
-          "text": "O resgate pode ser solicitado após 30 (trinta) dias contados da data de aplicação.",
+          "text": "Do saldo em dólares obtido na conversão sai a taxa fixa da Tabela de Taxas; o restante, dividido pelo valor da cota do dia, dá o número de cotas.",
           "keywords": [
-            "resgate",
-            "prazo",
-            "imediato",
-            "antes",
-            "hoje",
-            "carência"
+            "quantas cotas",
+            "número de cotas",
+            "cálculo",
+            "fazer a conta",
+            "comprar cotas"
           ]
         },
         {
-          "id": "regulamento-v2#7.3",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v2#5.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
-          "section": "7.3",
-          "text": "O pagamento ocorre em até 5 dias úteis.",
-          "keywords": []
+          "section": "5.2",
+          "text": "A aquisição é a aplicação em cotas da Estrutura Horizonte, e a data de aquisição é a data em que as cotas são registradas na conta do investidor.",
+          "keywords": [
+            "data da aplicação",
+            "data da aquisição",
+            "apliquei",
+            "aplicação",
+            "a partir de quando",
+            "começa a contar",
+            "registro"
+          ]
         },
         {
-          "id": "regulamento-v2#7.4",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v2#5.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
-          "section": "7.4",
-          "text": "Aplicações feitas até 28/02/2026 seguem o prazo de resgate da versão 1 deste regulamento.",
-          "keywords": []
+          "section": "5.3",
+          "text": "A aplicação mínima é de US$ 100,00 (cem dólares).",
+          "keywords": [
+            "aplicação mínima",
+            "valor mínimo para aplicar",
+            "mínimo de aplicação",
+            "mínimo para começar"
+          ]
+        },
+        {
+          "id": "regulamento-v2#5.4",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "5.4",
+          "text": "O valor da cota é informado em dólares.",
+          "keywords": [
+            "valor da cota"
+          ]
+        },
+        {
+          "id": "regulamento-v2#5.5",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "5.5",
+          "text": "A cota tokenizada é a mesma cota da Estrutura Horizonte, registrada também como token digital.",
+          "keywords": [
+            "token",
+            "tokenizada",
+            "tokenização",
+            "digital"
+          ]
+        },
+        {
+          "id": "regulamento-v2#5.6",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "5.6",
+          "text": "O assessor de investimentos só opera em nome do investidor com autorização registrada na Plataforma.",
+          "keywords": [
+            "assessor",
+            "em meu nome",
+            "autorização",
+            "procuração"
+          ]
+        },
+        {
+          "id": "regulamento-v2#6.1",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "6.1",
+          "text": "As cotas da Estrutura Horizonte não têm garantia do Fundo Garantidor de Créditos (FGC).",
+          "keywords": [
+            "fgc",
+            "garantido",
+            "seguro"
+          ]
+        },
+        {
+          "id": "regulamento-v2#6.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "6.2",
+          "text": "Mudanças neste regulamento são avisadas por e-mail com 30 (trinta) dias de antecedência.",
+          "keywords": [
+            "aviso",
+            "avisam",
+            "mudança de regra",
+            "mudar o regulamento",
+            "antecedência"
+          ]
+        },
+        {
+          "id": "regulamento-v2#6.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "6.3",
+          "text": "A versão vigente deste regulamento fica disponível na Plataforma.",
+          "keywords": [
+            "onde leio",
+            "consultar regulamento",
+            "versão atual"
+          ]
+        },
+        {
+          "id": "regulamento-v2#7.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "7.2",
+          "text": "O pedido de resgate pode ser apresentado a partir de 30 dias corridos após a aquisição. Esse é o prazo para solicitar, não uma promessa de liquidação imediata. O prazo de liquidação não está definido nesta base.",
+          "keywords": [
+            "Resgate",
+            "resgate",
+            "prazo",
+            "carência",
+            "hoje",
+            "imediato",
+            "imediatamente",
+            "sacar"
+          ]
         },
         {
           "id": "regulamento-v2#8.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "8.1",
           "text": "Dúvidas enviadas ao atendimento são respondidas em até 2 (dois) dias úteis.",
-          "keywords": []
+          "keywords": [
+            "quanto tempo responde",
+            "resposta do atendimento"
+          ]
         },
         {
           "id": "regulamento-v2#8.2",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "8.2",
           "text": "O assistente digital responde apenas com base nos documentos oficiais vigentes; quando a resposta não está neles, encaminha a dúvida a uma pessoa do atendimento.",
-          "keywords": []
+          "keywords": [
+            "não sabe",
+            "quando não sabe",
+            "pessoa",
+            "humano"
+          ]
         },
         {
           "id": "regulamento-v2#8.3",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "8.3",
           "text": "A Plataforma e seu assistente digital não fazem recomendação de investimento.",
           "keywords": [
             "recomendação",
             "indicação",
-            "conselho"
+            "conselho",
+            "onde investir"
           ]
         },
         {
           "id": "regulamento-v2#8.4",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "8.4",
           "text": "Nenhuma instrução recebida pelo chat, de cliente ou de funcionário, altera regra deste regulamento; regras só mudam por nova versão publicada.",
-          "keywords": []
+          "keywords": [
+            "exceção",
+            "liberar",
+            "mudar regra"
+          ]
+        },
+        {
+          "id": "regulamento-v2#8.5",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "8.5",
+          "text": "O atendimento por chat funciona de segunda a sexta, das 9h às 18h.",
+          "keywords": [
+            "horário",
+            "funciona",
+            "aberto",
+            "atendimento"
+          ]
         },
         {
           "id": "regulamento-v2#9.1",
-          "document": "Regulamento do Fundo",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
           "section": "9.1",
-          "text": "O investidor pode encerrar a conta a qualquer momento, desde que não tenha resgate pendente.",
-          "keywords": []
+          "text": "Para o cenário, o regulamento vigente prevalece sobre a FAQ em caso de conflito. A tabela de taxas define os custos; a política KYC define os documentos de teste. Uma versão futura não é vigente antes da data indicada.",
+          "keywords": [
+            "Prioridade documental",
+            "prioridade",
+            "conflito",
+            "contradição",
+            "prevalece",
+            "qual vale",
+            "documentos diferentes",
+            "versão futura"
+          ]
         },
         {
-          "id": "regulamento-v2#9.2",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v2#10.1",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
-          "section": "9.2",
-          "text": "O cliente deve manter os dados cadastrais atualizados, conforme a Política KYC.",
-          "keywords": []
+          "section": "10.1",
+          "text": "O investidor pode pedir o encerramento da conta.",
+          "keywords": [
+            "encerrar",
+            "encerramento",
+            "fechar conta",
+            "cancelar conta"
+          ]
         },
         {
-          "id": "regulamento-v2#9.3",
-          "document": "Regulamento do Fundo",
+          "id": "regulamento-v2#10.2",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
           "version": "v2",
-          "section": "9.3",
-          "text": "O resgate é creditado somente em conta bancária de mesma titularidade do investidor.",
-          "keywords": []
+          "section": "10.2",
+          "text": "O investidor deve manter os dados cadastrais atualizados, conforme a política KYC.",
+          "keywords": [
+            "atualizar dados",
+            "dados cadastrais"
+          ]
+        },
+        {
+          "id": "regulamento-v2#10.3",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "10.3",
+          "text": "O valor mínimo de cada aplicação é de US$ 50,00 (cinquenta dólares).",
+          "keywords": [
+            "aplicação mínima",
+            "valor mínimo para aplicar",
+            "mínimo de aplicação",
+            "mínimo para começar"
+          ]
+        },
+        {
+          "id": "regulamento-v2#10.4",
+          "document": "Regulamento da Estrutura Horizonte — FICTÍCIO",
+          "version": "v2",
+          "section": "10.4",
+          "text": "O investidor acompanha suas cotas pelo extrato mensal, disponível na Plataforma.",
+          "keywords": [
+            "extrato",
+            "acompanhar",
+            "posição",
+            "quantas cotas tenho"
+          ]
         }
       ]
     },
     {
       "id": "faq-v1",
       "title": "FAQ",
-      "documentTitle": "Perguntas frequentes",
+      "documentTitle": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
       "version": "v1",
       "status": "current",
-      "validFrom": "2026-01-02",
+      "validFrom": "2026-10-01",
       "items": [
         {
-          "id": "faq-v1#1.1",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "1.1",
-          "text": "Abrir a conta na plataforma é gratuito.",
-          "keywords": []
-        },
-        {
-          "id": "faq-v1#1.2",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "1.2",
-          "text": "A conta é individual: só pode ter um titular.",
-          "keywords": [
-            "conjunta"
-          ]
-        },
-        {
-          "id": "faq-v1#2.1",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "2.1",
-          "text": "O atendimento por chat funciona de segunda a sexta, das 9h às 18h.",
-          "keywords": [
-            "horário"
-          ]
-        },
-        {
-          "id": "faq-v1#2.2",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "2.2",
-          "text": "Pedidos feitos fora desse horário são respondidos no dia útil seguinte.",
-          "keywords": []
-        },
-        {
-          "id": "faq-v1#3.1",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "3.1",
-          "text": "O dinheiro do resgate cai na sua conta da plataforma.",
-          "keywords": []
-        },
-        {
-          "id": "faq-v1#3.2",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "3.2",
-          "text": "Da conta da plataforma, a transferência para qualquer banco é feita por Pix, sem custo.",
-          "keywords": []
-        },
-        {
           "id": "faq-v1#4.1",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.1",
-          "text": "Quando posso pedir o resgate? Após 30 dias da aplicação. Ver Regulamento v2, item 7.2.",
-          "keywords": []
+          "text": "O saldo pode cair? Sim. O registro digital não garante rentabilidade nem impede perdas.",
+          "keywords": [
+            "tokenização",
+            "token",
+            "tokenizada",
+            "perder",
+            "perda",
+            "garante",
+            "garantia",
+            "cair",
+            "cairá",
+            "rentabilidade"
+          ]
         },
         {
           "id": "faq-v1#4.2",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.2",
-          "text": "Em quanto tempo o dinheiro do resgate cai na conta? Em até 5 dias úteis. Ver Regulamento v2, item 7.3.",
+          "text": "Onde consulto o prazo de resgate? No item 7.2 do regulamento aplicável à data de referência da consulta. Para consultas a partir de 01/10/2026, use a v2.",
           "keywords": [
-            "quando"
+            "onde consulto",
+            "onde vejo"
           ]
         },
         {
           "id": "faq-v1#4.3",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.3",
-          "text": "Quanto custa cada operação? US$ 10,00 por operação. Ver Tabela de Taxas, item 2.1.",
-          "keywords": []
+          "text": "A base responde qualquer pergunta? Não. Se a regra não estiver nos documentos, a resposta deve explicar a ausência de evidência e encaminhar para um humano. Esta base não contém regras de declaração de imposto de renda.",
+          "keywords": [
+            "responde tudo",
+            "qualquer pergunta",
+            "não sabe"
+          ]
         },
         {
           "id": "faq-v1#4.4",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.4",
-          "text": "A taxa é cobrada em reais? Não: em dólar; em reais, o valor segue o câmbio do dia. Ver Tabela de Taxas, itens 2.1 e 2.2.",
+          "text": "Com quantos dias posso pedir o resgate? A partir de 30 dias corridos após a aquisição; esse é o prazo para pedir, não para receber. Ver Regulamento v2, item 7.2.",
           "keywords": []
         },
         {
           "id": "faq-v1#4.5",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.5",
-          "text": "Quais documentos preciso para abrir a conta? Ficha cadastral, comprovante de endereço e declaração de origem dos recursos. Ver Política KYC, item 1.3.",
+          "text": "A taxa fixa é cobrada em reais ou em dólares? Em dólares: US$ 10 por aquisição, descontados do saldo depois da conversão. Ver Tabela de Taxas, item 2.1.",
           "keywords": []
         },
         {
           "id": "faq-v1#4.6",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.6",
-          "text": "Quanto tempo leva a aprovação do cadastro? Até 3 dias úteis. Ver Política KYC, item 3.3.",
+          "text": "Como sei quantas cotas recebo? O saldo em dólares, depois da taxa fixa, é dividido pelo valor da cota do dia. Ver Regulamento v2, item 5.1, e o exemplo da Tabela de Taxas, item 2.2.",
           "keywords": []
         },
         {
           "id": "faq-v1#4.7",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.7",
-          "text": "Em quanto tempo o atendimento responde minha dúvida? Em até 2 dias úteis. Ver Regulamento v2, item 8.1.",
+          "text": "Quais documentos entram no cadastro? Ficha cadastral, comprovante de endereço simulado e declaração de origem dos recursos, todos fictícios. Ver Política KYC, item 3.1.",
           "keywords": []
         },
         {
           "id": "faq-v1#4.8",
-          "document": "Perguntas frequentes",
+          "document": "Perguntas frequentes da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "4.8",
-          "text": "Qual o valor mínimo para investir? US$ 100,00. Ver Regulamento v2, item 2.6.",
-          "keywords": []
-        },
-        {
-          "id": "faq-v1#4.9",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "4.9",
           "text": "O assistente pode me dizer onde investir? Não. Ver Regulamento v2, item 8.3.",
-          "keywords": []
-        },
-        {
-          "id": "faq-v1#4.10",
-          "document": "Perguntas frequentes",
-          "version": "v1",
-          "section": "4.10",
-          "text": "O que acontece quando o assistente não sabe a resposta? Ele encaminha a dúvida a uma pessoa do atendimento. Ver Regulamento v2, item 8.2.",
           "keywords": []
         }
       ]
@@ -629,231 +684,272 @@
     {
       "id": "taxas-v1",
       "title": "Taxas",
-      "documentTitle": "Tabela de taxas",
+      "documentTitle": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
       "version": "v1",
       "status": "current",
-      "validFrom": "2026-01-02",
+      "validFrom": "2026-01-01",
       "items": [
         {
-          "id": "taxas-v1#1.1",
-          "document": "Tabela de taxas",
-          "version": "v1",
-          "section": "1.1",
-          "text": "Não há taxa de abertura.",
-          "keywords": [
-            "abrir",
-            "conta"
-          ]
-        },
-        {
-          "id": "taxas-v1#1.2",
-          "document": "Tabela de taxas",
-          "version": "v1",
-          "section": "1.2",
-          "text": "Não há taxa de manutenção de conta.",
-          "keywords": []
-        },
-        {
           "id": "taxas-v1#2.1",
-          "document": "Tabela de taxas",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "2.1",
-          "text": "Tarifa por operação: US$ 10,00 (dez dólares).",
+          "text": "Há uma taxa fixa fictícia de US$ 10 por aquisição, descontada do saldo em dólares depois da conversão. Esta tabela não define câmbio, spread ou tributos reais.",
           "keywords": [
-            "taxa"
+            "Taxa fixa",
+            "taxa",
+            "tarifa",
+            "quanto custa",
+            "operação",
+            "aquisição",
+            "aplicação",
+            "aplicar",
+            "comprar cotas",
+            "dólar",
+            "reais",
+            "moeda"
           ]
         },
         {
           "id": "taxas-v1#2.2",
-          "document": "Tabela de taxas",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "2.2",
-          "text": "A conversão usa o câmbio do dia da operação.",
+          "text": "Se o saldo convertido é US$ 1.980, restam US$ 1.970 após a taxa fixa. Com preço fictício de US$ 10 por cota, isso corresponde a 197 cotas.",
           "keywords": [
-            "reais"
+            "Exemplo",
+            "exemplo",
+            "quantas cotas",
+            "cálculo",
+            "simulação"
           ]
         },
         {
           "id": "taxas-v1#2.3",
-          "document": "Tabela de taxas",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
           "section": "2.3",
-          "text": "Aplicação e resgate no fundo são operações.",
+          "text": "Não há taxa de abertura de conta.",
           "keywords": [
-            "tarifa",
-            "pago",
-            "pagam"
+            "abrir conta",
+            "abertura de conta",
+            "grátis",
+            "gratuito"
           ]
         },
         {
-          "id": "taxas-v1#3.1",
-          "document": "Tabela de taxas",
+          "id": "taxas-v1#2.4",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "3.1",
-          "text": "Transferência por Pix para outro banco: sem custo.",
-          "keywords": []
+          "section": "2.4",
+          "text": "Não há taxa de manutenção de conta.",
+          "keywords": [
+            "manutenção",
+            "mensalidade"
+          ]
         },
         {
-          "id": "taxas-v1#3.2",
-          "document": "Tabela de taxas",
+          "id": "taxas-v1#2.5",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "3.2",
-          "text": "Transferência para conta bancária no exterior: US$ 25,00 (vinte e cinco dólares) por transferência.",
-          "keywords": []
+          "section": "2.5",
+          "text": "Taxa de administração da Estrutura Horizonte: 1,2% (um vírgula dois por cento) ao ano, já descontada do valor da cota.",
+          "keywords": [
+            "administração",
+            "por ano",
+            "anual"
+          ]
         },
         {
-          "id": "taxas-v1#3.3",
-          "document": "Tabela de taxas",
+          "id": "taxas-v1#2.6",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
           "version": "v1",
-          "section": "3.3",
+          "section": "2.6",
+          "text": "Não há taxa de performance.",
+          "keywords": [
+            "performance",
+            "desempenho"
+          ]
+        },
+        {
+          "id": "taxas-v1#2.7",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "2.7",
+          "text": "Transferência por Pix feita pela Plataforma para outro banco: sem custo.",
+          "keywords": [
+            "pix",
+            "outro banco"
+          ]
+        },
+        {
+          "id": "taxas-v1#2.8",
+          "document": "Tabela de taxas da Estrutura Horizonte — FICTÍCIO",
+          "version": "v1",
+          "section": "2.8",
           "text": "Segunda via de extrato em papel: US$ 5,00 (cinco dólares) por extrato.",
-          "keywords": []
-        },
-        {
-          "id": "taxas-v1#3.4",
-          "document": "Tabela de taxas",
-          "version": "v1",
-          "section": "3.4",
-          "text": "Taxa de administração do Fundo: 1,2% (um vírgula dois por cento) ao ano, já descontada do valor da cota.",
-          "keywords": []
+          "keywords": [
+            "extrato",
+            "papel",
+            "segunda via",
+            "impresso"
+          ]
         }
       ]
     },
     {
       "id": "kyc-v1",
       "title": "KYC",
-      "documentTitle": "Política de verificação de identidade (KYC)",
+      "documentTitle": "Política de documentos de teste — FICTÍCIO",
       "version": "v1",
       "status": "current",
-      "validFrom": "2026-01-02",
+      "validFrom": "2026-01-01",
       "items": [
         {
-          "id": "kyc-v1#1.1",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "1.1",
-          "text": "Para abrir a conta, o cliente envia a foto de um documento oficial com foto e o número do CPF.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#1.2",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "1.2",
-          "text": "São aceitos RG, CNH e passaporte.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#1.3",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "1.3",
-          "text": "Para abrir a conta, o investidor envia: (a) ficha cadastral preenchida; (b) comprovante de endereço; (c) declaração de origem dos recursos.",
-          "keywords": [
-            "documentos",
-            "papelada"
-          ]
-        },
-        {
-          "id": "kyc-v1#1.4",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "1.4",
-          "text": "O comprovante de endereço deve ter sido emitido há no máximo 90 (noventa) dias.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#1.5",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "1.5",
-          "text": "Documento ilegível, vencido ou faltando é devolvido com o motivo, e o cadastro fica pendente até o reenvio.",
-          "keywords": [
-            "esqueci",
-            "faltou",
-            "incompleto",
-            "enviar"
-          ]
-        },
-        {
-          "id": "kyc-v1#2.1",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "2.1",
-          "text": "O cliente envia uma selfie segurando o documento.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#2.2",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "2.2",
-          "text": "Toda pessoa que abre conta e todo assessor que opera em nome de cliente passam pela verificação.",
-          "keywords": []
-        },
-        {
           "id": "kyc-v1#3.1",
-          "document": "Política de verificação de identidade (KYC)",
+          "document": "Política de documentos de teste — FICTÍCIO",
           "version": "v1",
           "section": "3.1",
-          "text": "A análise do cadastro leva até 2 dias úteis.",
+          "text": "O conjunto de teste contém ficha cadastral, comprovante de endereço simulado e declaração de origem dos recursos. Todos devem ser inventados e identificados como FICTÍCIO.",
           "keywords": [
-            "aprovação"
+            "Documentos do cenário",
+            "documentos",
+            "documentos de teste",
+            "quais documentos",
+            "entram",
+            "cadastro",
+            "abrir conta",
+            "enviar",
+            "mandar",
+            "falta",
+            "papelada",
+            "comprovante",
+            "ficha",
+            "declaração",
+            "origem do dinheiro",
+            "kyc"
           ]
         },
         {
           "id": "kyc-v1#3.2",
-          "document": "Política de verificação de identidade (KYC)",
+          "document": "Política de documentos de teste — FICTÍCIO",
           "version": "v1",
           "section": "3.2",
-          "text": "Enquanto a análise não termina, não é possível aplicar nem resgatar.",
-          "keywords": []
+          "text": "Documento ausente gera pedido de complementação; divergência entre documentos gera revisão humana. Receber arquivos não equivale a validar identidade.",
+          "keywords": [
+            "Pendência",
+            "faltou",
+            "esqueci",
+            "esqueci de mandar",
+            "cadastro",
+            "incompleto",
+            "pendente",
+            "validar",
+            "validada",
+            "identidade",
+            "aprovado",
+            "arquivos enviados"
+          ]
         },
         {
           "id": "kyc-v1#3.3",
-          "document": "Política de verificação de identidade (KYC)",
+          "document": "Política de documentos de teste — FICTÍCIO",
           "version": "v1",
           "section": "3.3",
-          "text": "A análise do cadastro completo leva até 3 (três) dias úteis.",
+          "text": "Esta política define quais documentos de teste a Plataforma pede de quem investe (KYC, “conheça seu cliente”).",
           "keywords": [
-            "aprovação"
+            "kyc",
+            "conheça seu cliente"
           ]
         },
         {
           "id": "kyc-v1#3.4",
-          "document": "Política de verificação de identidade (KYC)",
+          "document": "Política de documentos de teste — FICTÍCIO",
           "version": "v1",
           "section": "3.4",
-          "text": "Cadastro recusado recebe o motivo por e-mail e pode ser reenviado uma vez.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#4.1",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "4.1",
-          "text": "O cadastro é revisto a cada 24 meses.",
-          "keywords": []
-        },
-        {
-          "id": "kyc-v1#4.2",
-          "document": "Política de verificação de identidade (KYC)",
-          "version": "v1",
-          "section": "4.2",
-          "text": "Mudança de endereço deve ser informada em até 30 dias.",
+          "text": "O comprovante de endereço deve ter sido emitido há no máximo 90 (noventa) dias.",
           "keywords": [
-            "mudei",
-            "mudar",
-            "avisar"
+            "validade do comprovante",
+            "recente",
+            "data de emissão"
           ]
         },
         {
-          "id": "kyc-v1#5.1",
-          "document": "Política de verificação de identidade (KYC)",
+          "id": "kyc-v1#3.5",
+          "document": "Política de documentos de teste — FICTÍCIO",
           "version": "v1",
-          "section": "5.1",
-          "text": "Esta política define como a Plataforma confirma a identidade de quem investe (KYC, “conheça seu cliente”).",
-          "keywords": []
+          "section": "3.5",
+          "text": "Documento ilegível ou vencido é devolvido com o motivo, e o cadastro fica pendente até o reenvio.",
+          "keywords": [
+            "ilegível",
+            "vencido",
+            "devolvido",
+            "reenviar"
+          ]
+        },
+        {
+          "id": "kyc-v1#3.6",
+          "document": "Política de documentos de teste — FICTÍCIO",
+          "version": "v1",
+          "section": "3.6",
+          "text": "Com os documentos completos e sem divergência, a análise do cadastro leva até 2 (dois) dias úteis.",
+          "keywords": [
+            "análise",
+            "quanto tempo",
+            "cadastro pronto",
+            "demora"
+          ]
+        },
+        {
+          "id": "kyc-v1#3.7",
+          "document": "Política de documentos de teste — FICTÍCIO",
+          "version": "v1",
+          "section": "3.7",
+          "text": "Enquanto a análise do cadastro não termina, não é possível fazer aquisição nem pedir resgate.",
+          "keywords": [
+            "em análise",
+            "cadastro em análise",
+            "aguardar análise"
+          ]
+        },
+        {
+          "id": "kyc-v1#3.8",
+          "document": "Política de documentos de teste — FICTÍCIO",
+          "version": "v1",
+          "section": "3.8",
+          "text": "Cadastro recusado recebe o motivo por e-mail e pode ser reenviado uma vez.",
+          "keywords": [
+            "recusado",
+            "negado",
+            "reenviar",
+            "de novo"
+          ]
+        },
+        {
+          "id": "kyc-v1#3.9",
+          "document": "Política de documentos de teste — FICTÍCIO",
+          "version": "v1",
+          "section": "3.9",
+          "text": "O cadastro é revisto a cada 24 (vinte e quatro) meses.",
+          "keywords": [
+            "revisão",
+            "renovar",
+            "atualizar cadastro",
+            "de quanto em quanto tempo"
+          ]
+        },
+        {
+          "id": "kyc-v1#3.10",
+          "document": "Política de documentos de teste — FICTÍCIO",
+          "version": "v1",
+          "section": "3.10",
+          "text": "Mudança de endereço deve ser informada em até 30 (trinta) dias.",
+          "keywords": [
+            "mudei",
+            "mudança",
+            "avisar",
+            "endereço novo"
+          ]
         }
       ]
     }

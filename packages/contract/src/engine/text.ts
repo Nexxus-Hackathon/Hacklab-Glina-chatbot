@@ -25,7 +25,7 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   prazo: ["prazo", "prazos", "quando", "tempo", "demora", "demorar", "leva", "dia", "dias", "day", "days", "when", "after"],
   pagame: ["pagamento", "cai", "cair", "caem", "creditado", "receber", "recebo"],
   pedir: ["pedir", "pedido", "solicitar", "solicitado", "solicitacao"],
-  envia: ["enviar", "envie", "envia", "envio", "mandar", "mandei", "reenviar", "reenvio"],
+  envia: ["enviar", "envie", "envia", "enviei", "enviou", "enviado", "enviados", "envio", "mandar", "mandei", "mandou", "reenviar", "reenvio"],
   document: ["documento", "documentos", "papeis", "papelada", "documents"],
   endere: ["endereco", "residencia", "moradia"],
   atend: ["atendimento", "atendente", "suporte", "humano"],
@@ -36,6 +36,24 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   cadast: ["cadastro", "cadastral", "cadastrais"],
   hoje: ["hoje", "agora", "today", "now"],
   imedia: ["imediato", "imediata", "imediatamente", "immediate", "immediately"],
+  // A palavra do kit ("aquisição") e a de quem pergunta ("apliquei"). "investir" e "comprar" ficam fora: "comprar"
+  // não pode casar "aquisição" em pergunta fora da base ("comprar cotas por boleto"), e "investir" fica em GENERIC.
+  aquisi: [
+    "aquisicao",
+    "aquisicoes",
+    "adquirir",
+    "adquiri",
+    "adquiridas",
+    "aplicacao",
+    "aplicacoes",
+    "aplicar",
+    "apliquei",
+    "aplicado",
+    "aplicada",
+  ],
+  token: ["token", "tokens", "tokenizada", "tokenizadas", "tokenizacao"],
+  // "o conjunto de teste" (KYC 3.1) não é "conta conjunta": sem este grupo, os dois teriam o mesmo radical.
+  conjunto: ["conjunto", "conjuntos"],
 };
 
 /** Palavra → termo canônico. "tax" fica de fora de propósito: "income tax" precisa ficar sem resposta. */
@@ -65,7 +83,7 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
 ]);
 
 /** Palavras que aparecem em quase todo documento e não servem de evidência. */
-export const GENERIC: ReadonlySet<string> = new Set(["plataforma", "fundo", "investidor", "investir", "cliente", "regra", "regras", "lina"]);
+export const GENERIC: ReadonlySet<string> = new Set(["plataforma", "fundo", "investidor", "investir", "cliente", "regra", "regras", "lina", "estrutura", "horizonte"]);
 
 /** Radical: tira o "s" final de palavra com mais de 4 letras e corta em 6 letras. */
 export function stem(word: string): string {

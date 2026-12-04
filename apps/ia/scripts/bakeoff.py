@@ -1,7 +1,7 @@
 """Comparativo de modelos no conjunto de desenvolvimento, direto no grafo (sem passar pela API).
 
-Para cada modelo da lista, roda cada pergunta do `data/eval-dev.json` que chegaria à IA (as recusas
-ficam de fora: a API recusa antes) e mede:
+Para cada modelo da lista, roda cada pergunta do `data/eval-dev.json` que chegaria à IA (recusas e
+lacunas fechadas pela API ficam de fora) e mede:
 
 - JSON válido: a resposta passou no contrato e na conferência deste serviço;
 - item certo: algum dos `items` é um item esperado (ou pergunta da FAQ que aponta para ele);
@@ -147,10 +147,12 @@ def load_prices(path: Path | None, env: Mapping[str, str]) -> dict[str, Price]:
 def selected_cases(
     evaluation: EvalDev, sets: Sequence[str] | None = None, limit: int | None = None
 ) -> list[EvalCase]:
-    """As perguntas que chegariam à IA (sem recusas), dos conjuntos pedidos."""
+    """As perguntas que chegariam à IA (sem recusas nem lacunas fechadas pela API)."""
     wanted = set(sets or EVAL_SETS)
     cases = [
-        case for case in evaluation.cases if case.set in wanted and case.expected.action is not None
+        case
+        for case in evaluation.cases
+        if case.set in wanted and case.expected.action is not None and not case.expected.closed
     ]
     return cases[:limit] if limit else cases
 

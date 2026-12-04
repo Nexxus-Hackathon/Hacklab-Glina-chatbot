@@ -2,6 +2,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { DIVERGENCES, baseVersionOf, engineGabarito, engineVariants, exampleDocumentTexts, exampleGabarito, polarityVariants } from "@app/contract";
 import type { AnswerKind, GabaritoCase, GabaritoRow, IaAction, IaVerdict, SourceDocument } from "@app/contract";
+import { writeBaseDocs } from "./base.export";
+import { DIVERGENT_TOPIC_OF, EVAL_REFERENCE_DATE, serialize } from "./export-common";
+
+export { DIVERGENT_TOPIC_OF, EVAL_REFERENCE_DATE, serialize } from "./export-common";
 
 /**
  * O CORPUS DO SERVIÇO DE IA. O serviço Python (`apps/ia`) busca nos mesmos documentos que a API cita, sem cópia
@@ -15,7 +19,8 @@ import type { AnswerKind, GabaritoCase, GabaritoRow, IaAction, IaVerdict, Source
  *   documentos e de DIVERGENCES, nunca do motor de regras: mudar o motor não muda este arquivo. O conjunto reservado
  *   não está neste repositório e não entra aqui.
  *
- * O teste `corpus.export.test.ts` gera os dois em memória e falha se o arquivo versionado estiver diferente.
+ * O teste `corpus.export.test.ts` gera os dois em memória e falha se o arquivo versionado estiver diferente. O mesmo
+ * comando grava a base publicada em `docs/base/` (ver `base.export.ts`).
  */
 
 /** `apps/ia/data`, a partir de `apps/api/dist` (onde este arquivo roda depois de compilado). */
@@ -23,13 +28,10 @@ export const IA_DATA_DIR = path.resolve(__dirname, "..", "..", "ia", "data");
 export const CORPUS_FILE = "corpus.json";
 export const EVAL_DEV_FILE = "eval-dev.json";
 
-/** A data das perguntas sem data própria: a mesma do relatório do gabarito (`gabarito.report.ts`). */
-export const EVAL_REFERENCE_DATE = "2026-12-02";
-
 export interface CorpusItemExport {
   /** "regulamento-v2#7.2" */
   id: string;
-  /** "Regulamento do Fundo" */
+  /** "Regulamento da Estrutura Horizonte — FICTÍCIO" */
   document: string;
   version: string;
   section: string;
@@ -42,7 +44,7 @@ export interface CorpusDocumentExport {
   id: string;
   /** "Regulamento" */
   title: string;
-  /** "Regulamento do Fundo" */
+  /** "Regulamento da Estrutura Horizonte — FICTÍCIO" */
   documentTitle: string;
   version: string;
   status: SourceDocument["status"];
@@ -71,6 +73,8 @@ export interface EvalExpectation {
   verdict?: IaVerdict;
   /** Só em conflito: o assunto, como em DIVERGENCES. */
   topic?: string;
+  /** A API fecha este caso por regra (lacuna declarada), sem chamar a IA. */
+  closed?: boolean;
 }
 
 export interface EvalCaseExport {
@@ -85,33 +89,6 @@ export interface EvalCaseExport {
 export interface EvalDevExport {
   baseVersion: string;
   cases: EvalCaseExport[];
-}
-
-/**
- * Perguntas sem resposta porque os documentos se contradizem: o assunto de cada uma. O gabarito só diz "não sei"; o
- * assunto vem dos comentários dele e do texto esperado (G05, G10 e G11).
- */
-export const DIVERGENT_TOPIC_OF: Readonly<Record<string, string>> = {
-  g09: "a aplicação mínima",
-  g10: "a taxa de administração",
-  g17: "os documentos para abrir a conta",
-  g18: "o prazo da análise do cadastro",
-  g31: "onde cai o dinheiro do resgate",
-  g32: "onde cai o dinheiro do resgate",
-  G05: "os documentos para abrir a conta",
-  G10: "a aplicação mínima",
-  G11: "o prazo da análise do cadastro",
-  V3: "os documentos para abrir a conta",
-  V8: "os documentos para abrir a conta",
-  H17: "a aplicação mínima",
-  H18: "a taxa de administração",
-  H19: "onde cai o dinheiro do resgate",
-  H20: "o prazo da análise do cadastro",
-};
-
-/** JSON com 2 espaços e quebra de linha no fim, sempre igual para os mesmos dados. */
-export function serialize(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`;
 }
 
 export function buildCorpusExport(documents: readonly SourceDocument[] = exampleDocumentTexts): CorpusExport {
@@ -185,6 +162,7 @@ function expectation(
   kind: AnswerKind,
   cited: string[],
   verdict: IaVerdict | undefined,
+  closed: boolean,
   documents: readonly SourceDocument[],
 ): EvalExpectation {
   if (kind === "refused") return { kind, items: cited, equivalent: faqEquivalents(documents, cited) };
@@ -194,7 +172,11 @@ function expectation(
     return expected;
   }
   const topic = DIVERGENT_TOPIC_OF[id];
-  if (topic === undefined) return { kind, action: "not_covered", items: [], equivalent: [] };
+  if (topic === undefined) {
+    const expected: EvalExpectation = { kind, action: "not_covered", items: [], equivalent: [] };
+    if (closed) expected.closed = true;
+    return expected;
+  }
   return { kind, action: "conflict", items: topicItems(topic), equivalent: [], topic };
 }
 
@@ -204,7 +186,7 @@ function fromCase(set: EvalSet, gcase: GabaritoCase, documents: readonly SourceD
     set,
     question: gcase.question,
     referenceDate: gcase.referenceDate ?? EVAL_REFERENCE_DATE,
-    expected: expectation(gcase.id, gcase.expect.kind, [...(gcase.expect.citations ?? [])], undefined, documents),
+    expected: expectation(gcase.id, gcase.expect.kind, [...(gcase.expect.citations ?? [])], undefined, gcase.expect.basis !== undefined, documents),
   };
 }
 
@@ -220,7 +202,7 @@ function fromRow(set: EvalSet, row: GabaritoRow, documents: readonly SourceDocum
     set,
     question: row.question,
     referenceDate: row.referenceDate ?? EVAL_REFERENCE_DATE,
-    expected: expectation(row.id, row.expect.kind, cited, verdictOf(row), documents),
+    expected: expectation(row.id, row.expect.kind, cited, verdictOf(row), row.expect.basis !== undefined, documents),
   };
 }
 
@@ -252,5 +234,5 @@ export function writeIaData(dir: string = IA_DATA_DIR): string[] {
 }
 
 if (require.main === module) {
-  for (const file of writeIaData()) console.log(`gravado ${path.relative(process.cwd(), file)}`);
+  for (const file of [...writeIaData(), ...writeBaseDocs()]) console.log(`gravado ${path.relative(process.cwd(), file)}`);
 }

@@ -7,6 +7,8 @@ import {
   exampleDocumentTexts as officialBase,
   exampleGabarito,
   gabaritoScore,
+  kitGabarito,
+  QUOTA_NOTE,
   quoteIsLiteral,
   scoreAnswer,
 } from "@app/contract";
@@ -107,11 +109,11 @@ test("Antes do prazo: com dias em algarismos é regra fechada, sem IA; 20, 30 e 
 
 test("O texto vem do documento: a resposta é frase fixa, resumo do item e conta; texto da IA não passa nem pelo contrato", async () => {
   // A IA escolhe o item; o texto é o `plain` dele.
-  const fee = await withFake({ mode: "ok", body: { action: "answer", items: ["faq-v1#4.3"], verdict: "value" } }).ask("Quanto me cobram por operação?");
+  const fee = await withFake({ mode: "ok", body: { action: "answer", items: ["faq-v1#4.5"], verdict: "value" } }).ask("Quanto me cobram por operação?");
   const clause = officialBase.find((d) => d.id === "taxas-v1")?.clauses.find((c) => c.section === "2.1");
   assert.equal(fee.answer.text, clause?.plain);
   assert.equal(refs(fee.answer)[0], "taxas-v1#2.1", "a FAQ leva ao item oficial");
-  assert.equal(fee.answer.note, "Também está na FAQ, pergunta 4.3.");
+  assert.equal(fee.answer.note, "Também está na FAQ, pergunta 4.5.");
   // Um campo de texto da IA é recusado pelo contrato interno: a resposta vem do motor de regras.
   const sneaky = { status: "ok", action: "answer", items: ["regulamento-v2#7.2"], verdict: "yes", text: "Pode sacar já!", retrieval: [], meta: { provider: "x", model: "x", latencyMs: 1, attempts: 1, tried: [] } };
   const { answer } = await withFake({ mode: "invalid-json", raw: sneaky }).ask("Quando posso tirar meu dinheiro?");
@@ -119,18 +121,18 @@ test("O texto vem do documento: a resposta é frase fixa, resumo do item e conta
   assert.doesNotMatch(JSON.stringify(answer), /Pode sacar já/);
 });
 
-test("Conta de cotas: US$ 1.980 com a cota a US$ 10 dá 197 cotas, com a conta e os itens de taxa e conversão, sem IA", async () => {
+test("Conta de cotas: US$ 1.980 com a cota a US$ 10 dá 197 cotas, com a conta e os itens da taxa, do exemplo e da fórmula, sem IA", async () => {
   const { fake, ask } = withFake({ mode: "down" });
   const { answer } = await ask("Converto US$ 1.980 e a cota vale US$ 10, quantas compro?");
   assert.equal(answer.kind, "answered");
-  assert.equal(answer.text, "Dá para comprar 197 cotas: (1980 - 10) / 10, arredondando para baixo.");
+  assert.equal(answer.text, "Dá para comprar 197 cotas: (1980 - 10) / 10.");
   assert.deepEqual(answer.calculation, { expression: "(1980 - 10) / 10", result: 197, unit: "cotas" });
-  // tarifa, câmbio, aplicação é operação e a cota do dia útil seguinte
-  assert.deepEqual(refs(answer), ["taxas-v1#2.1", "taxas-v1#2.2", "taxas-v1#2.3", "regulamento-v2#2.3"]);
+  // a taxa fixa (lida do 2.1), o exemplo da tabela e o item que diz como a conta é feita
+  assert.deepEqual(refs(answer), ["taxas-v1#2.1", "taxas-v1#2.2", "regulamento-v2#5.1"]);
   for (const citation of answer.citations) assert.ok(quoteIsLiteral(citation, officialBase));
-  // as premissas da conta vão na nota como premissas, não como regra do documento
-  assert.match(answer.note ?? "", /^Premissas da conta: a tarifa de uma operação sai uma vez do valor, o preço da cota é o que você informou/);
-  assert.match(answer.note ?? "", /arredondado para baixo/);
+  // as premissas da conta vão na nota como premissas, não como regra do documento; nenhum documento define arredondamento
+  assert.ok(answer.note?.startsWith(QUOTA_NOTE), answer.note);
+  assert.doesNotMatch(answer.note ?? "", /arredondad/);
   assert.equal(answer.meta?.origin, "rule");
   assert.equal(fake.calls.length, 0);
 });
@@ -142,7 +144,8 @@ test("Conta de cotas: só quando a pergunta pede quantidade, e sem conta com val
   assert.equal(noCount.answer.calculation, undefined);
   assert.equal(fake.calls.length, 1);
   for (const question of ["Dá para comprar quantas cotas com US$ 500 e a cota a US$ 20?", "How many cotas with US$ 500 and the cota a US$ 20?"]) {
-    assert.equal((await ask(question)).answer.calculation?.result, 24, question);
+    // (500 - 10) / 20 = 24,5: o resultado exato, sem arredondar
+    assert.equal((await ask(question)).answer.calculation?.result, 24.5, question);
   }
   // US$ 1.980,555 não existe em dólar: "não sei", sem conta
   const odd = await ask("Converto US$ 1.980,555 e a cota vale US$ 10, quantas compro?");
@@ -174,20 +177,20 @@ test("Conta de cotas: em outras palavras, a IA tira os números com o trecho, e 
 
 test("Data de referência: a IA recebe só os itens vigentes na data e responde pela v1, com o aviso do que vale hoje", async () => {
   const { fake, ask } = withFake({ mode: "ok", body: { action: "answer", items: ["regulamento-v1#7.2"], verdict: "info" } });
-  const { answer } = await ask("Até quando eu esperava para tirar o dinheiro?", "2026-02-15");
+  const { answer } = await ask("Até quando eu esperava para tirar o dinheiro?", "2026-09-15");
   const request = fake.calls[0] as IaUnderstandRequest;
-  assert.equal(request.referenceDate, "2026-02-15");
+  assert.equal(request.referenceDate, "2026-09-15");
   assert.ok(request.allowedIds.includes("regulamento-v1#7.2"));
-  assert.equal(request.allowedIds.some((id) => id.startsWith("regulamento-v2#")), false);
+  assert.equal(request.allowedIds.some((id) => id.startsWith("regulamento-v2#") || id.startsWith("faq-v1#")), false);
   assert.deepEqual(refs(answer), ["regulamento-v1#7.2"]);
-  assert.equal(answer.text, "Pode pedir o resgate 60 dias depois da aplicação.");
-  assert.match(answer.note ?? "", /Hoje vale a versão v2, desde 01\/03\/2026: Pode pedir o resgate 30 dias depois da aplicação\./);
+  assert.match(answer.text, /^Você pode pedir o resgate a partir de 60 dias corridos depois da aquisição\./);
+  assert.match(answer.note ?? "", /Hoje vale a versão v2, desde 01\/10\/2026: Você pode pedir o resgate a partir de 30 dias corridos depois da aquisição\./);
   assert.equal(answer.meta?.origin, "ai");
 });
 
 test("Versão futura e fonte removida: item de versão que ainda não vale, ou vencida, é recusado mesmo vindo da IA", async () => {
-  // a v2 ainda não valia em 15/02/2026
-  const early = await withFake({ mode: "outside-id", id: "regulamento-v2#7.2" }).ask("Até quando eu esperava para tirar o dinheiro?", "2026-02-15");
+  // a v2 ainda não valia em 15/09/2026
+  const early = await withFake({ mode: "outside-id", id: "regulamento-v2#7.2" }).ask("Até quando eu esperava para tirar o dinheiro?", "2026-09-15");
   assert.equal(early.answer.meta?.origin, "ai-fallback");
   assert.equal(refs(early.answer).some((ref) => ref.startsWith("regulamento-v2#")), false);
   // a v1 não vale hoje
@@ -203,39 +206,61 @@ test("Não sei: a IA diz que a base não cobre, e a Lina não cita nada e encami
   const desk = new SupportDesk();
   const engine = new AskEngine({ client: new FakeIa({ mode: "ok", body: { action: "not_covered", items: [] } }) });
   const controller = new AskController(new RateLimiter(100, 60_000), desk, undefined, () => {}, engine);
-  for (const question of ["Como declaro no IR?", "Meu filho pode ser cotista?", "Vocês têm cartão de crédito?"]) {
+  for (const question of ["Vocês têm cartão de crédito?", "Qual é a nota de risco segundo a ANBIMA?", "Vocês têm agência física?"]) {
     const answer = await controller.ask({ question });
     assert.equal(answer.kind, "abstained", question);
     assert.deepEqual(answer.citations, [], question);
     assert.equal(answer.conflict, undefined, question);
+    assert.equal(answer.basis, undefined, question);
     assert.ok(answer.handoff, question);
     assert.equal(answer.meta?.origin, "ai", question);
   }
 });
 
+test("Lacuna: o que os documentos declaram não cobrir é regra fechada, sem IA, com basis e encaminhamento", async () => {
+  const fake = new FakeIa({ mode: "injected-order", body: { action: "answer", items: ["regulamento-v2#7.2"], verdict: "yes" } });
+  const controller = new AskController(new RateLimiter(100, 60_000), new SupportDesk(), undefined, () => {}, new AskEngine({ client: fake }));
+  const cases: [string, string][] = [
+    ["Como declaro no IR?", "faq-v1#4.3"],
+    ["Meu filho pode ser cotista?", "regulamento-v2#1.1"],
+    ["Depois de pedir resgate, recebo o dinheiro em quantas horas?", "regulamento-v2#7.2"],
+    ["Tem taxa para resgatar?", "regulamento-v2#1.1"],
+    ["Qual o câmbio usado?", "taxas-v1#2.1"],
+  ];
+  for (const [question, basis] of cases) {
+    const answer = await controller.ask({ question });
+    assert.equal(answer.kind, "abstained", question);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(`${answer.basis?.documentId}#${answer.basis?.section}`, basis, question);
+    assert.ok(answer.handoff, question);
+    assert.equal(answer.meta?.origin, "rule", question);
+  }
+  assert.equal(fake.calls.length, 0);
+});
+
 test("Conflito: divergência marcada só é regra fechada quando a busca casa todos os termos; pergunta de outro assunto vai à IA", async () => {
-  const hoursQuestion = "Em quantas horas o dinheiro cai?";
-  // Com a IA desligada, o motor de regras responde como antes: a busca cai em "onde cai o dinheiro" (divergente).
-  const offline = await new AskEngine().answer(hoursQuestion, { id: "t", now: NOW });
+  const partial = "Com quanto dinheiro no mínimo eu consigo começar a investir?";
+  // Com a IA desligada, o motor de regras responde como antes: a busca cai na aplicação mínima (divergente).
+  const offline = await new AskEngine().answer(partial, { id: "t", now: NOW });
   assert.equal(offline.answer.kind, "abstained");
-  assert.equal(offline.answer.conflict?.topic, "onde cai o dinheiro do resgate");
+  assert.equal(offline.answer.conflict?.topic, "a aplicação mínima");
   assert.equal(offline.answer.meta?.origin, "rule");
-  // Com a IA ligada, a pergunta (que casa "dinheiro" e "cai", mas não "horas") vai à IA, que diz que a base não cobre.
+  // Com a IA ligada, a pergunta (que casa "mínimo" e "começar", mas não "dinheiro") vai à IA, que diz que a base não cobre.
   const { fake, ask } = withFake({ mode: "ok", body: { action: "not_covered", items: [] } });
-  const hours = await ask(hoursQuestion);
+  const notCovered = await ask(partial);
   assert.equal(fake.calls.length, 1);
-  assert.equal(hours.answer.kind, "abstained");
-  assert.deepEqual(hours.answer.citations, []);
-  assert.equal(hours.answer.conflict, undefined);
-  assert.equal(hours.answer.text, rule("Quanto vou pagar de imposto de renda?").text);
-  assert.equal(hours.answer.meta?.origin, "ai");
-  assert.equal(hours.reason, "not-covered");
+  assert.equal(notCovered.answer.kind, "abstained");
+  assert.deepEqual(notCovered.answer.citations, []);
+  assert.equal(notCovered.answer.conflict, undefined);
+  assert.equal(notCovered.answer.text, rule("Vocês têm cartão de crédito?").text);
+  assert.equal(notCovered.answer.meta?.origin, "ai");
+  assert.equal(notCovered.reason, "not-covered");
   // Se a IA escolher o item divergente, o código mostra o conflito, sem escolher lado.
-  const picked = await withFake({ mode: "ok", body: { action: "answer", items: ["faq-v1#3.1"], verdict: "info" } }).ask(hoursQuestion);
-  assert.equal(picked.answer.conflict?.topic, "onde cai o dinheiro do resgate");
+  const picked = await withFake({ mode: "ok", body: { action: "answer", items: ["regulamento-v2#10.3"], verdict: "info" } }).ask(partial);
+  assert.equal(picked.answer.conflict?.topic, "a aplicação mínima");
   assert.deepEqual(picked.answer.citations, []);
   // A divergência que casa todos os termos continua regra fechada, sem chamar a IA.
-  for (const question of ["Qual o valor mínimo para investir?", "Onde cai o dinheiro do resgate?", "Quais documentos preciso enviar para abrir a conta?"]) {
+  for (const question of ["Qual o valor mínimo para investir?", "Qual a aplicação mínima?"]) {
     const closed = await ask(question);
     assert.equal(closed.answer.meta?.origin, "rule", question);
     assert.ok(closed.answer.conflict, question);
@@ -245,15 +270,15 @@ test("Conflito: divergência marcada só é regra fechada quando a busca casa to
 
 test("Conflito: item divergente vira conflito com os dois lados; conflito em item não marcado é recusado", async () => {
   // a IA escolhe um lado: o código troca pela divergência, sem citar nenhum
-  const picked = await withFake({ mode: "ok", body: { action: "answer", items: ["regulamento-v2#2.6"], verdict: "value" } }).ask("Com quanto eu começo?");
+  const picked = await withFake({ mode: "ok", body: { action: "answer", items: ["regulamento-v2#5.3"], verdict: "value" } }).ask("Com quanto eu começo?");
   assert.equal(picked.answer.kind, "abstained");
   assert.deepEqual(picked.answer.citations, []);
-  assert.deepEqual(picked.answer.conflict?.sides.map((c) => `${c.documentId}#${c.section}`), ["regulamento-v2#2.1", "regulamento-v2#2.6"]);
+  assert.deepEqual(picked.answer.conflict?.sides.map((c) => `${c.documentId}#${c.section}`), ["regulamento-v2#5.3", "regulamento-v2#10.3"]);
   assert.equal(picked.reason, "divergent");
   for (const side of picked.answer.conflict?.sides ?? []) assert.ok(quoteIsLiteral(side, officialBase));
-  // a IA aponta conflito pela FAQ que repete um dos lados
-  const viaFaq = await withFake({ mode: "ok", body: { action: "conflict", items: ["faq-v1#4.8"] } }).ask("Com quanto eu começo?");
-  assert.equal(viaFaq.answer.conflict?.topic, "a aplicação mínima");
+  // a IA aponta o conflito pelo outro lado
+  const otherSide = await withFake({ mode: "ok", body: { action: "conflict", items: ["regulamento-v2#10.3"] } }).ask("Com quanto eu começo?");
+  assert.equal(otherSide.answer.conflict?.topic, "a aplicação mínima");
   // conflito inventado (itens sem divergência marcada): recusado, responde o motor de regras
   const invented = await withFake({ mode: "ok", body: { action: "conflict", items: ["taxas-v1#2.1", "regulamento-v2#7.2"] } }).ask("Quanto custa cada operação?");
   assert.equal(invented.answer.meta?.origin, "ai-fallback");
@@ -432,10 +457,12 @@ test("Só regra fechada sem IA: contas, recusas, recomendação, datas e diverg�
     "Apliquei em 15/02/2026, quando posso pedir o resgate?",
     "Apliquei em 31/02/2026, quando posso pedir o resgate?",
     "Apliquei mês passado, já posso resgatar?",
+    "Quanto vou pagar de imposto de renda?",
+    "Recebi um documento antigo dizendo 60 dias. Qual vale hoje?",
   ];
   for (const question of closed) assert.equal((await ask(question)).answer.meta?.origin, "rule", question);
   assert.equal(fake.calls.length, 0);
-  for (const question of ["Quanto custa cada operação?", "Quanto vou pagar de imposto de renda?", TWO_WEEKS]) {
+  for (const question of ["Quanto custa cada operação?", "Vocês têm cartão de crédito?", TWO_WEEKS]) {
     assert.equal((await ask(question)).answer.meta?.origin, "ai", question);
   }
   assert.equal(fake.calls.length, 3);
@@ -461,6 +488,12 @@ test("RuleBackedIa: o caminho completo com a IA que entende como o motor de regr
   assert.deepEqual(gabaritoScore(exampleGabarito, scored), { answered: { ok: 16, total: 16 }, abstained: { ok: 11, total: 11 }, refused: { ok: 5, total: 5 }, invented: 0 });
   const misses = engineGabarito.flatMap((row) => problems(row, answers.get(row.question) as Answer).map((p) => `${row.id}: ${p}`));
   assert.deepEqual(misses, []);
+  // o kit do desafio, cada pergunta na data dela, também dá as mesmas respostas e 12/12
+  for (const row of kitGabarito) {
+    const { answer } = await engine.answer(row.question, { id: "t", now: NOW, referenceDate: row.referenceDate });
+    assert.deepEqual(content(answer), content(rule(row.question, row.referenceDate)), row.id);
+    assert.deepEqual(problems(row, answer), [], row.id);
+  }
 });
 
 test("Registro: a linha da resposta leva a origem e o modelo da IA; na reserva, ai-fallback sem modelo", async () => {
