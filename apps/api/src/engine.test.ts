@@ -85,14 +85,15 @@ test("Cobertura abaixo de 0,6 abstém", () => {
   assert.equal(brokerage.text, ABSTAIN_TEXT);
   assert.deepEqual(brokerage.citations, []);
   assert.equal(explainQuestion("Qual a taxa de corretagem?").reason, "unknown-subject");
-  for (const question of [
-    "Posso resgatar em bitcoin?",
-    "Quanto vale a cota hoje?",
-    "Posso comprar cotas por boleto?",
-    "Posso adquirir cotas com Pix?",
-    "Posso comprar cotas com Pix?",
-    "Posso comprar cotas com cartão de crédito?",
-  ]) {
+  // Forma do pedido que nenhum item nomeia ("em bitcoin", "por boleto", "com cartão") também não chega à busca.
+  for (const question of ["Posso resgatar em bitcoin?", "Posso comprar cotas por boleto?", "Posso comprar cotas com cartão de crédito?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(answer.text, ABSTAIN_TEXT);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(explainQuestion(question).reason, "unknown-subject", question);
+  }
+  for (const question of ["Quanto vale a cota hoje?", "Posso adquirir cotas com Pix?", "Posso comprar cotas com Pix?"]) {
     const answer = ask(question);
     assert.equal(answer.kind, "abstained", question);
     assert.equal(answer.text, ABSTAIN_TEXT);

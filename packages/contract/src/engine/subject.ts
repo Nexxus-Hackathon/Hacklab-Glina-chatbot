@@ -1,8 +1,9 @@
 import type { Index, Located } from "./corpus";
-import { SYNONYMS, normalize, terms, textTerms, tokenize } from "./text";
+import { parseNumberWords } from "./operands";
+import { STOPWORDS, SYNONYMS, normalize, stem, terms, textTerms, tokenize } from "./text";
 
 /**
- * ASSUNTO QUE A BASE NÃO NOMEIA. Dois tipos de pergunta dependem de uma coisa ter nome nos documentos:
+ * ASSUNTO QUE A BASE NÃO NOMEIA. Três tipos de pergunta dependem de uma coisa ter nome nos documentos:
  *
  * - COBRANÇA ("Qual a taxa de corretagem?", "Quanto custa o TED?"). A Tabela de Taxas é uma lista fechada de cobranças
  *   com nome (taxa fixa por aquisição, abertura e manutenção de conta, administração, performance, Pix para outro
@@ -22,7 +23,14 @@ import { SYNONYMS, normalize, terms, textTerms, tokenize } from "./text";
  *   mandar dinheiro por Pix?" → o item do Pix). Item que não nomeia nada dele não responde a pergunta;
  * - sem assunto ("Tem taxa?", "Quanto custa?"): nada a conferir.
  *
- * Pergunta sem cobrança nem existência não passa por aqui: entender paráfrase sem as palavras do item é o que a IA faz.
+ * - FORMA DO PEDIDO ("Posso resgatar em bitcoin?", "Posso comprar cotas por boleto?", "Pago com cheque?"). Depois de
+ *   uma operação (resgatar, aplicar, comprar, pagar, enviar...), a palavra logo depois de "em", "por" ("pelo",
+ *   "pela"), "com" ou "via" diz a moeda, o meio, a forma ou o lugar do pedido. O item do prazo de resgate é
+ *   verdadeiro, mas não diz nada sobre resgatar em bitcoin. Palavra que a base não tem: "não sei", antes da conta de
+ *   datas, de dias e de cotas (`unknownQualifier`). Palavra que a base tem: o item principal tem de nomeá-la ("Posso
+ *   pedir o resgate em dólar?" não se responde com o 7.2), fora da pergunta com prazo em dias (`namesQualifier`).
+ *
+ * Fora disso, entender paráfrase sem as palavras do item é o que a IA faz.
  */
 
 /**
@@ -56,6 +64,54 @@ const CLAUSE_BREAK = /[,;:?!]+|\.(?!\d)/;
  */
 const CODE = /^(?!v\d+$)[a-z]+\d[a-z0-9]*$/;
 
+/**
+ * Preposição que qualifica o pedido: "resgatar em bitcoin", "comprar por boleto", "pagar pelo boleto", "pagar com
+ * cartão", "via TED". "no" e "na" ficam de fora: em "aplicar no meu nome sem mexer no app" dizem lugar de outra coisa.
+ */
+const QUALIFIER_PREPOSITION: ReadonlySet<string> = new Set(["em", "por", "pelo", "pela", "pelos", "pelas", "com", "via"]);
+
+/**
+ * As operações da base, como verbo ou substantivo: resgatar, sacar, aplicar, aportar, adquirir, comprar, investir,
+ * pagar, transferir, enviar, mandar, depositar, receber, pedir, solicitar, converter. A preposição só diz a forma do
+ * pedido logo depois de uma delas: em "entrar em contato", "dados em dia" ou "pela política", não há pedido.
+ * Flexões escritas uma a uma onde o começo é de outra palavra: "aplicativo" e "aplicável" não são "aplicar",
+ * "comprovante" não é "comprar", "investidor" não é "investir".
+ */
+const OPERATION =
+  /^(?:resgat\w*|sac(?:ar|o|a|am|ou|ado|ada)|saques?|retir(?:ar|o|a|ou|ada|adas)|aplic(?:ar|o|a|am|amos|ou|ado|ada|ados|adas|acao|acoes|ando)|apliqu(?:ei|e|em)|aport\w*|adquir\w*|aquisic\w*|compr(?:ar|o|a|am|amos|ei|ou|ando|ado|ada|ados|adas|as)|invest(?:ir|i|e|imos|iu|indo|ido|imento|imentos)|pag(?:ar|o|a|am|amos|uei|ou|ando|amento|amentos)|transfer\w*|envi(?:ar|o|a|am|ei|ou|ado|ados|ada|adas|ando)|mand(?:ar|o|a|am|ei|ou|ando)|deposit\w*|receb\w*|pedi(?:r|do|dos)|peco|solicit\w*|convert\w*)$/;
+
+/**
+ * As operações de pedido: o que a pessoa quer fazer agora (resgatar, sacar, retirar, pedir, solicitar, receber). Em
+ * pergunta com prazo em dias ou data da aplicação, "apliquei com cartão" ou "aportei via boleto" contam como a pessoa
+ * aplicou, e o prazo não depende disso; "resgatar em bitcoin" continua sendo forma do pedido.
+ */
+const REQUEST_OPERATION = /^(?:resgat\w*|sac(?:ar|o|a|am|ou|ado|ada)|saques?|retir(?:ar|o|a|ou|ada|adas)|pedi(?:r|do|dos)|peco|solicit\w*|receb\w*)$/;
+
+/** Quantas palavras, no máximo, entre a operação e a preposição: "resgatar meu dinheiro todo em bitcoin". */
+const OPERATION_REACH = 4;
+
+/**
+ * Artigo, possessivo, demonstrativo e quantificador entre a preposição e a palavra que qualifica: "com o meu cartão",
+ * "em cada aporte", "com pouco dinheiro".
+ */
+const DETERMINER: ReadonlySet<string> = new Set([
+  "a", "o", "as", "os", "um", "uma", "uns", "umas", "meu", "minha", "meus", "minhas", "seu", "sua", "seus", "suas",
+  "nosso", "nossa", "nossos", "nossas", "outro", "outra", "outros", "outras", "cada", "qualquer", "quaisquer",
+  "este", "esta", "estes", "estas", "esse", "essa", "esses", "essas", "aquele", "aquela", "aqueles", "aquelas",
+  "todo", "toda", "todos", "todas", "pouco", "pouca", "poucos", "poucas", "bastante",
+]);
+
+/**
+ * Locuções e palavras de tempo que vêm depois das mesmas preposições sem qualificar o pedido: "por exemplo", "em
+ * geral", "com certeza", "em vigor", "com base em", "em torno de", "em janeiro", "por ano", "em dia".
+ */
+const NOT_QUALIFIER = new RegExp(
+  "^(?:exemplo|geral|seguida|breve|caso|relacao|certeza|vez|vezes|tudo|diante|frente|volta|torno|base|" +
+    "vigor|media|cento|antecedencia|principio|inicio|fim|final|menos|" +
+    "dia|dias|semana|semanas|mes|meses|ano|anos|hora|horas|minuto|minutos|" +
+    "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$",
+);
+
 /** Os termos canônicos do glossário: são palavras que a base conhece, mesmo que nenhum item as escreva. */
 const GLOSSARY: ReadonlySet<string> = new Set(SYNONYMS.values());
 
@@ -76,6 +132,84 @@ function itemTerms(item: Located): string[] {
 }
 
 /**
+ * As palavras que dizem a forma do pedido: a primeira palavra depois de "em", "por", "pelo", "com" ou "via" (passando
+ * artigo, possessivo e quantificador), quando a preposição vem logo depois de uma operação, no mesmo trecho da
+ * pergunta. Número, em algarismos ou por extenso ("com vinte dias" é prazo), palavra de apoio, palavra de cobrança,
+ * mês e locução ("em vigor", "com menos de") não contam. `operation` escolhe quais operações contam.
+ */
+function qualifierWords(text: string, operation: RegExp = OPERATION): string[] {
+  const found: string[] = [];
+  for (const clause of text.split(CLAUSE_BREAK)) {
+    const words = tokenize(clause);
+    words.forEach((word, at) => {
+      if (!QUALIFIER_PREPOSITION.has(word)) return;
+      const before = words.slice(Math.max(0, at - OPERATION_REACH), at);
+      if (!before.some((previous) => operation.test(previous))) return;
+      let next = at + 1;
+      while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
+      const qualifier = words[next];
+      // Letra solta não é palavra: "R$" vira "r", e a busca também não conta palavra de uma letra.
+      if (qualifier === undefined || qualifier.length < 2 || STOPWORDS.has(qualifier) || NOT_SUBJECT.has(qualifier) || ADVERB.test(qualifier)) return;
+      if (NOT_QUALIFIER.test(qualifier) || CHARGE_WORD.test(qualifier) || /^\d/.test(qualifier)) return;
+      if (parseNumberWords([qualifier]) !== undefined) return;
+      found.push(qualifier);
+    });
+  }
+  return [...new Set(found)];
+}
+
+/** Os termos da forma do pedido, como a busca os conta; a sigla com algarismo ("B3") entra inteira. */
+export function qualifierTerms(text: string): string[] {
+  return [...new Set(qualifierWords(text).flatMap((word) => (CODE.test(word) ? [word] : terms(word))))];
+}
+
+/** Termo que nenhum item vigente usa nem o glossário conhece. */
+function unknownTerm(term: string, index: Index): boolean {
+  return !index.documentFrequency.has(term) && !GLOSSARY.has(term);
+}
+
+/** As palavras da base na data (itens, palavras-chave e títulos), por radical. */
+const baseWords = new WeakMap<Index, Map<string, string[]>>();
+
+function wordsByStem(index: Index): Map<string, string[]> {
+  const cached = baseWords.get(index);
+  if (cached) return cached;
+  const texts = index.docs.flatMap((doc) => [doc.documentTitle, ...doc.clauses.flatMap((clause) => [clause.text, ...(clause.keywords ?? [])])]);
+  const byStem = new Map<string, string[]>();
+  for (const word of new Set(tokenize(texts.join(" ")))) byStem.set(stem(word), [...(byStem.get(stem(word)) ?? []), word]);
+  baseWords.set(index, byStem);
+  return byStem;
+}
+
+/** Quantas letras a palavra tem depois do começo que divide com a outra. */
+function tailAfterShared(word: string, other: string): number {
+  let shared = 0;
+  while (shared < word.length && shared < other.length && word[shared] === other[shared]) shared++;
+  return word.length - shared;
+}
+
+/**
+ * A base conhece a palavra: ela está no glossário, ou uma palavra da base tem o mesmo radical e só muda o fim
+ * ("dólares" e "dólar", "operações" e "operação", "cadastrais" e "cadastro"). O radical de 6 letras sozinho junta
+ * palavras diferentes ("aplicativo" e "aplicável"): até 3 letras depois do começo comum é flexão; mais que isso, é
+ * outra palavra.
+ */
+function knownWord(word: string, index: Index): boolean {
+  if (CODE.test(word)) return false;
+  if (SYNONYMS.has(word) || GLOSSARY.has(word)) return true;
+  // Pelas palavras do texto, não pelos termos da busca: "plataforma" é da base, mesmo fora da busca (genérica).
+  return (wordsByStem(index).get(stem(word)) ?? []).some((other) => tailAfterShared(word, other) <= 3);
+}
+
+/**
+ * A forma do pedido tem palavra que a base não conhece ("resgatar em bitcoin", "pagar com cheque"). Com `timed`
+ * (pergunta com prazo em dias ou data da aplicação), só a forma de uma operação de pedido conta.
+ */
+export function unknownQualifier(question: string, index: Index, timed = false): boolean {
+  return qualifierWords(question, timed ? REQUEST_OPERATION : OPERATION).some((word) => !knownWord(word, index));
+}
+
+/**
  * Algum trecho de cobrança ou de existência tem, no assunto, palavra que nenhum item vigente usa nem o glossário
  * conhece. A resposta é "não sei", sem item.
  */
@@ -83,7 +217,7 @@ export function unknownSubject(question: string, index: Index): boolean {
   return question
     .split(CLAUSE_BREAK)
     .filter((clause) => asksCharge(clause) || EXISTENCE.test(normalize(clause)))
-    .some((clause) => subjectTerms(clause).some((term) => !index.documentFrequency.has(term) && !GLOSSARY.has(term)));
+    .some((clause) => subjectTerms(clause).some((term) => unknownTerm(term, index)));
 }
 
 /**
@@ -96,4 +230,16 @@ export function namesCharge(question: string, items: readonly Located[]): boolea
   if (subject.length === 0) return true;
   const named = new Set(items.flatMap(itemTerms));
   return subject.some((term) => named.has(term));
+}
+
+/**
+ * Os itens (o escolhido e, se ele é da FAQ, o oficial) nomeiam cada forma do pedido ("Posso pedir o resgate em
+ * dólar?" não se responde com o 7.2, que não fala da moeda do resgate). Verdadeiro também quando a pergunta não diz a
+ * forma do pedido.
+ */
+export function namesQualifier(question: string, items: readonly Located[]): boolean {
+  const qualifiers = qualifierTerms(question);
+  if (qualifiers.length === 0) return true;
+  const named = new Set(items.flatMap(itemTerms));
+  return qualifiers.every((term) => named.has(term));
 }

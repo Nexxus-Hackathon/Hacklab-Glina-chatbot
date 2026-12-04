@@ -198,3 +198,209 @@ test("Assunto sem nome na base: versão de documento (\"v2\") é da base, e praz
   assert.notEqual(explainQuestion(days, NOW).reason, "unknown-subject");
   assert.equal(prepare(days, { id: "t", now: NOW }).closed, false);
 });
+
+/**
+ * FORMA DO PEDIDO QUE OS DOCUMENTOS NÃO TÊM. "Posso resgatar em bitcoin?": um modelo de verdade devolveu o prazo de
+ * resgate (Regulamento v2, item 7.2), que é verdadeiro e não responde a pergunta. O que a pergunta pede é a forma do
+ * resgate, e nenhum documento fala de bitcoin. Vale para qualquer palavra que qualifica o pedido (moeda, meio, forma,
+ * lugar) depois de "em", "por", "com" ou "via", logo depois de uma operação (resgatar, aplicar, comprar, pagar,
+ * enviar...), e que a base não usa. Sem operação antes da preposição ("entrar em contato", "dados em dia", "pela
+ * política"), não há forma do pedido, e a pergunta segue como antes.
+ */
+
+test("Forma do pedido fora dos documentos: \"Posso resgatar em bitcoin?\" com a IA apontando o prazo de resgate vira \"não sei\", sem chamar a IA", async () => {
+  const { fake, ask } = engineWith({ mode: "ok", body: answer(["regulamento-v2#7.2"]) });
+  const { answer: result } = await ask("Posso resgatar em bitcoin?");
+  assertAbstained(result, "bitcoin");
+  assert.equal(result.meta?.origin, "rule");
+  assert.equal(fake.calls.length, 0);
+});
+
+test("Forma do pedido fora dos documentos: moeda, meio e forma que nenhum item nomeia viram \"não sei\" nos dois motores, sem chamar a IA", async () => {
+  const cases: [string, string[]][] = [
+    // O motor de regras respondia esta com o 7.2: "pedir" e "resgate" casam, e "bitcoin" fica de fora da conta.
+    ["Posso pedir o resgate em bitcoin?", ["regulamento-v2#7.2"]],
+    ["Posso resgatar em criptomoeda?", ["regulamento-v2#7.2"]],
+    ["Posso pedir o resgate em ações?", ["regulamento-v2#7.2"]],
+    ["Posso pedir o resgate em cheque?", ["regulamento-v2#7.2"]],
+    ["Posso comprar cotas por boleto?", ["taxas-v1#2.1"]],
+    ["Posso aplicar com cartão de crédito?", ["taxas-v1#2.1"]],
+    ["Vocês aceitam pagamento em bitcoin?", ["taxas-v1#2.1"]],
+    ["Posso pagar a taxa com cheque?", ["taxas-v1#2.1"]],
+    // Palavra inventada: a conferência é pela classe, não por lista de moedas.
+    ["Posso pedir o resgate em zorblax?", ["regulamento-v2#7.2"]],
+    // Com prazo em dias ou com a conta de cotas, a forma pedida continua sem nome na base: não vira prazo nem conta.
+    ["Posso resgatar em bitcoin com 40 dias?", ["regulamento-v2#7.2"]],
+    ["Quantas cotas compro em bitcoin com US$ 1.980 e a cota a US$ 10?", ["taxas-v1#2.1"]],
+    // O radical de 6 letras junta "aplicativo" e "aplicável" (FAQ 4.2): a palavra inteira não está na base.
+    ["Posso ver o prazo de resgate pelo aplicativo?", ["regulamento-v2#7.2"]],
+    ["Onde consulto o prazo de resgate pelo aplicativo?", ["regulamento-v2#7.2"]],
+  ];
+  for (const [question, items] of cases) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(items) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(result.meta?.origin, "rule", question);
+    assert.equal(fake.calls.length, 0, question);
+    assertAbstained(rule(question), `motor de regras: ${question}`);
+    assert.equal(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+});
+
+test("Forma do pedido que a base usa e o item não nomeia: \"resgate em dólar\" com o prazo de resgate não vira resposta", async () => {
+  const question = "Posso pedir o resgate em dólar?";
+  const { fake, ask } = engineWith({ mode: "ok", body: answer(["regulamento-v2#7.2"]) });
+  const { answer: result } = await ask(question);
+  assertAbstained(result, question);
+  assert.equal(result.meta?.origin, "ai-fallback");
+  // O motivo da recusa não sugere "não coberto" e não mostra radicais da busca.
+  const feedback = fake.calls[1]?.feedback ?? "";
+  assert.match(feedback, /does not name/);
+  assert.doesNotMatch(feedback, /not_covered|dolar|resgat/);
+  assertAbstained(rule(question), `motor de regras: ${question}`);
+
+  // A IA que diz que a base não cobre é aceita.
+  const notCovered = await engineWith({ mode: "ok", body: { action: "not_covered", items: [], verdict: "info" } }).ask(question);
+  assertAbstained(notCovered.answer, "not_covered");
+  assert.equal(notCovered.answer.meta?.origin, "ai");
+});
+
+test("Forma do pedido nos documentos: o item nomeia a forma, e a IA continua respondendo", async () => {
+  await assertAllAnsweredByAi([
+    ["A taxa é em reais ou dólares?", ["taxas-v1#2.1", "taxas-v1#2.2"]],
+    ["Tem taxa para mandar dinheiro por Pix?", ["taxas-v1#2.7"]],
+    ["Quanto pago pelo Pix para outro banco?", ["taxas-v1#2.7"]],
+    ["Quero uma segunda via do extrato em papel, tem tarifa?", ["taxas-v1#2.8"]],
+    ["Qual a tarifa cobrada em cada aporte?", ["taxas-v1#2.1"]],
+    ["O valor da cota é informado em dólares?", ["regulamento-v2#5.4"]],
+    ["Com o cadastro ainda em análise, consigo aplicar ou preciso esperar?", ["kyc-v1#3.7"]],
+  ]);
+});
+
+test("Forma do pedido: locução, tempo e palavra comum depois de \"em\", \"por\" e \"com\" não são forma, e a pergunta continua respondida", async () => {
+  await assertAllAnsweredByAi([
+    ["Qual o prazo de resgate em vigor?", ["regulamento-v2#7.2"]],
+    ["Em quanto tempo posso pedir o resgate?", ["regulamento-v2#7.2"]],
+    ["Posso resgatar em qualquer dia?", ["regulamento-v2#7.2"]],
+    ["É verdade que posso pedir o resgate hoje?", ["regulamento-v2#7.2"]],
+    ["O resgate pode ser pedido com antecedência?", ["regulamento-v2#7.2"]],
+    ["Quanto tempo leva em média o cadastro?", ["kyc-v1#3.6"]],
+    ["Quanto é a taxa de administração por ano?", ["taxas-v1#2.5"]],
+    ["Posso pedir o resgate pela Plataforma?", ["regulamento-v2#7.2"]],
+  ]);
+  // Prazo em dias segue para a conta, que é regra.
+  for (const question of ["Posso resgatar depois de 30 dias?", "Dá pra resgatar com menos de 30 dias?"]) {
+    const { answer: result } = await engineWith({ mode: "ok", body: answer(["regulamento-v2#7.2"]) }).ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(refs(result)[0], "regulamento-v2#7.2", question);
+  }
+});
+
+test("Forma do pedido: número por extenso depois de \"com\" é prazo, não forma, e a conta de dias da IA continua respondendo", async () => {
+  const cases: [string, number, string][] = [
+    ["Posso resgatar com vinte dias?", 20, "vinte dias"],
+    ["Posso pedir o resgate com quinze dias de aplicação?", 15, "quinze dias"],
+    ["Posso resgatar com trinta e um dias?", 31, "trinta e um dias"],
+  ];
+  for (const [question, days, span] of cases) {
+    const verdict = days < 30 ? "not_yet" : "yes";
+    const body: FakeBody = { action: "answer", items: ["regulamento-v2#7.2"], verdict, operands: { days }, evidence: { days: { value: days, span } } };
+    const { answer: result } = await engineWith({ mode: "ok", body }).ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(result.meta?.origin, "ai", question);
+    assert.equal(refs(result)[0], "regulamento-v2#7.2", question);
+  }
+});
+
+test("Forma do pedido: citação extra não precisa nomear a forma, porque completa o item principal", async () => {
+  const question = "Envio o valor em reais: como funciona a conta das cotas?";
+  assert.deepEqual(refs(rule(question)), ["regulamento-v2#1.2"]);
+  const { answer: result } = await engineWith({ mode: "ok", body: answer(["regulamento-v2#1.2", "regulamento-v2#5.1"]) }).ask(question);
+  assert.equal(result.meta?.origin, "ai");
+  assert.deepEqual(refs(result), ["regulamento-v2#1.2", "regulamento-v2#5.1"]);
+});
+
+/**
+ * O QUE A MAIN JÁ RESPONDIA CONTINUA RESPONDIDO. Preposição sem operação antes ("em dia", "com dúvida", "em contato",
+ * "pela tabela de taxas", "pela política", "pela FAQ") não é forma do pedido; prazo em dias é da conta, mesmo com
+ * "em reais" ou "em cotas"; e "email" é a mesma palavra que o "e-mail" da base. Nos dois motores, os mesmos itens.
+ */
+const STILL_ANSWERED: [string, string[]][] = [
+  ["Preciso manter meus dados cadastrais em dia?", ["regulamento-v2#10.2", "kyc-v1#3.10"]],
+  ["Estou com dúvida na taxa de administração", ["taxas-v1#2.5"]],
+  ["Qual o horário de funcionamento para entrar em contato com o atendimento?", ["regulamento-v2#8.5"]],
+  ["Pela tabela de taxas, qual a taxa de administração?", ["taxas-v1#2.5"]],
+  ["Pela política, quanto tempo leva a análise do cadastro?", ["kyc-v1#3.6", "kyc-v1#3.7"]],
+  ["Pela FAQ, o saldo pode cair?", ["faq-v1#4.1", "regulamento-v2#5.5"]],
+  ["Vocês avisam mudanças por email?", ["regulamento-v2#6.2"]],
+  ["Vocês avisam mudanças por e-mail?", ["regulamento-v2#6.2"]],
+];
+
+test("Forma do pedido sem operação: \"em dia\", \"com dúvida\", \"em contato\", \"pela política\" e \"por email\" continuam respondidas pelo motor de regras", () => {
+  for (const [question, items] of STILL_ANSWERED) {
+    const result = rule(question);
+    assert.equal(result.kind, "answered", question);
+    assert.deepEqual(refs(result), items, question);
+  }
+});
+
+test("Forma do pedido sem operação: as mesmas perguntas continuam respondidas pela IA, na primeira tentativa", async () => {
+  for (const [question, items] of STILL_ANSWERED) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(items) });
+    const { answer: result } = await ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(result.meta?.origin, "ai", question);
+    assert.deepEqual(refs(result).slice(0, items.length), items, question);
+    // Sem recusa da conferência: a IA não é levada a trocar o item da taxa de administração pelo da tabela.
+    assert.equal(fake.calls.length, 1, question);
+  }
+});
+
+test("Forma do pedido com prazo em dias: como a pessoa aplicou (\"aportei via boleto\", \"apliquei com cartão\") não tira a conta do 7.2", async () => {
+  for (const question of ["Aportei via boleto há 20 dias, posso sacar?", "Apliquei com cartão de crédito há 40 dias, já posso pedir o resgate?"]) {
+    const ruled = rule(question);
+    assert.equal(ruled.kind, "answered", question);
+    assert.equal(refs(ruled)[0], "regulamento-v2#7.2", question);
+    assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+  // O pedido em si com forma que a base não tem continua "não sei", com ou sem prazo.
+  assertAbstained(rule("Apliquei há 40 dias, posso resgatar em bitcoin?"), "resgatar em bitcoin com prazo");
+});
+
+test("Forma do pedido: \"comprovante\" e \"investidor\" não são operação, e o KYC continua respondendo", () => {
+  for (const [question, item] of [
+    ["O comprovante de residência com data recente vale?", "kyc-v1#3.4"],
+    ["O investidor com cadastro em análise pode aplicar?", "kyc-v1#3.7"],
+  ] as const) {
+    assert.equal(refs(rule(question))[0], item, question);
+  }
+});
+
+test("Forma do pedido: o que a main respondia com o prazo de resgate e a base não diz (moeda, forma e lugar do pedido) vira \"não sei\"", () => {
+  const cases: [string, string][] = [
+    // a base não diz em que moeda o resgate é pago: o 7.2 não fala de reais nem de dólar
+    ["Quando posso pedir o resgate em reais?", "low-coverage"],
+    ["Posso pedir o resgate em dólar?", "low-coverage"],
+    // nem que o pedido é por escrito, nem que passa por corretora
+    ["Preciso pedir o resgate por escrito?", "unknown-subject"],
+    ["Posso pedir o resgate pela corretora?", "unknown-subject"],
+  ];
+  for (const [question, reason] of cases) {
+    assertAbstained(rule(question), question);
+    assert.equal(explainQuestion(question, NOW).reason, reason, question);
+  }
+});
+
+test("Forma do pedido com prazo em dias: \"em reais\" e \"em cotas\" não tiram a conta do 7.2, nos dois motores", async () => {
+  for (const question of ["Apliquei em reais há 20 dias, posso pedir o resgate?", "Posso pedir o resgate com 20 dias de aplicação em cotas?"]) {
+    const ruled = rule(question);
+    assert.equal(ruled.kind, "answered", question);
+    assert.equal(refs(ruled)[0], "regulamento-v2#7.2", question);
+    assert.match(ruled.text, /Faltam 10 dias/, question);
+    const body: FakeBody = { action: "answer", items: ["regulamento-v2#7.2"], verdict: "not_yet", operands: { days: 20 }, evidence: { days: { value: 20, span: "20 dias" } } };
+    const { answer: result } = await engineWith({ mode: "ok", body }).ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(refs(result)[0], "regulamento-v2#7.2", question);
+    assert.match(result.text, /Faltam 10 dias/, question);
+  }
+});

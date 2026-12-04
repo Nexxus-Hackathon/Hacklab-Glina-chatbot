@@ -22,7 +22,7 @@ import {
 } from "./corpus";
 import type { Hit, Index, Located } from "./corpus";
 import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
-import { namesCharge, unknownSubject } from "./subject";
+import { namesCharge, namesQualifier, unknownQualifier, unknownSubject } from "./subject";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
@@ -781,6 +781,13 @@ export function decide(question: string, ctx: Context): Decision {
   const gap = gapOf(question);
   if (gap) return { kind: "gap", gap, explanation: explanation("gap", queryTerms) };
 
+  // Forma do pedido que a base não conhece ("resgatar em bitcoin", "comprar cotas por boleto"): "não sei", sem item e
+  // sem IA (subject.ts). Vem antes da conta de datas, de dias e de cotas, que responderiam o prazo ou a conta como se
+  // a forma pedida valesse ("Quantas cotas compro em bitcoin com US$ 1.980...?").
+  // Com prazo em dias ou data da aplicação, "apliquei com cartão" diz como a pessoa aplicou, e o prazo não depende disso.
+  const timed = parseDayCondition(question, { bareAge: true }) !== undefined || mentionsApplication(normalize(question));
+  if (unknownQualifier(question, ctx.search, timed)) return { kind: "abstained", explanation: explanation("unknown-subject", queryTerms) };
+
   // Data da aplicação na pergunta: a conta de datas, pelo prazo vigente na data da pergunta.
   if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };
   if (ctx.vagueQuestionDate) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
@@ -897,8 +904,13 @@ export function decide(question: string, ctx: Context): Decision {
     const source = clause.divergent ? best.entry : cited;
     return { kind: "divergent", divergence, source, explanation: explanation("divergent", searchTerms, best) };
   }
-  // Pergunta de cobrança: o item encontrado tem de nomear o assunto da cobrança, não só casar a palavra "taxa".
-  if (!namesCharge(searchText, [best.entry, cited])) return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  // Pergunta de cobrança: o item encontrado tem de nomear o assunto da cobrança, não só casar a palavra "taxa". Pedido
+  // com forma ("em dólar", "por Pix"): o item tem de nomear a forma, não só casar o pedido ("resgate"). Pergunta com
+  // prazo em dias é da conta, como antes ("Apliquei em reais há 20 dias, posso pedir o resgate?").
+  const dayQuestion = parseDayCondition(question, { bareAge: true }) !== undefined;
+  if (!namesCharge(searchText, [best.entry, cited]) || (!dayQuestion && !namesQualifier(searchText, [best.entry, cited]))) {
+    return { kind: "abstained", explanation: explanation("low-coverage", effectiveTerms, best) };
+  }
   return { kind: "answered", hit: best, cited, explanation: explanation("match", searchTerms, best) };
 }
 

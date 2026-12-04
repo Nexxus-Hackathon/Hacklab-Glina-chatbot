@@ -9,9 +9,13 @@ export function normalize(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
-/** Palavras do texto normalizado, separadas por tudo o que não é letra ou dígito. */
+/**
+ * Palavras do texto normalizado, separadas por tudo o que não é letra ou dígito. "e-mail" é uma palavra só, como
+ * "email": separado, sobraria "mail", e "por email" não acharia o item que diz "por e-mail".
+ */
 export function tokenize(text: string): string[] {
   return normalize(text)
+    .replace(/\be-mail/g, "email")
     .split(/[^a-z0-9]+/)
     .filter((word) => word.length > 0);
 }

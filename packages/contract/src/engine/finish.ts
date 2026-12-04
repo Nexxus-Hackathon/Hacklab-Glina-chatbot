@@ -4,10 +4,11 @@ import type { Answer } from "../types";
 import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, searchTextOf, viaFaqNote } from "./answer";
 import type { DayReply, ExplainReason, Prepared } from "./answer";
 import { locateInForce, refOf } from "./corpus";
+import { parseDayCondition } from "./days";
 import type { Located } from "./corpus";
 import { operandValue, spanInQuestion } from "./operands";
 import { feeItem, parseQuotaQuestion } from "./quota";
-import { namesCharge } from "./subject";
+import { namesCharge, namesQualifier } from "./subject";
 
 /**
  * CONFERIR A IA E MONTAR A RESPOSTA. A IA só diz o que entendeu: os itens, se a base cobre, o veredito e os números
@@ -21,9 +22,13 @@ import { namesCharge } from "./subject";
  * - um número não tem trecho, o trecho não está na pergunta ou não se lê como aquele número;
  * - o veredito não bate com a conta do código (dias ou cotas);
  * - a IA diz que há conflito em itens que a base não marca como divergentes;
- * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts).
+ * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts);
+ * - a pergunta diz a forma do pedido ("em dólar", "por Pix") e o item escolhido não a nomeia (`namesQualifier`),
+ *   fora da pergunta com prazo em dias, que é da conta.
  *
- * Em pergunta de cobrança, citação extra que não nomeia nada do assunto sai da resposta.
+ * Em pergunta de cobrança, citação extra que não nomeia nada do assunto sai da resposta. Citação extra não precisa
+ * nomear a forma do pedido: ela completa o item principal ("Envio o valor em reais: como funciona a conta das cotas?"
+ * cita a conversão e a fórmula).
  */
 
 export type Finished =
@@ -76,6 +81,10 @@ export function checkOperands(question: string, understood: IaUnderstandResponse
 /** O motivo da recusa quando o item não nomeia o que se cobra. Sem radicais da busca e sem sugerir "não coberto". */
 export const CHARGE_FEEDBACK =
   "the question asks about a charge, and the chosen item does not name what is charged. Choose the item that names it.";
+
+/** O motivo da recusa quando o item não nomeia a forma do pedido. Sem radicais da busca e sem sugerir "não coberto". */
+export const QUALIFIER_FEEDBACK =
+  "the question says how or in what the request is made, and the chosen item does not name it. Choose the item that names it.";
 
 /** A pergunta da FAQ vira o item oficial que ela aponta, se ele vale na data. */
 function official(prepared: Prepared, item: Located): Located | undefined {
@@ -141,6 +150,9 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const asked = searchTextOf(prepared);
   if (!namesCharge(asked, [first, main])) return reject(CHARGE_FEEDBACK);
+  // Pergunta com prazo em dias é da conta: "em reais" ou "em cotas" ali não é forma que o 7.2 precise nomear.
+  const dayQuestion = operands.days !== undefined || parseDayCondition(prepared.question, { bareAge: true }) !== undefined;
+  if (!dayQuestion && !namesQualifier(asked, [first, main])) return reject(QUALIFIER_FEEDBACK);
 
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {

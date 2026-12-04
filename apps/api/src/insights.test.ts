@@ -43,7 +43,7 @@ test("'Não sei' por motivo: lacuna, divergência e fora dos documentos; data pa
   assert.equal(snapshot.byKind.abstained, 4);
   assert.equal(count(snapshot.abstainedByReason, "gap"), 1);
   assert.equal(count(snapshot.abstainedByReason, "divergent"), 1);
-  assert.equal(count(snapshot.abstainedByReason, "low-coverage"), 1);
+  assert.equal(count(snapshot.abstainedByReason, "unknown-subject"), 1);
   assert.equal(count(snapshot.abstainedByReason, "vague-date"), undefined);
 });
 
@@ -73,14 +73,15 @@ test("Divergência por assunto: o assunto, sem o item mais próximo", async () =
 
 test("Item mais próximo do não sei: o melhor item da busca, do mais frequente para o menos", async () => {
   const { insights, ask } = board();
-  await ask("Vocês aceitam pagamento em bitcoin?");
-  await ask("Vocês aceitam pagamento em bitcoin?");
+  await ask("Vocês aceitam pagamento por Pix?");
+  await ask("Vocês aceitam pagamento por Pix?");
   await ask("Como funciona a portabilidade da conta?");
-  // respondida e lacuna não entram aqui
+  // respondida, lacuna e assunto que nenhum item nomeia (não há item mais próximo) não entram aqui
   await ask("Posso pedir o resgate com 20 dias?");
   await ask("Quanto vou pagar de imposto de renda?");
+  await ask("Vocês aceitam pagamento em bitcoin?");
   assert.deepEqual(insights.snapshot().nearest, [
-    { key: "faq-v1#4.1", count: 2 },
+    { key: "taxas-v1#2.7", count: 2 },
     { key: "regulamento-v2#8.5", count: 1 },
   ]);
 });
