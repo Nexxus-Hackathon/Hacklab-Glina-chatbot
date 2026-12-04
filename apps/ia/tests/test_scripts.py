@@ -109,10 +109,16 @@ def test_comparativo_sem_modelo_sai_com_erro() -> None:
 
 
 def test_comparativo_tira_recusas_e_conta_conflito_por_item() -> None:
-    """Recusa não entra; "answer" com item divergente conta como conflito certo."""
+    """Recusa e lacuna fechada não entram; "answer" com item divergente conta como conflito."""
     evaluation = load_eval_dev()
     cases = bakeoff.selected_cases(evaluation)
     assert all(case.expected.kind != "refused" for case in cases)
+    assert all(not case.expected.closed for case in cases)
+    ids = {case.id for case in cases}
+    for closed_id in ("g03", "G14", "H03", "H19"):
+        assert closed_id not in ids
+    for open_id in ("g20", "H09"):
+        assert open_id in ids
     conflict = next(case for case in cases if case.id == "H17")
     response_items = ["regulamento-v2#10.3"]
     result = bakeoff.score_case(

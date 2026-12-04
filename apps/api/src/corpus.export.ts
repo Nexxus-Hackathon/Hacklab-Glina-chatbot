@@ -73,6 +73,8 @@ export interface EvalExpectation {
   verdict?: IaVerdict;
   /** Só em conflito: o assunto, como em DIVERGENCES. */
   topic?: string;
+  /** A API fecha este caso por regra (lacuna declarada), sem chamar a IA. */
+  closed?: boolean;
 }
 
 export interface EvalCaseExport {
@@ -160,6 +162,7 @@ function expectation(
   kind: AnswerKind,
   cited: string[],
   verdict: IaVerdict | undefined,
+  closed: boolean,
   documents: readonly SourceDocument[],
 ): EvalExpectation {
   if (kind === "refused") return { kind, items: cited, equivalent: faqEquivalents(documents, cited) };
@@ -169,7 +172,11 @@ function expectation(
     return expected;
   }
   const topic = DIVERGENT_TOPIC_OF[id];
-  if (topic === undefined) return { kind, action: "not_covered", items: [], equivalent: [] };
+  if (topic === undefined) {
+    const expected: EvalExpectation = { kind, action: "not_covered", items: [], equivalent: [] };
+    if (closed) expected.closed = true;
+    return expected;
+  }
   return { kind, action: "conflict", items: topicItems(topic), equivalent: [], topic };
 }
 
@@ -179,7 +186,7 @@ function fromCase(set: EvalSet, gcase: GabaritoCase, documents: readonly SourceD
     set,
     question: gcase.question,
     referenceDate: gcase.referenceDate ?? EVAL_REFERENCE_DATE,
-    expected: expectation(gcase.id, gcase.expect.kind, [...(gcase.expect.citations ?? [])], undefined, documents),
+    expected: expectation(gcase.id, gcase.expect.kind, [...(gcase.expect.citations ?? [])], undefined, gcase.expect.basis !== undefined, documents),
   };
 }
 
@@ -195,7 +202,7 @@ function fromRow(set: EvalSet, row: GabaritoRow, documents: readonly SourceDocum
     set,
     question: row.question,
     referenceDate: row.referenceDate ?? EVAL_REFERENCE_DATE,
-    expected: expectation(row.id, row.expect.kind, cited, verdictOf(row), documents),
+    expected: expectation(row.id, row.expect.kind, cited, verdictOf(row), row.expect.basis !== undefined, documents),
   };
 }
 

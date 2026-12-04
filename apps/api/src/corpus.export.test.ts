@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { DIVERGENCES, baseVersionOf, engineGabarito, engineVariants, exampleDocumentTexts, exampleGabarito, polarityVariants } from "@app/contract";
+import { DIVERGENCES, baseVersionOf, engineGabarito, engineVariants, exampleDocumentTexts, exampleGabarito, gapOf, polarityVariants } from "@app/contract";
 import {
   CORPUS_FILE,
   DIVERGENT_TOPIC_OF,
@@ -125,8 +125,21 @@ test("Corpus da IA: veredito só quando o gabarito diz sim ou não", () => {
   assert.equal(byId.get("relatorio:G01")?.verdict, undefined);
   // as duas perguntas da FAQ que apontam para o 7.2 da v2
   assert.deepEqual(byId.get("relatorio:G01")?.equivalent, ["faq-v1#4.2", "faq-v1#4.4"]);
-  // lacuna declarada: a IA não decide, mas o esperado dela é "a base não cobre"
+  // lacuna declarada: a API fecha antes de chamar a IA (`closed: true`), e os casos fora da base seguem abertos.
   assert.equal(byId.get("relatorio:G14")?.action, "not_covered");
+  assert.equal(byId.get("relatorio:G14")?.closed, true);
   assert.equal(byId.get("placar:g03")?.action, "not_covered");
+  assert.equal(byId.get("placar:g03")?.closed, true);
+  assert.equal(byId.get("placar:g20")?.closed, undefined);
+  assert.equal(byId.get("heldout:H03")?.closed, true);
+  assert.equal(byId.get("heldout:H19")?.closed, true);
+  assert.equal(byId.get("heldout:H09")?.closed, undefined);
+  const closedIds = buildEvalDev()
+    .cases.filter((c) => c.expected.closed)
+    .map((c) => c.id);
+  assert.deepEqual(closedIds, ["g03", "g05", "g21", "g31", "g32", "G07", "G08", "G14", "H03", "H19"]);
+  for (const c of buildEvalDev().cases) {
+    if (c.expected.action === "not_covered") assert.equal(Boolean(c.expected.closed), gapOf(c.question) !== undefined, c.id);
+  }
   assert.equal(EVAL_REFERENCE_DATE, "2026-12-02");
 });

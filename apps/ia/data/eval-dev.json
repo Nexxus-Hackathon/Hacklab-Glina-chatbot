@@ -253,7 +253,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -265,7 +266,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -289,7 +291,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -349,7 +352,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -361,7 +365,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -568,7 +573,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -580,7 +586,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -668,7 +675,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -1048,7 +1056,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
@@ -1264,7 +1273,8 @@
         "kind": "abstained",
         "action": "not_covered",
         "items": [],
-        "equivalent": []
+        "equivalent": [],
+        "closed": true
       }
     },
     {
