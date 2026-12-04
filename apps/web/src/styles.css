@@ -1214,16 +1214,26 @@ button { font: inherit; }
 .gabarito__close { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: var(--ink-soft); cursor: pointer; }
 .gabarito__close svg { width: 20px; height: 20px; }
 .gabarito__intro { color: var(--ink-soft); font-size: 14px; }
+/* Os quatro números do placar: cada cartão com a cor do que conta (com fonte, "não sei", recusa, regra inventada). */
 .gabarito .score-rows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.gabarito .score-rows__row { flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 13px; }
-.gabarito .score-rows dd { font-family: var(--font-display); font-size: 24px; line-height: 1.1; }
+.gabarito .score-rows__row { --tone: var(--green); position: relative; flex-direction: column-reverse; justify-content: flex-end; gap: 4px; padding: 14px 16px 12px 18px; overflow: hidden; border: 1px solid var(--paper-edge); border-radius: 14px; background: var(--surface); color: var(--ink-soft); font-size: 13px; }
+.gabarito .score-rows__row::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 5px; background: var(--tone); }
+.gabarito .score-rows__row:nth-child(2) { --tone: var(--amber); }
+.gabarito .score-rows__row:nth-child(3) { --tone: var(--red); }
+.gabarito .score-rows__row--good { --tone: var(--green); }
+.gabarito .score-rows__row--bad { --tone: var(--red); background: var(--red-soft); }
+.gabarito .score-rows dd { font-family: var(--font-display); font-size: 30px; line-height: 1; letter-spacing: -0.02em; }
 .gabarito__progress { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.gabarito__bar { flex: 1 1 160px; height: 8px; overflow: hidden; border-radius: 999px; background: var(--archived); }
+.gabarito__bar { flex: 1 1 160px; height: 10px; overflow: hidden; border-radius: 999px; background: var(--archived); }
 .gabarito__bar span { display: block; height: 100%; background: var(--green); transition: width 0.3s; }
 .gabarito__count { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .gabarito__action { min-height: 44px; padding: 0 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 14px; cursor: pointer; }
 .gabarito__action--main { border-color: var(--ink); background: var(--ink); color: #fff; }
-.gabarito__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.gabarito__list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 4px 6px 4px 0; overflow-y: auto; list-style: none; border-top: 1px solid var(--paper-edge); scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
+/* mesa larga: as perguntas em duas colunas, para caber mais sem rolar */
+@container desk (min-width: 820px) {
+  .gabarito__list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 2px 18px; }
+}
 .gabarito__row { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); column-gap: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; }
 .gabarito__icon { grid-row: span 2; width: 20px; height: 20px; margin-top: 1px; }
 .gabarito__icon--ok { color: var(--green); }
