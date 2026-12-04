@@ -12,22 +12,32 @@ import { formatDate, formatDayMonth, versionNumber } from "../lib/format";
 
 type FolderMotion = "fan" | "shuffle";
 
-/** As pastas da mesa, levemente tortas, uma ao lado da outra. */
-export function Folders({ documents, motion }: { documents: DocumentSummary[]; motion: FolderMotion }) {
+const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
+
+/** As pastas da mesa, levemente tortas, uma ao lado da outra. Com `onOpen`, cada pasta é um botão que abre o documento. */
+export function Folders({ documents, motion, onOpen }: { documents: DocumentSummary[]; motion: FolderMotion; onOpen?: (id: string) => void }) {
   const { t } = useI18n();
   return (
     <div className="folders">
-      {documents.map((doc, i) => (
-        <div
-          key={doc.id}
-          className={`folder folder--${motion}`}
-          style={{ "--r": `${(i - (documents.length - 1) / 2) * 3}deg`, "--i": i } as CSSProperties}
-        >
-          <span className="folder__tag">{t.fictitious}</span>
-          <span className="folder__title">{doc.title}</span>
-          <span className="folder__version">{t.folderVersion(doc.version, doc.status === "archived")}</span>
-        </div>
-      ))}
+      {documents.map((doc, i) => {
+        const style = { "--r": `${(i - (documents.length - 1) / 2) * 3}deg`, "--i": i } as CSSProperties;
+        const inside = (
+          <>
+            <span className="folder__tag">{t.fictitious}</span>
+            <span className="folder__title">{doc.title}</span>
+            <span className="folder__version">{t.folderVersion(doc.version, doc.status === "archived")}</span>
+          </>
+        );
+        return onOpen ? (
+          <button key={doc.id} type="button" className={`folder folder--${motion} folder--open`} style={style} aria-label={t.readerOpen(doc.title, doc.version)} onClick={() => onOpen(doc.id)}>
+            {inside}
+          </button>
+        ) : (
+          <div key={doc.id} className={`folder folder--${motion}`} style={style}>
+            {inside}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -36,7 +46,7 @@ export function Folders({ documents, motion }: { documents: DocumentSummary[]; m
 /** O título do documento já diz que ele é fictício? Os do kit terminam com "— FICTÍCIO", e aí o selo não se repete. */
 const marked = (title: string, seal: string) => title.toLocaleUpperCase("pt-BR").includes("FICTÍCIO") || title.toLocaleUpperCase("pt-BR").includes(seal);
 
-export function Sheet({ citation, refused, compact = false }: { citation: Citation; refused: boolean; compact?: boolean }) {
+export function Sheet({ citation, refused, compact = false, onOpen }: { citation: Citation; refused: boolean; compact?: boolean; onOpen?: (citation: Citation) => void }) {
   const { t, lang } = useI18n();
   const previous = citation.previous;
   return (
@@ -59,9 +69,15 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
           {citation.after.section} {citation.after.text}
         </p>
       )}
+      {onOpen && (
+        <button type="button" className="sheet__open" onClick={() => onOpen(citation)}>
+          {t.readerSee}
+        </button>
+      )}
       <span className={`sheet__stamp${refused ? " sheet__stamp--kept" : ""}`}>{refused ? t.stampKept : t.stampCurrent}</span>
       {previous && (
-        <span className="sheet__previous">
+        // rótulo curto ("60 dias") é uma etiqueta colada na borda; texto inteiro do item antigo vai dentro da folha
+        <span className={`sheet__previous${previous.text.length > 40 ? " sheet__previous--long" : ""}`}>
           {t.previousVersion(versionNumber(previous.version))} <s>{previous.text}</s> {t.archivedOn(formatDayMonth(previous.archivedOn, lang))}
         </span>
       )}
@@ -74,7 +90,8 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
  * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo. Com `conflict`, os
  * documentos se contradizem nesse assunto, e a pasta leva o carimbo disso. Com `basis`, a resposta é uma lacuna: o
  * item que diz que a regra não existe aparece com o trecho literal, como o que a base diz sobre o assunto, sem grifo
- * nem carimbo, porque não é citação da resposta.
+ * nem carimbo, porque não é citação da resposta. Com `sides`, os trechos que se contradizem aparecem um ao lado do
+ * outro, cada um com o documento e o item, sem grifo: mostrar os dois não é escolher um.
  */
 export function EmptyFolder({
   reason,
@@ -83,6 +100,7 @@ export function EmptyFolder({
   protocol,
   conflict = false,
   basis,
+  sides,
 }: {
   reason: string;
   note?: string;
@@ -90,10 +108,11 @@ export function EmptyFolder({
   protocol?: string;
   conflict?: boolean;
   basis?: Citation;
+  sides?: Citation[];
 }) {
   const { t } = useI18n();
   return (
-    <div className={`empty${compact ? " empty--compact" : ""}`}>
+    <div className={`empty${compact ? " empty--compact" : ""}${basis || sides?.length ? " empty--evidence" : ""}`}>
       <div className="empty__folder">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 7h6l2 2h10v10H3z" />
@@ -111,6 +130,17 @@ export function EmptyFolder({
           <blockquote className="empty__quote">{basis.quote}</blockquote>
         </div>
       )}
+      {sides && sides.length > 0 && (
+        <div className="empty__basis empty__sides">
+          <span className="empty__tag">{t.conflictTag}</span>
+          {sides.map((side) => (
+            <figure key={refOf(side)} className="empty__side">
+              <figcaption className="empty__ref">{t.basisRef(side.documentTitle, side.section)}</figcaption>
+              <blockquote className="empty__quote">{side.quote}</blockquote>
+            </figure>
+          ))}
+        </div>
+      )}
       {protocol && (
         <div className="empty__card">
           <span className="empty__tag">{t.handoffTag}</span>
@@ -123,15 +153,28 @@ export function EmptyFolder({
   );
 }
 
-const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
-
 /**
  * As folhas de uma resposta, empilhadas na mesa: a da frente aberta, com grifo e carimbo; as outras logo atrás,
  * deslocadas, cada uma com o nome do documento e o item na borda. Clicar numa folha de trás a traz para a frente.
+ * Quem usa pode mandar na folha da frente (`front` e `onFront`), para a lista de fontes ao lado abrir a mesma folha.
  */
-export function SheetStack({ citations, refused }: { citations: Citation[]; refused: boolean }) {
+export function SheetStack({
+  citations,
+  refused,
+  front: chosen,
+  onFront,
+  onOpen,
+}: {
+  citations: Citation[];
+  refused: boolean;
+  front?: number;
+  onFront?: (index: number) => void;
+  onOpen?: (citation: Citation) => void;
+}) {
   const { t } = useI18n();
-  const [front, setFront] = useState(0);
+  const [own, setOwn] = useState(0);
+  const front = chosen ?? own;
+  const setFront = onFront ?? setOwn;
   const current = citations[front] ?? citations[0];
   // até 3 folhas aparecem atrás; a mais próxima da frente fica por cima
   const behind = citations.map((c, i) => ({ c, i })).filter(({ i }) => i !== front).slice(0, 3);
@@ -152,7 +195,7 @@ export function SheetStack({ citations, refused }: { citations: Citation[]; refu
         </button>
       ))}
       <div className="stack__front" key={refOf(current)}>
-        <Sheet citation={current} refused={refused} />
+        <Sheet citation={current} refused={refused} onOpen={onOpen} />
       </div>
     </div>
   );

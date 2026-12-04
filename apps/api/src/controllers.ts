@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query } from "@nestjs/common";
-import { exampleDocuments, exampleItems, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
-import type { Answer, ApiError, DocumentSummary, Handoff, Health, Insights, Item } from "@app/contract";
+import { exampleDocumentTexts, exampleDocuments, exampleItems, readableDocument, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
+import type { Answer, ApiError, DocumentSummary, DocumentText, Handoff, Health, Insights, Item } from "@app/contract";
 import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { ComplianceInsights, INSIGHTS } from "./insights";
 import { ITEMS_STORE } from "./items.store";
@@ -38,12 +38,22 @@ export class HealthController {
   }
 }
 
-/** As pastas da mesa, na ordem em que aparecem. Só o resumo: o texto dos itens não sai daqui. */
+/**
+ * As pastas da mesa, na ordem em que aparecem (só o resumo), e o texto inteiro de uma delas, para a pessoa ler o
+ * documento de onde saem as respostas: cabeçalho e itens, sem o que só serve à busca.
+ */
 @Controller("documents")
 export class DocumentsController {
   @Get()
   list(): DocumentSummary[] {
     return exampleDocuments.map((doc) => ({ ...doc }));
+  }
+
+  @Get(":id")
+  one(@Param("id") id: string): DocumentText {
+    const doc = exampleDocumentTexts.find((candidate) => candidate.id === id);
+    if (!doc) throw new NotFoundException("Documento não encontrado.");
+    return readableDocument(doc);
   }
 }
 

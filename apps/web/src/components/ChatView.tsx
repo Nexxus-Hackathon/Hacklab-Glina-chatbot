@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { DocumentSummary } from "@app/contract";
+import type { Citation, DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
 import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation, Turn } from "../hooks/useConversation";
@@ -11,14 +11,18 @@ import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { abstainedBadge } from "../lib/support";
 import type { Look } from "../lib/lina";
+import { answerAsText } from "../lib/source";
 import { spokenText } from "../lib/voice";
-import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { AskForm, CopyButton, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { DocumentPanel } from "./DocumentPanel";
+import type { ReaderTarget } from "./DocumentPanel";
 import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
 import { MoreMenu } from "./Footer";
 import { GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
 import { EmptyFolder, Sheet, Timeline } from "./Papers";
+import { Calc, Trace } from "./Proof";
 
 /**
  * A CONVERSA (celular e iframe, abaixo de 900 px). Perguntas e respostas em sequência; cada resposta traz as suas
@@ -46,6 +50,14 @@ export function ChatView({
   onClose?: () => void;
 }) {
   const { t } = useI18n();
+  // o documento aberto para leitura por cima da conversa ("Ver no documento inteiro" numa folha)
+  const [reader, setReader] = useState<ReaderTarget | null>(null);
+  const closeReader = useCallback(() => setReader(null), []);
+  const openCited = useCallback((citation: Citation) => setReader({ id: citation.documentId, section: citation.section }), []);
+  const otherPanel = gab.open || Boolean(embed?.open);
+  useEffect(() => {
+    if (otherPanel) setReader(null);
+  }, [otherPanel]);
   const welcomeRef = useRef<HTMLDivElement>(null);
   const threadRef = useRef<HTMLDivElement>(null);
   const followed = useGaze(welcomeRef, true);
@@ -161,7 +173,7 @@ export function ChatView({
         )}
 
         {conv.turns.map((turn, i) => (
-          <ChatTurn key={turn.id} turn={turn} conv={conv} anger={angerLevel(kinds, i)} documents={documents.data} speaker={speaker} />
+          <ChatTurn key={turn.id} turn={turn} conv={conv} anger={angerLevel(kinds, i)} documents={documents.data} speaker={speaker} onOpen={openCited} />
         ))}
       </div>
 
@@ -175,18 +187,39 @@ export function ChatView({
           <EmbedPanel onClose={embed.close} />
         </div>
       ) : (
-        gab.open && (
+        gab.open ? (
           <div className="chat-page__overlay">
             <GabaritoPanel gab={gab} />
           </div>
+        ) : (
+          reader &&
+          documents.data && (
+            <div className="chat-page__overlay">
+              <DocumentPanel target={reader} documents={documents.data} onPick={setReader} onClose={closeReader} />
+            </div>
+          )
         )
       )}
     </div>
   );
 }
 
-function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv: Conversation; anger: number; documents?: DocumentSummary[]; speaker: Speaker }) {
-  const { t } = useI18n();
+function ChatTurn({
+  turn,
+  conv,
+  anger,
+  documents,
+  speaker,
+  onOpen,
+}: {
+  turn: Turn;
+  conv: Conversation;
+  anger: number;
+  documents?: DocumentSummary[];
+  speaker: Speaker;
+  onOpen: (citation: Citation) => void;
+}) {
+  const { t, lang } = useI18n();
   const phase = phaseOf(turn);
   const answer = turn.answer;
   const look: Look =
@@ -242,6 +275,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
               <span className={`turn__badge turn__badge--${answer.kind}`}>{badge}</span>
               {/* em "não sei", o motivo já aparece na pasta vazia logo abaixo */}
               {answer.kind !== "abstained" && <p className="turn__text">{answer.text}</p>}
+              {answer.calculation && <Calc calculation={answer.calculation} />}
               {answer.note && <p className="turn__note">{answer.note}</p>}
               {answer.timeline && <Timeline steps={answer.timeline} compact />}
             </div>
@@ -251,13 +285,13 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
       {answer && answer.citations.length > 0 && answer.kind !== "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
           {answer.citations.map((citation) => (
-            <Sheet key={`${citation.documentId}#${citation.section}`} citation={citation} refused={answer.kind === "refused"} compact />
+            <Sheet key={`${citation.documentId}#${citation.section}`} citation={citation} refused={answer.kind === "refused"} compact onOpen={onOpen} />
           ))}
         </section>
       )}
       {answer?.kind === "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} basis={answer.basis} />
+          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} basis={answer.basis} conflict={Boolean(answer.conflict)} sides={answer.conflict?.sides} />
         </section>
       )}
       {answer && (
@@ -268,8 +302,10 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
           onHuman={() => conv.handOff(turn.id)}
         >
           <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+          <CopyButton text={answerAsText(t, answer, lang)} />
         </Feedback>
       )}
+      {answer && <Trace meta={answer.meta} />}
     </div>
   );
 }

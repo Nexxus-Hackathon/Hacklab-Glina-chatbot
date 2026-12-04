@@ -1,4 +1,4 @@
-import { PROTOCOL_LENGTH, exampleAnswer, exampleDocuments, exampleInsights, parseAsk, parseFeedback, parseHandoff, protocolFrom } from "@app/contract";
+import { PROTOCOL_LENGTH, exampleAnswer, exampleDocumentTexts, exampleDocuments, exampleInsights, parseAsk, parseFeedback, parseHandoff, protocolFrom, readableDocument } from "@app/contract";
 import type { Handoff } from "@app/contract";
 import type { AppApi } from "./index";
 
@@ -26,6 +26,11 @@ function handoffFor(answerId: string): Handoff {
 export const mockApi: AppApi = {
   getHealth: () => later({ ok: true, data: "memory" }),
   getDocuments: () => later(exampleDocuments.map((doc) => ({ ...doc }))),
+  getDocument: async (id) => {
+    const doc = exampleDocumentTexts.find((candidate) => candidate.id === id);
+    if (!doc) throw new Error("Documento não encontrado.");
+    return later(readableDocument(doc));
+  },
 
   ask: async (req) => {
     const parsed = parseAsk(req);

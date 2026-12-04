@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import { ChatView } from "./components/ChatView";
@@ -27,6 +27,16 @@ export function App() {
   const gabarito = useGabarito();
   const speaker = useSpeaker();
   const [inWidget] = useState(() => embedded && pageParams(window.location.search).widget);
+
+  // link com a pergunta pronta (?q=...): ela é feita uma vez, ao abrir a página
+  const linked = useRef(false);
+  const { send } = conversation;
+  useEffect(() => {
+    if (linked.current) return;
+    linked.current = true;
+    const { question } = pageParams(window.location.search);
+    if (question) send(question);
+  }, [send]);
 
   // "Colocar no seu site" e o placar abrem no mesmo lugar: abrir um fecha o outro
   const [embedOpen, setEmbedOpen] = useState(false);

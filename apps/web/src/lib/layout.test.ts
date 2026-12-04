@@ -36,11 +36,17 @@ describe("layout e abertura", () => {
   });
 
   it("Mesa baixa: a resposta encolhe para caber, até 72%, e não mexe quando já cabe", () => {
-    expect(deskFit(1, 400, 380)).toBe(1);
-    expect(deskFit(1, 400, 400)).toBe(1);
-    expect(deskFit(1, 400, 500)).toBe(0.79);
-    expect(deskFit(0.79, 400, 420)).toBe(0.74);
-    expect(deskFit(1, 400, 900)).toBe(DESK_FIT_MIN);
-    expect(deskFit(DESK_FIT_MIN, 400, 500)).toBe(DESK_FIT_MIN);
+    // o conteúdo cabe em toda escala até `limit`
+    const upTo = (limit: number) => (scale: number) => scale <= limit;
+    expect(deskFit(upTo(1))).toBe(1);
+    expect(deskFit(upTo(0.9))).toBeGreaterThan(0.87);
+    expect(deskFit(upTo(0.9))).toBeLessThanOrEqual(0.9);
+    expect(deskFit(upTo(0.8))).toBeLessThanOrEqual(0.8);
+    expect(deskFit(upTo(0.8))).toBeGreaterThan(0.77);
+    expect(deskFit(upTo(0.5))).toBe(DESK_FIT_MIN);
+    // mede poucas vezes: cada medida refaz o desenho da mesa
+    let measures = 0;
+    deskFit((scale) => (measures++, scale <= 0.85));
+    expect(measures).toBeLessThanOrEqual(7);
   });
 });

@@ -63,10 +63,17 @@ export function widgetSnippet(appUrl: string): string {
   return `<script src="${new URL("widget.js", appUrl).href}" defer></script>`;
 }
 
-/** Se a página é o chat aberto pelo widget (?widget=1), e o idioma pedido na URL (?lang=en). */
-export function pageParams(search: string): { widget: boolean; lang: Lang | null } {
+/** Tamanho máximo da pergunta que chega pela URL. */
+export const LINK_QUESTION_MAX = 300;
+
+/**
+ * Se a página é o chat aberto pelo widget (?widget=1), o idioma pedido na URL (?lang=en) e a pergunta que já vem
+ * feita (?q=...), para um link abrir a página direto numa resposta.
+ */
+export function pageParams(search: string): { widget: boolean; lang: Lang | null; question: string | null } {
   const params = new URLSearchParams(search);
-  return { widget: params.get("widget") === "1", lang: langOption(params.get("lang")) };
+  const question = (params.get("q") ?? "").trim().slice(0, LINK_QUESTION_MAX);
+  return { widget: params.get("widget") === "1", lang: langOption(params.get("lang")), question: question || null };
 }
 
 /** O recado no formato que vai pelo postMessage. */
