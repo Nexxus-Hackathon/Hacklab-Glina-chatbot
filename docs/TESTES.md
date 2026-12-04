@@ -97,8 +97,9 @@ As 119 perguntas, por HTTP contra a demo pública (`--url https://lina.nexxus.ea
 |---|---|---|---|---|---|---|
 | 1ª | `f862880` | 119/119 | 0/119 | 67 / 52 / 0 | `openai/gpt-oss-20b` e `claude-haiku-5-5` | 138 ms / 1.529 ms |
 | 2ª | `f30e65d` | 119/119 | 0/119 | 67 / 52 / 0 | `claude-haiku-5-5` | 146 ms / 1.629 ms |
+| 3ª | `dbfafde` | 119/119 | 0/119 | 67 / 51 / 1 | `claude-haiku-5-5` | 145 ms / 1.683 ms |
 
-Nas duas, todos os conjuntos fecham: placar 32/32, relatório do motor 20/20, kit 12/12, variantes 8/8, polaridade 7/7, H01–H25 25/25 e H26–H40 15/15.
+Nas três, todos os conjuntos fecham: placar 32/32, relatório do motor 20/20, kit 12/12, variantes 8/8, polaridade 7/7, H01–H25 25/25 e H26–H40 15/15. A terceira rodou com as rotas de voz já publicadas; nela, a chamada ao serviço de IA falhou numa pergunta, o motor de regras respondeu (`ai-fallback`) e a resposta saiu certa.
 
 Para avaliar uma API no ar por HTTP:
 
