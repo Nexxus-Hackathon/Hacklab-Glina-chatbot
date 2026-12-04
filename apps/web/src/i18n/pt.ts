@@ -41,7 +41,6 @@ export const pt = {
   trickOff: "Voltar às perguntas",
   scoreLina: "Lina",
   scoreYou: "você",
-  linaHint: "Ela só abre o que está no arquivo oficial.",
   linaPoke: "Clique para ela falar",
   linaLabels: {
     idle: "Lina",
@@ -57,7 +56,7 @@ export const pt = {
   },
 
   say: {
-    idle: "Escreva sua pergunta lá embaixo ou escolha uma lá em cima. Eu abro o documento certo aqui na mesa.",
+    idle: "Oi! Sou a Lina. Pergunte sobre a Estrutura Horizonte: eu abro o documento e grifo a resposta.",
     idleTrick: "Pode tentar me enganar. Escolha uma manipulação lá em cima.",
     hover: "Oi! Que bom te ver por aqui.",
     typing: "Pode escrever. Eu procuro na mesa.",
@@ -99,6 +98,8 @@ export const pt = {
   retry: "Tentar de novo",
 
   desk: "Mesa",
+  tryLabel: "Experimente:",
+  gabaritoTeaser: (total: number) => `Teste a Lina com ${total} perguntas`,
   deskIdle: "Estes são os únicos documentos que a Lina pode abrir.",
   documentsError: "Não foi possível carregar os documentos.",
   fictitious: "FICTÍCIO",

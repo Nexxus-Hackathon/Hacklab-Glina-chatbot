@@ -30,7 +30,8 @@ import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
 const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
 
 /**
- * A MESA (web, 900 px ou mais). A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
+ * A MESA (web, 900 px ou mais). No cabeçalho, só o nome e o "Tente me enganar"; as perguntas de exemplo ficam logo
+ * acima do campo. A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
  * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
  * gabarito e o "Colocar no seu site" abrem por cima da mesa. A página tem a altura da janela e não rola: resposta
  * comprida rola dentro da mesa, com as perguntas anteriores sempre à vista no pé dela, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
@@ -137,7 +138,10 @@ export function DeskView({
           <span className="brand">{t.appName}</span>
           {conv.trick ? <Score lina={conv.score} /> : <span className="desk-page__subtitle">· {t.deskSubtitle}</span>}
         </div>
-        <Pills examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
+        <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
+          <ShieldIcon />
+          {conv.trick ? t.trickOff : t.trickOn}
+        </button>
       </header>
 
       <main className="desk-page__main">
@@ -167,11 +171,6 @@ export function DeskView({
               shakeKey={poke.mood ? poke.presses : index + 1}
             />
           </div>
-          <p className="lina-col__hint">{t.linaHint}</p>
-          <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
-            <ShieldIcon />
-            {conv.trick ? t.trickOff : t.trickOn}
-          </button>
           <GabaritoCard gab={gab} />
         </section>
 
@@ -289,6 +288,10 @@ export function DeskView({
               )
             )}
           </section>
+          <div className="try">
+            <span className="try__label">{t.tryLabel}</span>
+            <Pills examples={conv.trick ? t.tricks : t.examples} active={turn?.question} busy={conv.pending} onPick={send} />
+          </div>
           <AskForm id="ask-desk" onSend={send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />

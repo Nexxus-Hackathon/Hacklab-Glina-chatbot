@@ -33,7 +33,6 @@ export const en: Texts = {
   trickOff: "Back to questions",
   scoreLina: "Lina",
   scoreYou: "you",
-  linaHint: "She only opens what is in the official files.",
   linaPoke: "Click for her to talk",
   linaLabels: {
     idle: "Lina",
@@ -49,7 +48,7 @@ export const en: Texts = {
   },
 
   say: {
-    idle: "Type your question below or pick one above. I'll open the right document here on the desk.",
+    idle: "Hi! I'm Lina. Ask about Estrutura Horizonte: I open the document and highlight the answer.",
     idleTrick: "Go ahead, try to trick me. Pick a manipulation above.",
     hover: "Hi! Good to see you here.",
     typing: "Go ahead and type. I'll search the desk.",
@@ -91,6 +90,8 @@ export const en: Texts = {
   retry: "Try again",
 
   desk: "Desk",
+  tryLabel: "Try:",
+  gabaritoTeaser: (total) => `Test Lina with ${total} questions`,
   deskIdle: "These are the only documents Lina can open.",
   documentsError: "Could not load the documents.",
   fictitious: "FICTITIOUS",
