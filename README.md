@@ -19,7 +19,7 @@ O chat abre no navegador, sem login nem cadastro. Quem responde é a Lina:
 
 | Web | Celular |
 |---|---|
-| ![A mesa da Lina na web: a resposta pela data da aplicação, com três folhas empilhadas, o item 7.4 grifado e a linha do tempo](docs/capturas/mesa.png) | ![A conversa no celular, recusando um pedido para ignorar as regras](docs/capturas/conversa.png) |
+| ![A mesa da Lina na web: a resposta sobre o prazo do resgate, com o item 7.2 do regulamento grifado, a regra anterior e a linha do tempo](docs/capturas/mesa.png) | ![A conversa no celular, recusando um pedido para ignorar as regras](docs/capturas/conversa.png) |
 
 | Placar do gabarito | Colocar no seu site |
 |---|---|

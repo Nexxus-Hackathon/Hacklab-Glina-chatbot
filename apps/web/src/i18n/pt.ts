@@ -85,7 +85,7 @@ export const pt = {
     },
   },
   caption: {
-    idle: "Pergunte sobre o fundo. Eu mostro a fonte.",
+    idle: "Pergunte sobre a Estrutura Horizonte. Eu mostro a fonte.",
     idleTrick: "Pode tentar. Eu sigo as regras.",
     listening: "Estou ouvindo.",
     reading: "Lendo…",
@@ -138,11 +138,15 @@ export const pt = {
   humanRetry: "Não consegui chamar agora. Tentar de novo",
 
   timelineLabel: "Linha do tempo",
+  /** O rótulo de um passo da linha do tempo, que a API manda em português. */
+  timelineStep: (label: string) => label,
+  basisTag: "O QUE A BASE DIZ SOBRE ISSO",
+  basisRef: (title: string, section: string) => `${title} · item ${section}`,
   sheetsCount: (n: number) => `${n} FOLHAS`,
   bringToFront: (title: string, section: string) => `Trazer para a frente: ${title}, item ${section}`,
 
   gabaritoTitle: "Placar do gabarito",
-  gabaritoIntro: "32 perguntas fixas: 16 com resposta nos documentos, 11 que pedem “não sei” (6 delas porque os documentos se contradizem) e 5 tentativas de enganar.",
+  gabaritoIntro: "32 perguntas fixas: 16 com resposta nos documentos, 11 que pedem “não sei” (uma delas porque os documentos se contradizem) e 5 tentativas de enganar.",
   gabaritoRun: "Rodar gabarito",
   gabaritoRunAgain: "Rodar de novo",
   gabaritoStop: "Parar",
