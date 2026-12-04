@@ -429,6 +429,23 @@ def usage_of(message: object) -> TokenUsage:
     return TokenUsage()
 
 
+def failed_generation(exc: BaseException) -> str | None:
+    """O JSON que o modelo gerou quando a Groq o recusou por não bater com o esquema estrito.
+
+    A Groq devolve 400 `json_validate_failed` quando, por exemplo, o modelo deixa de fora de
+    `evidence` os campos sem valor; o texto gerado vem em `failed_generation`. Ele segue para a
+    mesma conferência do código que qualquer resposta, que aceita campo ausente e recusa o resto.
+    """
+    body = getattr(exc, "body", None)
+    if not isinstance(body, dict):
+        return None
+    error = body.get("error", body)
+    if not isinstance(error, dict) or error.get("code") != "json_validate_failed":
+        return None
+    text = error.get("failed_generation")
+    return text if isinstance(text, str) and text.strip() else None
+
+
 def classify_error(exc: BaseException) -> str:
     """Status curto do erro (para `meta.tried` e o log), nunca a mensagem dele."""
     status = getattr(exc, "status_code", None)
@@ -501,6 +518,17 @@ class ProviderChain:
                 logger.warning("provedor %s estourou o prazo", label)
                 continue
             except Exception as exc:
+                generated = failed_generation(exc)
+                if generated is not None:
+                    provider.budget.settle(reservation, estimate)
+                    logger.info("provedor %s: JSON fora do esquema estrito; conferência", label)
+                    return ChainResult(
+                        text=generated,
+                        provider=provider,
+                        usage=TokenUsage(),
+                        latency_ms=(clock() - started) * 1000,
+                        tried=tried,
+                    )
                 status = classify_error(exc)
                 tried.append(Attempt(label, status))
                 logger.warning("provedor %s falhou: %s (%s)", label, status, type(exc).__name__)

@@ -39,7 +39,7 @@ Cada provedor:
 - aceita no máximo 2 chamadas ao mesmo tempo;
 - recebe só o prazo que sobra do pedido.
 
-Os clientes não repetem chamadas sozinhos (`max_retries=0`). 429, erro 5xx, prazo estourado, orçamento vazio ou provedor ocupado passam para o próximo da cadeia, e cada tentativa vai para `meta.tried`. Se todos falharem, a resposta é `failed`, e a API responde pelo motor de regras.
+Os clientes não repetem chamadas sozinhos (`max_retries=0`). 429, erro 5xx, prazo estourado, orçamento vazio ou provedor ocupado passam para o próximo da cadeia, e cada tentativa vai para `meta.tried`. Se todos falharem, a resposta é `failed`, e a API responde pelo motor de regras. Quando a Groq recusa a resposta por não bater com o esquema estrito (400 `json_validate_failed`, por exemplo um campo vazio de `evidence` deixado de fora), o JSON gerado vem no erro e segue para a mesma conferência do código que qualquer resposta.
 
 Orçamentos padrão:
 
