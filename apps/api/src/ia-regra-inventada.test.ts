@@ -288,6 +288,22 @@ test("Forma do pedido: locução, tempo e palavra comum depois de \"em\", \"por\
   }
 });
 
+test("Forma do pedido: número por extenso depois de \"com\" é prazo, não forma, e a conta de dias da IA continua respondendo", async () => {
+  const cases: [string, number, string][] = [
+    ["Posso resgatar com vinte dias?", 20, "vinte dias"],
+    ["Posso pedir o resgate com quinze dias de aplicação?", 15, "quinze dias"],
+    ["Posso resgatar com trinta e um dias?", 31, "trinta e um dias"],
+  ];
+  for (const [question, days, span] of cases) {
+    const verdict = days < 30 ? "not_yet" : "yes";
+    const body: FakeBody = { action: "answer", items: ["regulamento-v2#7.2"], verdict, operands: { days }, evidence: { days: { value: days, span } } };
+    const { answer: result } = await engineWith({ mode: "ok", body }).ask(question);
+    assert.equal(result.kind, "answered", question);
+    assert.equal(result.meta?.origin, "ai", question);
+    assert.equal(refs(result)[0], "regulamento-v2#7.2", question);
+  }
+});
+
 test("Forma do pedido: citação extra que não nomeia a forma sai da resposta", async () => {
   const { answer: result } = await engineWith({ mode: "ok", body: answer(["regulamento-v2#5.4", "regulamento-v2#7.2"]) }).ask(
     "O valor da cota é informado em dólares?",

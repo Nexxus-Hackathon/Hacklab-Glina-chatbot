@@ -1,4 +1,5 @@
 import type { Index, Located } from "./corpus";
+import { parseNumberWords } from "./operands";
 import { SYNONYMS, normalize, terms, textTerms, tokenize } from "./text";
 
 /**
@@ -83,7 +84,7 @@ const DETERMINER: ReadonlySet<string> = new Set([
  */
 const NOT_QUALIFIER = new RegExp(
   "^(?:exemplo|geral|seguida|breve|caso|relacao|certeza|vez|vezes|tudo|todo|toda|todos|todas|diante|frente|" +
-    "vigor|media|cento|antecedencia|principio|inicio|fim|final|ano|anos|hora|horas|minuto|minutos|" +
+    "vigor|media|cento|antecedencia|principio|inicio|fim|final|menos|ano|anos|hora|horas|minuto|minutos|" +
     "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)$",
 );
 
@@ -108,8 +109,8 @@ function itemTerms(item: Located): string[] {
 
 /**
  * A forma do pedido: o termo da primeira palavra depois de "em", "por", "pelo", "com" ou "via" (passando artigo e
- * possessivo), ou a sigla com algarismo. Número, palavra de apoio, palavra de cobrança, mês e locução ("por exemplo")
- * não contam.
+ * possessivo), ou a sigla com algarismo. Número, em algarismos ou por extenso ("com vinte dias" é prazo), palavra de
+ * apoio, palavra de cobrança, mês e locução ("por exemplo", "com menos de") não contam.
  */
 export function qualifierTerms(text: string): string[] {
   const words = tokenize(text);
@@ -120,6 +121,7 @@ export function qualifierTerms(text: string): string[] {
     while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
     const qualifier = words[next];
     if (qualifier === undefined || NOT_SUBJECT.has(qualifier) || ADVERB.test(qualifier) || NOT_QUALIFIER.test(qualifier) || CHARGE_WORD.test(qualifier)) return;
+    if (parseNumberWords([qualifier]) !== undefined) return;
     found.push(...(CODE.test(qualifier) ? [qualifier] : terms(qualifier)));
   });
   return [...new Set(found)];
