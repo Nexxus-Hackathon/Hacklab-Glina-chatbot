@@ -9,7 +9,7 @@ export interface Example {
 }
 
 export const pt = {
-  appName: "A mesa da Lina",
+  appName: "Lina",
   deskSubtitle: "cada resposta é um documento na mesa",
   chatSubtitle: "responde pelos documentos oficiais",
   modeMock: "Dados de exemplo",

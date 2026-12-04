@@ -1,7 +1,7 @@
 import type { Texts } from "./pt";
 
 export const en: Texts = {
-  appName: "Lina's desk",
+  appName: "Lina",
   deskSubtitle: "every answer is a document on the desk",
   chatSubtitle: "answers from the official documents",
   modeMock: "Example data",
