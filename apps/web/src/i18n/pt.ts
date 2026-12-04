@@ -103,6 +103,11 @@ export const pt = {
   tryLabel: "Experimente:",
   gabaritoTeaser: (total: number) => `Teste a Lina com ${total} perguntas`,
   deskIdle: "Estes são os únicos documentos que a Lina pode abrir. Clique numa pasta para ler.",
+  deskPromises: [
+    { title: "Cita a fonte", text: "Toda resposta traz o documento, o item e o trecho literal." },
+    { title: "Diz quando não sabe", text: "Sem regra na base, ela não inventa: encaminha para o atendimento." },
+    { title: "Mostra a conta e a data", text: "Dias e cotas são contas do código, com a data de referência e a versão da base." },
+  ],
   readerOpen: (title: string, version: string) => `Ler o documento: ${title} ${version}`,
   readerSee: "Ver no documento inteiro",
   readerClose: "Fechar o documento",

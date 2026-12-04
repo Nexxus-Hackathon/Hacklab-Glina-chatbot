@@ -226,6 +226,14 @@ export function DeskView({
                   ) : (
                     <p className="desk__hint">{t.deskIdle}</p>
                   )}
+                  <ul className="promises">
+                    {t.deskPromises.map((promise) => (
+                      <li key={promise.title} className="promise">
+                        <strong className="promise__title">{promise.title}</strong>
+                        <span className="promise__text">{promise.text}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 

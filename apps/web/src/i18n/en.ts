@@ -107,6 +107,11 @@ export const en: Texts = {
   readerCited: "cited in the answer",
   readerHint: "Lina only answers with what is written in these documents.",
   deskIdle: "These are the only documents Lina can open. Click a folder to read it.",
+  deskPromises: [
+    { title: "Quotes the source", text: "Every answer brings the document, the item and the literal excerpt." },
+    { title: "Says when she doesn't know", text: "No rule in the base, no guess: she hands off to support." },
+    { title: "Shows the math and the date", text: "Days and shares are computed by code, with the reference date and the base version." },
+  ],
   documentsError: "Could not load the documents.",
   fictitious: "FICTITIOUS",
   folderVersion: (version, archived) => `${version} · ${archived ? "archived" : "current"}`,
