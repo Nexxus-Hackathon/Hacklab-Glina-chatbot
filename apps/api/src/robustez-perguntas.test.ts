@@ -149,6 +149,9 @@ test("Conta de cotas em reais: lacuna de câmbio", () => {
   // com os dois valores em dólar, a conta continua; sem pedir quantidade, a busca responde
   assert.equal(ask("Quantas cotas compro com US$ 500 e cota a US$ 20?").text, "A conta dá 24,5 cotas: (500 - 10) / 20.");
   assert.deepEqual(refs(ask("Em que moeda é informado o valor da cota?")), ["regulamento-v2#5.4"]);
+  // pergunta de resgate com "quantas cotas" segue para a conta de dias
+  assert.equal(ask("Quantas cotas posso resgatar com 20 dias?").text, "Ainda não. Faltam 10 dias para poder pedir o resgate.");
+  assert.notEqual(reason("Com 45 dias, quantas cotas posso resgatar?"), "quota");
 });
 
 // --- e. Premissa de regra mudada ----------------------------------------------------------------------------------

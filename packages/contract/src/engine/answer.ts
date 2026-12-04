@@ -596,7 +596,9 @@ export function decide(question: string, ctx: Context): Decision {
     const exchange = BRL_AMOUNT.test(q) ? GAPS.find((g) => g.id === "exchangeRate") : undefined;
     if (exchange) return { kind: "gap", gap: exchange, explanation: explanation("gap", queryTerms) };
     const missing = feeItem(ctx.search);
-    if (missing && !isUnresolvedQuotaQuestion(question) && (/\d/.test(q) || PURCHASE.test(q))) {
+    // "Quantas cotas posso resgatar com 30 dias?" é pergunta de resgate: segue para a busca e a conta de dias.
+    const redemption = queryTerms.includes("resgat") || parseDayCondition(question, { bareAge: true }) !== undefined;
+    if (missing && !redemption && !isUnresolvedQuotaQuestion(question) && (MONEY.test(q) || PURCHASE.test(q))) {
       return { kind: "quota-values", fee: missing, explanation: explanation("quota", queryTerms) };
     }
   }
@@ -736,7 +738,9 @@ export function asksQuotaCount(q: string): boolean {
 /** Valor em reais na pergunta (texto normalizado). */
 const BRL_AMOUNT = /r\$\s*\d|\d\s*reais\b|\bem reais\b/;
 /** Quem pergunta quer comprar ou fazer a conta, mesmo sem número: "calcula quantas cotas eu consigo comprar". */
-const PURCHASE = /\b(compr\w*|adquir\w*|apliq\w*|aplic\w*|invest\w*|calcul\w*|conta)\b/;
+const PURCHASE = /\b(compr\w*|adquir\w*|apliq\w*|aplic\w*|invest\w*|calcul\w*)\b/;
+/** Um valor em dinheiro na pergunta (texto normalizado): "US$ 1.980", "$10", "2.500 dólares". */
+const MONEY = /(?:us\$|u\$s|\$)\s*\d|\d[\d.,]*\s*(?:dolares|dolar|dollars?|usd)\b/;
 
 /** As premissas da conta de cotas: o que é suposição da conta, e não regra escrita no documento. */
 export const QUOTA_NOTE = "A taxa fixa sai uma vez do saldo em dólares, e o preço da cota é o que você informou.";
