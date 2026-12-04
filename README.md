@@ -165,7 +165,9 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 ## Limitações
 
 - Com a IA desligada, a busca é por termos: uma paráfrase muito distante cai em "não sei".
-- Mês e ano por extenso ("há um mês") não viram dias: a conta pede o número de dias ou a data.
+- Mês e ano de duração ("há um mês", "seis meses") não viram dias: a conta pede o número de dias ou a data. Semana e quinzena viram dias.
+- Mês ou ano sem dia como data da pergunta só vale quando os mesmos documentos valem no período inteiro; senão, e sempre na data da aplicação, a Lina pede o dia.
+- A conta de cotas só lê valores escritos em dólar com algarismos ("US$ 1.980", "1980 dólares"); preço da cota sem moeda ("cota de 10") ou valor por extenso recebe o pedido dos dois valores.
 - O motor de exemplo do navegador (modo `mock`) não usa data de referência nem IA: responde pela data de hoje.
 - Responde um assunto por pergunta: pergunta dupla pega o assunto mais forte.
 - Documentos e respostas só em português. Pergunta em inglês funciona para os termos do glossário, mas a resposta sai em português. A interface também está em inglês.

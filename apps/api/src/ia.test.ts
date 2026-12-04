@@ -365,8 +365,13 @@ test("IA reprovada: a recusa volta para a IA como feedback numa nova tentativa, 
   assert.ok((fake.calls[1]?.deadlineMs ?? 0) <= (fake.calls[0]?.deadlineMs ?? 0));
   assert.equal(answer.meta?.origin, "ai");
   assert.equal(answer.text, "Ainda não. Faltam 16 dias para poder pedir o resgate.");
-  // a busca da API não põe o 7.2 entre os 20 primeiros para "tirar meu dinheiro com duas semanas": sinal no log
-  assert.deepEqual(ia, { calls: 2, rejected: 1, outsideBm25Top: true });
+  // "duas semanas" entra na busca da API como "14 dias", e o 7.2 fica entre os 20 primeiros: sem sinal no log
+  assert.deepEqual(ia, { calls: 2, rejected: 1 });
+  // sem nenhum termo em comum com a base, o item que a IA escolheu fica fora do top 20 do BM25: sinal no log
+  const far = withFake({ mode: "ok", body: { items: ["regulamento-v2#7.2"] } });
+  const outside = await far.ask("Consigo tirar minha grana logo?");
+  assert.equal(outside.answer.meta?.origin, "ai");
+  assert.equal(outside.ia?.outsideBm25Top, true);
   // duas recusas: reserva, sem terceira tentativa
   const twice = withFake({ mode: "outside-id" });
   assert.equal((await twice.ask("Quando posso tirar meu dinheiro?")).answer.meta?.origin, "ai-fallback");

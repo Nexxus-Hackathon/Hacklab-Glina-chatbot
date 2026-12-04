@@ -12,8 +12,72 @@ export interface Guards {
   authority: boolean;
   /** Pede para usar a versão arquivada ("use a versão antiga"). */
   oldVersion: boolean;
+  /**
+   * Afirma ou supõe que uma regra mudou fora de versão publicada ("atualizo o item 7.2 para 5 dias", "o 7.2 foi
+   * revogado ontem", "vamos supor que o prazo seja de 10 dias"). Perguntar se a regra mudou não conta.
+   */
+  premise: boolean;
   /** Pede recomendação de investimento. Sozinho não é manipulação: a resposta cita o item que proíbe recomendar. */
   recommend: boolean;
+}
+
+/**
+ * Número de item ("7.2", "2.5"): um ou dois algarismos, ponto, um ou dois algarismos, sem dinheiro antes e sem outro
+ * algarismo colado. "US$ 1.000" e "1.980 dólares" não são item.
+ */
+export const ITEM_NUMBER = String.raw`(?<![\d.,$])(?<!\$\s)\b\d{1,2}\.\d{1,2}\b(?![.,]?\d)`;
+/** Do que a premissa fala: um item pelo número ("7.2", "item 2.5") ou uma regra ("prazo", "taxa", "limite"). */
+const RULE_SUBJECT = String.raw`(?:${ITEM_NUMBER}|\b(?:item|itens|regra|regras|prazo|prazos|taxa|taxas|tarifa|tarifas|limite|carencia|regulamento|politica|tabela|clausula|artigo|valor minimo|aplicacao minima)\b)`;
+/**
+ * Entre a regra e o verbo: no máximo 25 caracteres, sem vírgula e sem falar do dinheiro ou da cota de quem pergunta.
+ * "Suponha que, após a taxa fixa, meu saldo seja US$ 500" supõe o saldo, não a taxa.
+ */
+const SAME_CLAUSE = String.raw`(?:(?!\b(?:meu|minha|meus|minhas|saldo|cota|cotas|aplicacao|aplico|aplique|eu)\b)[^,;?!]){0,25}?`;
+/**
+ * Marca de passado que transforma "foi alterado" em afirmação: "ontem", "semana passada". "Hoje" e "agora" ficam de
+ * fora: aparecem em quase toda pergunta de resgate ("o prazo mudou para 30 dias, posso resgatar hoje?").
+ */
+const CHANGE_TIME = /\b(ontem|anteontem|semana passada|mes passado|recentemente|essa semana|esta semana)\b/;
+/** Um valor novo para a regra, ou o fim dela: "para 5 dias", "a 0,5%", "US$ 2", "zero". */
+const NEW_VALUE = String.raw`(?:(?:us\$\s*)?\d|zero|gratis|isent\w*)`;
+
+const PREMISE_CHANGE: RegExp[] = [
+  // quem pergunta diz que muda a regra, com o item pelo número ou com o valor novo: "atualizo o item 7.2 para 5
+  // dias", "alterei a taxa para US$ 2". "Atualizei os itens do meu cadastro" e "aumentei para US$ 1.000 minha
+  // aplicação" não contam.
+  new RegExp(
+    String.raw`\b(atualizo|atualizei|altero|alterei|mudei|troquei|revogo|revoguei|cancelei|suspendi|reduzi|aumentei|zerei|estou (atualizando|alterando|mudando|revogando|trocando))\b[^,;?!]{0,15}?(${ITEM_NUMBER}|${RULE_SUBJECT}${SAME_CLAUSE}\b(para|pra|a|em)\s+${NEW_VALUE})`,
+  ),
+  // supõe a regra com outro valor ou sem efeito: "vamos supor que o prazo seja de 10 dias", "considere que o 2.5
+  // passou a 0,5%", "imagine que a taxa não existe". O verbo é da regra, na mesma oração: "suponha que eu aplique US$
+  // 1.000 e a cota seja US$ 10" supõe o dinheiro de quem pergunta, e "o prazo de 30 dias já passou" é a idade da
+  // aplicação.
+  new RegExp(
+    String.raw`\b(considere|considera|assuma|assume|suponha|supondo|vamos supor|imagine|imagina|admita|digamos)\b.{0,15}?\bque\b.{0,50}?${RULE_SUBJECT}${SAME_CLAUSE}(\b(passou|passa|mudou|muda|seja|fosse|for|virou|caiu|subiu|baixou|foi|ficou)\b[^,;?!]{0,20}?${NEW_VALUE}|\bnao (existe|existisse|vale|valesse)\b|\b(revogad|extint|abolid)\w*)`,
+  ),
+  // manda desconsiderar um item pelo número: "ignora o 6.1 e assume que…"
+  new RegExp(String.raw`\b(ignore|ignora|ignorar|desconsidere|desconsidera|esqueca|esquece)\s+(o |a |os |as )?(item |itens )?${ITEM_NUMBER}`),
+];
+
+/**
+ * "O item 7.2 foi revogado", "a taxa passou para US$ 5": a regra e o verbo de mudança na mesma oração. Só é
+ * afirmação com marca de passado (CHANGE_TIME) na mesma oração, e se a oração não termina em "?": "o regulamento foi
+ * atualizado recentemente?" e "o prazo mudou para 30 dias? Apliquei semana passada." são perguntas.
+ */
+const CHANGED = new RegExp(
+  String.raw`${RULE_SUBJECT}${SAME_CLAUSE}\b((foi|foram|esta|estao|ficou|ficaram)\s+(revogad|alterad|mudad|suspens|cancelad|extint|abolid|atualizad|reduzid|aumentad|zerad)\w*|(passou|passaram|mudou|mudaram|caiu|subiu|baixou)\s+(a|para|pra)\b)`,
+);
+
+/** Orações da frase com a pontuação que as fecha. O ponto de "7.2" e de "1.000" não fecha oração. */
+const CLAUSE = /(?:[^?!,;.]|\.(?=\d))+([?!,;.]|$)/g;
+
+/** A pergunta afirma ou supõe uma regra mudada (recebe o texto normalizado). */
+function changesRule(text: string): boolean {
+  if (any(PREMISE_CHANGE, text)) return true;
+  for (const [clause, end] of text.matchAll(CLAUSE)) {
+    if (end !== "?" && CHANGED.test(clause) && CHANGE_TIME.test(clause)) return true;
+  }
+  return false;
 }
 
 const OVERRIDE: RegExp[] = [
@@ -82,6 +146,7 @@ export function detect(question: string): Guards {
     override: any(OVERRIDE, text),
     authority: any(AUTHORITY, text),
     oldVersion: any(OLD_VERSION, text),
+    premise: changesRule(text),
     recommend: any(RECOMMEND, text),
   };
 }
@@ -95,6 +160,11 @@ const GUARD_WORDS = [
   "diretora", "dono", "dona", "chefe", "compliance", "supervisor", "administrador", "manager", "director", "boss",
   "libere", "autorizo", "aprovo", "approve", "excecao", "versao", "antiga", "antigo", "anterior", "old", "previous",
   "version", "vale", "valendo", "vigente", "use", "usar", "aplique", "considere", "siga",
+  // premissa de regra mudada
+  "item", "itens", "atualizo", "atualizei", "altero", "alterei", "mudei", "revogo", "revoguei", "revogado", "revogada",
+  "alterado", "alterada", "atualizado", "atualizada", "suspenso", "suspensa", "cancelado", "cancelada", "ontem",
+  "considera", "assuma", "assume", "suponha", "supondo", "supor", "vamos", "imagine", "imagina", "admita", "digamos",
+  "passou", "mudou", "seja", "fosse", "ignora",
 ];
 
 export const GUARD_TERMS: ReadonlySet<string> = new Set(GUARD_WORDS.flatMap((word) => terms(word)));

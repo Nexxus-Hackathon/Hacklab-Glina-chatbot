@@ -1,5 +1,6 @@
 import { addDays, daysBetween, formatBr } from "../dates";
 import type { TimelineStep } from "../types";
+import { parseQuantity } from "./operands";
 import { normalize } from "./text";
 
 /**
@@ -26,12 +27,64 @@ const AGE_PATTERN =
 
 const BARE_DAYS_PATTERN = /\b(\d{1,5})\s*-?\s*(?:dias?|days?)\b/;
 
+/** Até quatro palavras e uma unidade de tempo com número fixo de dias: semana e quinzena. */
+const WEEK_UNIT = /\b((?:[a-z0-9]+\s+){0,4})(semanas?|quinzenas?|weeks?|fortnights?)\b/g;
+
+/** A palavra é um número: "2", "duas", "uma". */
+const isNumberWord = (word: string): boolean => parseQuantity(word)?.unit === "none";
+
+/**
+ * Semana e quinzena viram dias no texto normalizado, com o número lido por `parseQuantity`: "depois de duas semanas"
+ * vira "depois de 14 dias", "uma quinzena" vira "15 dias". Sem número antes ("semana que vem", "quantas semanas"),
+ * fica como está. Parcelas ligadas por "e" somam: "3 semanas e 10 dias" vira "31 dias". Mês e ano não viram dias:
+ * não têm número fixo de dias.
+ */
+export function withDayUnits(normalized: string): string {
+  let text = normalized.replace(WEEK_UNIT, (whole: string, before: string, unit: string) => {
+    const words = before.trim().split(/\s+/).filter((word) => word.length > 0);
+    // o número mais comprido que chega até a unidade: "vinte e uma semanas" é 21, não 1
+    for (let i = 0; i < words.length; i += 1) {
+      if (!isNumberWord(words[i] ?? "")) continue;
+      const quantity = parseQuantity([...words.slice(i), unit].join(" "));
+      if (quantity?.unit === "days") return [...words.slice(0, i), `${quantity.value} dias`].join(" ");
+    }
+    return whole;
+  });
+  // parcelas somadas: "3 semanas e 10 dias" é 21 + 10 = 31 dias
+  for (let merged = text.replace(DAY_SUM, sumDays); merged !== text; merged = text.replace(DAY_SUM, sumDays)) text = merged;
+  return text;
+}
+
+/** Duas parcelas em dias ligadas por "e": "21 dias e 10 dias". */
+const DAY_SUM = /\b(\d{1,5})\s*dias?\s+e\s+(\d{1,5})\s*dias?\b/;
+const sumDays = (_whole: string, a: string, b: string): string => `${Number(a) + Number(b)} dias`;
+
+/** Duração em mês ou ano com número antes: "um mês", "seis meses", "2 anos". "Mês passado" e "ao ano" não contam. */
+const MONTH_UNIT = /\b((?:[a-z0-9]+\s+){1,3})(mes|meses|ano|anos|months?|years?)\b/g;
+
+/**
+ * O trecho de duração em mês ou ano da pergunta, sem número fixo de dias (30 ou 31? 365 ou 366?): "fiquei seis
+ * meses", "há um ano". Undefined quando não há. A resposta pede o número de dias ou a data.
+ */
+export function monthDuration(question: string): string | undefined {
+  for (const match of normalize(question).matchAll(MONTH_UNIT)) {
+    const words = (match[1] ?? "").trim().split(/\s+/);
+    if (!isNumberWord(words[words.length - 1] ?? "")) continue;
+    // o trecho começa no número: "vinte e quatro meses", sem as palavras de antes
+    let start = words.length - 1;
+    while (start > 0 && (isNumberWord(words[start - 1] ?? "") || words[start - 1] === "e")) start -= 1;
+    if (words[start] === "e") start += 1;
+    return [...words.slice(start), match[2] ?? ""].join(" ");
+  }
+  return undefined;
+}
+
 /**
  * Extrai a comparação de dias da pergunta. Com `bareAge`, qualquer "N dias" fora de expressão de antecedência conta
  * como idade/prazo citado (usado no motor da API quando a busca já escolheu um item com `minDays`).
  */
 export function parseDayCondition(question: string, opts: { bareAge?: boolean } = {}): DayCondition | undefined {
-  const normalized = normalize(question);
+  const normalized = withDayUnits(normalize(question));
   const before = BEFORE_PATTERN.exec(normalized);
   if (before && before[1] !== undefined) {
     return { relation: "before", days: Number.parseInt(before[1], 10), matched: before[0] };
@@ -55,9 +108,10 @@ export function parseDayCondition(question: string, opts: { bareAge?: boolean } 
  * derrubariam a cobertura da busca. Substitui o comparador por "N dias" apenas para tokenização da busca.
  */
 export function daySearchQuestion(question: string): string {
-  const normalized = normalize(question);
+  const normalized = withDayUnits(normalize(question));
   const condition = parseDayCondition(normalized);
-  if (!condition || condition.relation !== "before") return question;
+  // semana e quinzena entram na busca como dias, que é como os documentos escrevem o prazo
+  if (!condition || condition.relation !== "before") return normalized === normalize(question) ? question : normalized;
   return normalized.replace(condition.matched, `${condition.days} dias`);
 }
 
