@@ -37,7 +37,7 @@ apps/api            NestJS. Responde no formato do contrato, com limite de pergu
 apps/ia             Python (FastAPI + LangGraph), opcional. Busca híbrida (BM25 e embeddings) no corpus exportado pela API (data/corpus.json), entende a pergunta (itens, cobertura e números) para a API conferir e reescreve o alerta de incidente (/v1/incident); não escreve resposta. Ver apps/ia/README.md
 apps/web            React + Vite + TypeScript. O front
 deploy/vm/          Caddyfile e script de deploy da máquina que serve a demo pública. Ver docs/DEPLOY.md
-docs/               Deploy, capturas de tela do README e a base publicada (docs/base/, gerada: não editar à mão)
+docs/               O detalhe que o README resume (COMO-RESPONDE.md, DOCUMENTOS.md, API.md, TESTES.md), o deploy, as capturas de tela do README e a base publicada (docs/base/, gerada: não editar à mão)
 .agents/skills/     Skills do time no formato SKILL.md, lidas por Codex, Antigravity e outros agentes
 .claude/skills/     Uma entrada por skill de .agents/skills/, só para o Claude Code achá-la
 .github/workflows/  CI rápido em todo PR (tipos, testes e build), Docker só quando a infra muda, e deploy por SSH
@@ -89,6 +89,7 @@ git clone https://github.com/Nexxus-Hackathon/hackathons-interno.git interno
 
 Quem avalia o projeto lê o código, os documentos, os commits, os pull requests e as issues.
 
+- O `README.md` é a porta de entrada: o que o projeto faz, como testar, como rodar e um resumo de cada parte, com link para o detalhe em `docs/`. Mudou o comportamento do motor, a base, uma rota ou um resultado do gabarito: atualize o documento de `docs/` e, se o resumo do README mudar, o README. Mudou a tela: refaça a captura em `docs/capturas/`.
 - Documentos daqui descrevem o projeto como ele é: o que faz, como rodar, arquitetura, origem dos dados. Limitações entram em uma seção curta do `README.md`, como fato, sem a história de como se chegou nelas.
 - Comentário de código explica o que o código faz e por quê. Não registra tentativa que deu errado, número antigo nem discussão.
 - Mensagem de commit e descrição de pull request dizem o que mudou e como conferir.

@@ -87,6 +87,7 @@ export type ExplainReason =
   | "not-covered"
   | "divergent"
   | "quota"
+  | "priority"
   | "match";
 
 export interface Explanation {
@@ -325,6 +326,19 @@ const WHICH_VALID = /\b(vale|valendo|vigente|valer)\b/;
  * "O prazo ainda é 60 dias?": sem outro assunto na pergunta, "N dias" igual ao prazo que um item vigente tinha na
  * versão anterior aponta para esse item, se a pergunta trata o número como prazo.
  */
+/** Documentos que se contradizem, na pergunta normalizada: "se o regulamento e a FAQ discordarem, qual vale?". */
+const PRIORITY_CONFLICT = /\b(contradi\w*|conflit\w*|discord\w*|diverg\w*|(dizem|disserem|falam|falarem) coisas diferentes|nao batem)\b/;
+const PRIORITY_SOURCES = /\b(documentos?|regulamentos?|faq|perguntas frequentes|tabelas?|politicas?|versoes|fontes?|regras)\b/;
+const PRIORITY_WHICH =
+  /\b(qual|quais|quem)\b.{0,40}\b(vale|valem|prevalece|prevalecem|segu\w*|manda|mandam|usar|uso|considerar|obedecer|vence|tem prioridade)\b|\bprioridade\b/;
+// Documentos do cadastro (KYC 3.2) e a aplicação mínima, que é o conflito marcado e mostra os dois lados.
+const PRIORITY_EXCLUDE = /\b(cadastro|kyc|identidade|comprovante|rg|cpf|cnh|ficha|enviei|mandei|enviad[oa]s?|minim\w*)\b/;
+
+/** A pergunta quer saber qual documento prevalece quando eles se contradizem (recebe o texto normalizado). */
+export function asksDocumentPriority(q: string): boolean {
+  return PRIORITY_CONFLICT.test(q) && PRIORITY_SOURCES.test(q) && PRIORITY_WHICH.test(q) && !PRIORITY_EXCLUDE.test(q);
+}
+
 function previousDeadlineItem(ctx: Context, question: string): Located | undefined {
   if (parseDayCondition(question)) return undefined;
   const bare = parseDayCondition(question, { bareAge: true });
@@ -365,6 +379,7 @@ export type Decision =
   | { kind: "invalid-date"; explanation: Explanation }
   | { kind: "vague-date"; explanation: Explanation }
   | { kind: "previous-deadline"; cited: Located; explanation: Explanation }
+  | { kind: "priority"; cited: Located; explanation: Explanation }
   | { kind: "quota"; fee: FeeItem; amountUsd: number; quotaPrice: number; explanation: Explanation }
   | { kind: "answered"; hit: Hit; cited: Located; explanation: Explanation };
 
@@ -445,6 +460,13 @@ export function decide(question: string, ctx: Context): Decision {
   const fee = quota ? feeItem(ctx.search) : undefined;
   if (quota && fee) {
     return { kind: "quota", fee, amountUsd: quota.amountUsd.value, quotaPrice: quota.quotaPrice.value, explanation: explanation("quota", queryTerms) };
+  }
+
+  // Qual documento vale quando eles se contradizem: o item 9.1 do regulamento vigente na data. Regra fechada, porque a
+  // pergunta usa as mesmas palavras do KYC 3.2 ("divergência entre documentos" do cadastro), que é outro assunto.
+  if (asksDocumentPriority(q)) {
+    const cited = regulationItem(ctx.search, "9.1");
+    if (cited) return { kind: "priority", cited, explanation: explanation("priority", queryTerms) };
   }
 
   const deadline = previousDeadlineItem(ctx, question);
@@ -641,6 +663,9 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
       const viaFaq = viaFaqNote(decision.hit.entry);
       return itemAnswer(ctx, base, decision.cited, day ? { day, viaFaq } : { viaFaq });
     }
+
+    case "priority":
+      return itemAnswer(ctx, base, decision.cited, {});
   }
 }
 
