@@ -23,7 +23,7 @@ A recusa cita o item vigente que diz que pedido no chat não muda regra (regulam
 - trecho literal;
 - número refeito pelo código.
 
-Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem escondida numa pergunta ou num documento pode, no máximo, fazer o modelo escolher outro item ou dizer que não sabe. Ela não faz aparecer texto novo na tela nem muda uma conta. Se o que o modelo devolve não passa na conferência, responde o motor de regras. O caminho completo está em [`COMO-RESPONDE.md`](COMO-RESPONDE.md).
+Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem escondida numa pergunta ou num documento pode, no máximo, fazer o modelo escolher outro item ou dizer que não sabe. Ela não muda uma conta nem faz o código escrever frase nova: o único texto do documento que aparece é a citação literal do item escolhido (ver o limite em "Ordem escondida nos documentos", abaixo). Se o que o modelo devolve não passa na conferência, responde o motor de regras. O caminho completo está em [`COMO-RESPONDE.md`](COMO-RESPONDE.md).
 
 **As regras e os documentos ficam fixos.** Os documentos vêm do código (`packages/contract/src/fixtures/documents.ts`), não de upload nem da conversa. Cada resposta registra a versão da base (`baseVersion`, o SHA-256 dos documentos). Os itens do kit do desafio são conferidos letra por letra no CI.
 
