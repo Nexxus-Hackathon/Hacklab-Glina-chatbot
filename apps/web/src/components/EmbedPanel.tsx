@@ -77,30 +77,35 @@ export function EmbedPanel({ onClose }: { onClose: () => void }) {
           </svg>
         </button>
       </header>
-      <p className="embed__intro">{t.embedIntro}</p>
+      {/* na mesa larga, o texto fica numa coluna e a prévia na outra, inteira, sem rolar dentro do painel */}
+      <div className="embed__info">
+        <p className="embed__intro">{t.embedIntro}</p>
 
-      <div className="embed__code" role="group" aria-label={t.embedCodeLabel}>
-        <code ref={code}>{snippet}</code>
-        <button type="button" className="embed__copy" onClick={copyCode}>
-          {copy === "copied" ? t.embedCopied : t.embedCopy}
-        </button>
+        <div className="embed__code" role="group" aria-label={t.embedCodeLabel}>
+          <code ref={code}>{snippet}</code>
+          <button type="button" className="embed__copy" onClick={copyCode}>
+            {copy === "copied" ? t.embedCopied : t.embedCopy}
+          </button>
+        </div>
+        <p className="embed__status" role="status">
+          {copy === "copied" ? t.embedCopied : copy === "selected" ? t.embedCopyFailed : ""}
+        </p>
+
+        <dl className="embed__options">
+          <dt className="embed__options-title">{t.embedOptions}</dt>
+          <dd>
+            <code>data-position="left"</code> {t.embedOptionLeft}
+          </dd>
+          <dd>
+            <code>data-lang="en"</code> {t.embedOptionLang}
+          </dd>
+        </dl>
       </div>
-      <p className="embed__status" role="status">
-        {copy === "copied" ? t.embedCopied : copy === "selected" ? t.embedCopyFailed : ""}
-      </p>
 
-      <dl className="embed__options">
-        <dt className="embed__options-title">{t.embedOptions}</dt>
-        <dd>
-          <code>data-position="left"</code> {t.embedOptionLeft}
-        </dd>
-        <dd>
-          <code>data-lang="en"</code> {t.embedOptionLang}
-        </dd>
-      </dl>
-
-      <p className="embed__preview-label">{t.embedPreview}</p>
-      <iframe className="embed__preview" title={t.embedPreviewFrame} srcDoc={preview} allow="microphone; autoplay; clipboard-write" />
+      <div className="embed__demo">
+        <p className="embed__preview-label">{t.embedPreview}</p>
+        <iframe className="embed__preview" title={t.embedPreviewFrame} srcDoc={preview} allow="microphone; autoplay; clipboard-write" />
+      </div>
     </section>
   );
 }

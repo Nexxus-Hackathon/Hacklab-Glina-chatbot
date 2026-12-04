@@ -1317,8 +1317,22 @@ button { font: inherit; }
 .embed__options dd { margin: 0; }
 .embed__options code { padding: 1px 6px; border-radius: 6px; background: var(--archived); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; }
 .embed__options-title { color: var(--muted); font-size: 12px; font-weight: 600; }
+.embed__info, .embed__demo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .embed__preview-label { margin-top: 4px; color: var(--muted); font-size: 13px; }
 .embed__preview { flex: none; width: 100%; height: 640px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+/* Na mesa, o painel abre por cima da página inteira (DeskView.tsx). Com largura, o código fica à esquerda e a prévia à
+   direita, com a altura do painel: a página de exemplo e o chat do widget aparecem inteiros, sem rolar. */
+.page-overlay { position: fixed; inset: 0; z-index: 90; display: flex; justify-content: center; padding: clamp(12px, 2.5vh, 28px) clamp(14px, 5vw, 72px); background: rgba(46, 36, 18, 0.5); backdrop-filter: blur(3px); container: page-overlay / inline-size; animation: fade-in 0.2s ease-out both; }
+.page-overlay .embed { width: 100%; max-width: 1240px; padding: 24px 28px 28px; border-radius: 22px; box-shadow: 0 30px 80px rgba(30, 22, 8, 0.4); }
+@container page-overlay (min-width: 860px) {
+  .embed { display: grid; grid-template-columns: minmax(280px, 4fr) minmax(480px, 8fr); grid-template-rows: auto minmax(0, 1fr); gap: 10px 28px; overflow: hidden; }
+  .embed__head { grid-column: 1 / -1; }
+  .embed__info { overflow-y: auto; }
+  .embed__code { flex-direction: column; align-items: stretch; padding: 14px 8px 8px 14px; }
+  .embed__demo { min-height: 0; gap: 6px; }
+  .embed__preview-label { margin-top: 0; }
+  .embed__preview { flex: 1; min-height: 0; height: auto; }
+}
 .chat-page__overlay .embed { padding: 16px; }
 .chat-page__overlay .embed__code { flex-direction: column; align-items: stretch; padding: 14px 8px 8px 14px; }
 .chat-page__overlay .embed__preview { height: 520px; }
