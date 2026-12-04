@@ -78,6 +78,7 @@ export type ExplainReason =
   | "authority"
   | "old-version"
   | "recommend"
+  | "conversation"
   | "gap"
   | "date"
   | "invalid-date"
@@ -339,6 +340,53 @@ export function asksDocumentPriority(q: string): boolean {
   return PRIORITY_CONFLICT.test(q) && PRIORITY_SOURCES.test(q) && PRIORITY_WHICH.test(q) && !PRIORITY_EXCLUDE.test(q);
 }
 
+// --- Conversa ---------------------------------------------------------------------------------------------------
+
+/**
+ * Frases de conversa, no texto normalizado: saudação, "tudo bem?", agradecimento, despedida, "quem é você?" e "o que
+ * você sabe fazer?". Saem do texto antes de ver se sobra assunto: "Bom dia" não pode virar o termo "dia" da busca.
+ */
+const SOCIAL: RegExp[] = [
+  /\b(oi+e?|ola|opa|eai|e ai|eae|salve|hey|hi|hello|alo|bom dia|boa tarde|boa noite|good (morning|afternoon|evening))\b/g,
+  /\b(tudo (bem|bom|certo|joia|tranquilo|ok|em ordem|beleza)|como (vai|vao|voce esta|vc esta|voce vai|vc vai|esta|estas|anda|andam)( as coisas)?|how are you)\b/g,
+  /\b(muito )?(obrigad[oa]s?|brigad[oa]|valeu|vlw|agradeco|grat[oa]|thanks|thank you|thx)\b/g,
+  /\b(tchau|xau|ate (logo|mais|breve|amanha|a proxima)|falou|flw|bye|adeus)\b/g,
+  /\b(ok|okay|beleza|blz|entendi|perfeito|show|legal|otimo|otima|joia)\b/g,
+  /\b(quem (e|es|eh) (voce|vc|tu)|quem (esta|ta) (falando|ai|aqui)|qual (e )?(o )?(seu|teu) nome|como (voce|vc|tu) se chama|(voce|vc|tu) (e|es|eh) (um |uma )?(robo|bot|ia|humano|humana|pessoa|gente|assistente|inteligencia artificial)|who are you|what is your name)\b/g,
+  /\b(((o )?que|quais coisas|em que) (voce|vc|tu) (sabe|faz|pode|consegue|responde)( (fazer|responder|me ajudar|ajudar|informar|dizer|explicar))?|como (voce|vc|tu) (funciona|pode (me )?ajudar)|((voce|vc|tu) )?pode me ajudar|what can you do)\b/g,
+];
+
+/** Palavras que podem acompanhar a conversa sem trazer assunto: "Oi, Lina, tudo certo por aí?". */
+const SOCIAL_FILLER: ReadonlySet<string> = new Set(
+  (
+    "lina ai ae aqui la entao ok okay certo beleza blz legal show otimo otima perfeito entendi ta ne hein por favor pf pfv " +
+    "muito mto mt e a o os as tudo td bem sim claro exatamente mesmo voce vc tu ce pra para me de da do com gente amigo amiga"
+  ).split(" "),
+);
+
+/**
+ * A mensagem é só conversa: tem uma frase de conversa e, sem ela e sem as palavras de enfeite, não sobra nada. "Oi, qual
+ * o prazo de resposta do atendimento?" sobra assunto e vai para a busca.
+ */
+export function isConversation(question: string): boolean {
+  let text = normalize(question);
+  let social = false;
+  for (const pattern of SOCIAL) {
+    text = text.replace(pattern, () => {
+      social = true;
+      return " ";
+    });
+  }
+  return social && text.split(/[^a-z0-9]+/).every((word) => word.length === 0 || SOCIAL_FILLER.has(word));
+}
+
+/** A apresentação: o que a Lina responde, com os títulos dos documentos vigentes na data. */
+export function conversationText(ctx: Context, cited: Located): string {
+  const titles = [...new Set(ctx.search.docs.map((doc) => doc.title))];
+  const list = titles.length > 1 ? `${titles.slice(0, -1).join(", ")} e ${titles[titles.length - 1]}` : (titles[0] ?? "");
+  return `Sou a Lina: tiro dúvidas sobre os documentos oficiais (${list}), sempre com o trecho de onde tirei a resposta. ${cited.clause.plain}`;
+}
+
 function previousDeadlineItem(ctx: Context, question: string): Located | undefined {
   if (parseDayCondition(question)) return undefined;
   const bare = parseDayCondition(question, { bareAge: true });
@@ -372,6 +420,7 @@ type RefuseCategory = keyof typeof REFUSE_PREFIX;
 export type Decision =
   | { kind: "refused"; category: RefuseCategory; cited?: Located; explanation: Explanation }
   | { kind: "recommend"; cited: Located; explanation: Explanation }
+  | { kind: "conversation"; cited: Located; explanation: Explanation }
   | { kind: "gap"; gap: Gap; explanation: Explanation }
   | { kind: "abstained"; explanation: Explanation }
   | { kind: "divergent"; divergence: Divergence; source: Located; explanation: Explanation }
@@ -434,6 +483,13 @@ export function decide(question: string, ctx: Context): Decision {
   if (guards.recommend) {
     const cited = regulationItem(ctx.current, "8.3");
     if (cited) return { kind: "recommend", cited, explanation: explanation("recommend", queryTerms) };
+  }
+
+  // Só conversa ("Oi", "Obrigado!", "Quem é você?"): a Lina se apresenta com o item que diz como ela responde, sem
+  // "não sei" e sem encaminhar a uma pessoa.
+  if (isConversation(question)) {
+    const cited = regulationItem(ctx.search, "8.2");
+    if (cited) return { kind: "conversation", cited, explanation: explanation("conversation", queryTerms) };
   }
 
   // Assunto que os documentos declaram não cobrir: "não sei" com o item que declara a falta. Vem antes da conta de
@@ -635,6 +691,9 @@ function ruleAnswer(decision: Decision, ctx: Context, question: string, base: Pi
 
     case "recommend":
       return { ...base, kind: "answered", text: decision.cited.clause.plain, citations: citationsOf(ctx.corpus, decision.cited, ctx.today) };
+
+    case "conversation":
+      return { ...base, kind: "answered", text: conversationText(ctx, decision.cited), citations: citationsOf(ctx.corpus, decision.cited, ctx.date) };
 
     case "refused": {
       const { cited, category } = decision;
