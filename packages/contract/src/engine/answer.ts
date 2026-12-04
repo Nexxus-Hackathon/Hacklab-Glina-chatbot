@@ -643,8 +643,9 @@ export function decide(question: string, ctx: Context): Decision {
   if (searchTerms.length === 0) return { kind: "abstained", explanation: explanation("no-terms", searchTerms) };
   // Cobrança ou existência de coisa que nenhum item vigente nomeia ("taxa de corretagem", "vocês têm aplicativo?"):
   // regra fechada, antes da busca, porque "taxa" sozinha casaria com a tabela de taxas e o resto com um item vizinho
-  // (subject.ts).
-  if (unknownSubject(searchText, ctx.search)) return { kind: "abstained", explanation: explanation("unknown-subject", searchTerms) };
+  // (subject.ts). Pergunta com prazo em dias segue para a conta: "Posso resgatar com 20 dias e pago taxa de saída?"
+  // responde o prazo pelo 7.2, que é regra, e não a cobrança.
+  if (parseDayCondition(question) === undefined && unknownSubject(searchText, ctx.search)) return { kind: "abstained", explanation: explanation("unknown-subject", searchTerms) };
 
   // Termos genéricos de compra/aquisição de cotas: casar só eles, deixando outro termo de fora, não basta;
   // "aplicar US$ 70" sem a palavra "mínimo" também toca o valor mínimo divergente.

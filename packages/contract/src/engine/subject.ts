@@ -50,8 +50,11 @@ const ADVERB = /^\w{3,}mente$/;
 /** Pontuação que separa trechos da pergunta. O ponto entre algarismos ("US$ 1.000", "item 2.1") não separa. */
 const CLAUSE_BREAK = /[,;:?!]+|\.(?!\d)/;
 
-/** Sigla com algarismo ("B3") é nome de coisa, mesmo que a busca descarte palavra com dígito. */
-const CODE = /^[a-z]+\d[a-z0-9]*$/;
+/**
+ * Sigla com algarismo ("B3") é nome de coisa, mesmo que a busca descarte palavra com dígito. Versão de documento ("v2")
+ * é da base, não assunto sem nome.
+ */
+const CODE = /^(?!v\d+$)[a-z]+\d[a-z0-9]*$/;
 
 /** Os termos canônicos do glossário: são palavras que a base conhece, mesmo que nenhum item as escreva. */
 const GLOSSARY: ReadonlySet<string> = new Set(SYNONYMS.values());

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ABSTAIN_TEXT, answerQuestion } from "@app/contract";
+import { ABSTAIN_TEXT, answerQuestion, explainQuestion, prepare } from "@app/contract";
 import type { Answer } from "@app/contract";
 import { CircuitBreaker } from "./ia/breaker";
 import { AskEngine } from "./ia/engine";
@@ -181,4 +181,20 @@ test("Palavra de apoio não é assunto: lugar, tempo, pedido e advérbio não de
     ["Quanto custa o TED?", ["taxas-v1#2.7"]],
     ["Vocês cobram taxa de custódia?", ["taxas-v1#2.1"]],
   ]);
+});
+
+test("Cobrança nos documentos: \"pago\" dispara a conferência, e o item que não nomeia a operação não entra na resposta", async () => {
+  const { fake, ask } = engineWith({ mode: "ok", body: answer(["taxas-v1#2.6"]) });
+  const { answer: result } = await ask("Quanto pago por operação?");
+  assert.ok(!refs(result).includes("taxas-v1#2.6"));
+  assert.match(fake.calls[1]?.feedback ?? "", /does not name/);
+});
+
+test("Assunto sem nome na base: versão de documento (\"v2\") é da base, e prazo em dias segue para a conta", () => {
+  assert.deepEqual(refs(rule("Qual a taxa fixa na v2?"))[0], "taxas-v1#2.1");
+  assert.deepEqual(refs(rule("A v2 cobra taxa de administração?")), ["taxas-v1#2.5"]);
+  // Prazo em dias não vira "assunto sem nome": a pergunta segue para a busca (e a IA), não fecha antes da conta.
+  const days = "Posso resgatar com 20 dias e pago taxa de saída?";
+  assert.notEqual(explainQuestion(days, NOW).reason, "unknown-subject");
+  assert.equal(prepare(days, { id: "t", now: NOW }).closed, false);
 });
