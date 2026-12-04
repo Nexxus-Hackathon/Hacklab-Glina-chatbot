@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { Answer, Citation, DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
@@ -312,9 +313,18 @@ export function DeskView({
             )}
 
             {embed?.open ? (
-              <div className="desk__overlay">
-                <EmbedPanel onClose={embed.close} />
-              </div>
+              // por cima da página inteira, e não dentro da mesa: a prévia do widget precisa de altura para caber
+              createPortal(
+                <div
+                  className="page-overlay"
+                  onPointerDown={(event) => {
+                    if (event.target === event.currentTarget) embed.close();
+                  }}
+                >
+                  <EmbedPanel onClose={embed.close} />
+                </div>,
+                document.body,
+              )
             ) : (
               gab.open ? (
                 <div className="desk__overlay">
