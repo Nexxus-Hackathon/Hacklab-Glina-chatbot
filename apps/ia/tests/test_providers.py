@@ -322,14 +322,16 @@ def test_provedor_fora_do_ar_ou_sem_cota_prazo_estourado_passa_para_o_proximo() 
     ("statuses", "failure"),
     [
         ((429, 429), "quota"),
+        ((429, None), "timeout"),
         ((503, 429), "all_providers_failed"),
         ((500, 500), "all_providers_failed"),
     ],
 )
 def test_provedor_fora_do_ar_ou_sem_cota_todos_falham(
-    statuses: tuple[int, int], failure: str
+    statuses: tuple[int | None, int | None], failure: str
 ) -> None:
-    """Todos falhando: quota quando todos recusaram por limite, all_providers_failed no resto."""
+    """Todos falhando: quota quando todos recusaram por limite; timeout quando os que não estavam
+    sem cota estouraram o prazo; all_providers_failed no resto."""
     chain = ProviderChain(
         [
             provider(FailingChatModel(status=statuses[0]), name="a"),
