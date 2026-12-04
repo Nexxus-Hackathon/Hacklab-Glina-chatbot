@@ -38,13 +38,13 @@ Depois monta o texto com frases fixas e o resumo revisado do item. Uma ordem esc
 - **Chaves:**
   - as chaves dos provedores de IA só chegam ao contêiner `ia`; a API e o front nunca as recebem;
   - variável `VITE_*` vai para o navegador e não leva segredo;
-  - o histórico do repositório foi varrido com gitleaks em 04/12/2026, em todas as branches, sem nenhum segredo encontrado.
+  - o histórico do repositório foi varrido com gitleaks antes da publicação, em todas as branches, sem nenhum segredo encontrado.
 - **Rede da demo** ([`DEPLOY.md`](DEPLOY.md)):
   - só o front é publicado, pelo Caddy, atrás da Cloudflare;
   - a API escuta só em `127.0.0.1` e o banco não publica porta;
   - as rotas de demonstração (`/api/dev/*`) ficam desligadas.
 - **IP de quem pergunta:**
-  - o Caddy só aceita o IP do cabeçalho `CF-Connecting-IP` quando o pedido vem de um endereço da Cloudflare;
+  - o Caddy só aceita o IP do cabeçalho `CF-Connecting-IP` quando o pedido vem de um endereço da Cloudflare (trecho em `deploy/vm/Caddyfile`);
   - pedido direto leva o endereço de quem conectou, e o que vier nesse cabeçalho é descartado;
   - `TRUST_PROXY=2` faz a API contar Caddy e nginx.
 - **Abuso:**

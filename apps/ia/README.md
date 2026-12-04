@@ -123,7 +123,7 @@ uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@c
 uv run python scripts/bakeoff.py --sets heldout --prices precos.json --out /tmp/comparativo
 ```
 
-Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go permitem apenas uso interno do assinante, não como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um.
+Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go não permitem usá-lo como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um.
 
 Preços por arquivo (`--prices`) ou por `IA_PRICES`, em US$ por milhão de tokens: `{"groq:openai/gpt-oss-20b": {"input": 0.1, "output": 0.5}}`. Modelo sem preço sai com custo "—".
 

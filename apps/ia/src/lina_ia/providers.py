@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 PROVIDERS_ENV = "IA_PROVIDERS"
 KNOWN_PROVIDERS = ("groq", "cloudflare", "anthropic")
-# Provedores aceitos apenas no comparativo de modelos (ex.: termos de uso restritos a uso interno).
+# Provedores aceitos só no comparativo de modelos: os termos não permitem servir aplicação pública.
 EVAL_PROVIDERS = ("opencode",)
 OPENCODE_DEFAULT_BASE_URL = "https://opencode.ai/inference/go/openai/v1"
 DEFAULT_MODELS: dict[str, str] = {
