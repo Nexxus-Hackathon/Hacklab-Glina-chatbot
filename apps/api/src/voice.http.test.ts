@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { gzipSync } from "node:zlib";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { spokenText } from "@app/contract";
@@ -191,6 +192,17 @@ test("Áudio grande demais: mais de 1 MB responde 413 sem chamar o serviço", as
   const res = await transcribe(new Uint8Array(1024 * 1024 + 1));
   assert.equal(res.status, 413);
   assert.equal(((await res.json()) as ApiError).statusCode, 413);
+  assert.equal(calls.length, start);
+});
+
+test("Áudio comprimido no caminho: corpo com Content-Encoding não é aberto pela API nem chega ao serviço", async () => {
+  const start = calls.length;
+  const res = await fetch(`${base}/voice/transcribe?lang=pt`, {
+    method: "POST",
+    headers: { "Content-Type": "audio/webm", "Content-Encoding": "gzip" },
+    body: new Uint8Array(gzipSync(webmOpus(150))),
+  });
+  assert.equal(res.status, 415);
   assert.equal(calls.length, start);
 });
 

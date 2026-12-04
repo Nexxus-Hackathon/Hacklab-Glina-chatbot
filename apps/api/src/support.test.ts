@@ -192,6 +192,24 @@ test("De onde vem a voz: com a chave e sem a voz escolhida, o microfone funciona
   assert.deepEqual(heard, ["pt 198.51.100.7"]);
 });
 
+test("De onde vem a voz: o Ouvir leva ao serviço o texto, o idioma e o IP de quem pediu, para o teto por IP", async () => {
+  const read: string[] = [];
+  const service: VoiceService = {
+    canSpeak: true,
+    speak: (text, lang, who) => {
+      read.push(`${text} ${lang} ${who}`);
+      return Promise.resolve(Buffer.from([1, 2, 3]));
+    },
+    transcribe: () => Promise.reject(new Error("não deve ser chamado")),
+  };
+  const spoken = new SpokenAnswers();
+  spoken.remember("Ainda não.");
+  const voice = new VoiceController(undefined, service, spoken);
+  await voice.speak({ text: "Ainda não.", lang: "pt" }, "198.51.100.7");
+  await voice.speak({ text: "Ainda não.", lang: "en" }, "198.51.100.8");
+  assert.deepEqual(read, ["Ainda não. pt 198.51.100.7", "Ainda não. en 198.51.100.8"]);
+});
+
 test("De onde vem a voz: pedido sem áudio, idioma desconhecido ou texto vazio responde 400", () => {
   const voice = new VoiceController();
   assert.equal(failure(() => voice.transcribe("pt", undefined, undefined)).status, 400);

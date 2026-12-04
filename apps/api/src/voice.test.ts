@@ -244,6 +244,31 @@ test("Teto do dia: falha em que o serviço não trabalhou devolve o que foi desc
   assert.equal(await service.transcribe(AUDIO, "pt"), "oi");
 });
 
+test("Teto do dia: falha de uma chamada que atravessou a virada do dia não devolve nada na conta do dia novo", async () => {
+  let now = Date.parse("2026-12-04T23:59:58Z");
+  let fail: (res: Response) => void = () => undefined;
+  let hold = true;
+  const upstream = fakeFetch(() => (hold ? new Promise<Response>((resolve) => (fail = resolve)) : new Response(MP3, { status: 200 })));
+  const service = voice({ fetch: upstream.fetch, dailyChars: 10, now: () => now });
+  const yesterday = service.speak("12345678", "pt");
+  await new Promise((resolve) => setImmediate(resolve));
+  hold = false;
+  // o dia virou: a conta zera, e outro pedido gasta 5 dos 10 caracteres do dia novo
+  now = Date.parse("2026-12-05T00:00:01Z");
+  await service.speak("abcde", "pt");
+  fail(new Response("{}", { status: 500 }));
+  await assert.rejects(yesterday, unavailable("status 500"));
+  // os 8 caracteres de ontem não voltam para hoje: 5 gastos, 6 não cabem, 5 cabem
+  await assert.rejects(service.speak("fghijk", "pt"), unavailable("daily budget"));
+  await service.speak("fghij", "pt");
+});
+
+test("Tempo máximo: valor acima do limite na configuração vale o limite, e a chamada não é cortada na hora", async () => {
+  const upstream = fakeFetch(() => new Promise<Response>((resolve) => setTimeout(() => resolve(new Response(MP3, { status: 200 })), 30)));
+  const audio = await voice({ fetch: upstream.fetch, timeoutMs: 3_000_000_000 }).speak("Oi.", "pt");
+  assert.deepEqual([...audio], [...MP3]);
+});
+
 test("Serviço ocupado: além das chamadas simultâneas permitidas, recusa sem chamar o serviço e sem gastar o teto", async () => {
   const waiting: ((res: Response) => void)[] = [];
   let hold = true;

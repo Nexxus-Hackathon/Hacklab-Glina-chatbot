@@ -135,16 +135,46 @@ export interface WebmOptions {
   lacing?: boolean;
   /** Quantas faixas de áudio o arquivo declara. Padrão: 1. */
   tracks?: number;
+  /** A duração que o cabeçalho declara, em milissegundos. Padrão: nenhuma. */
+  declaredMs?: number;
+  /** A unidade de tempo que o cabeçalho declara, em nanossegundos. Padrão: nenhuma (vale 1 ms). */
+  timeScale?: number;
+  /** Um pacote a mais, num segundo cluster com esta marca de tempo, em milissegundos. */
+  gapMs?: number;
+  /** A faixa declara conteúdo comprimido ou cifrado (ContentEncodings). */
+  encoded?: boolean;
+  /** Cada pacote num Block dentro de um BlockGroup, em vez de num SimpleBlock. */
+  grouped?: boolean;
 }
+
+/** Um inteiro sem sinal em 4 bytes. */
+const uint32 = (value: number): Buffer => {
+  const bytes = Buffer.alloc(4);
+  bytes.writeUInt32BE(value);
+  return bytes;
+};
 
 /** Um WebM com `packets` pacotes Opus, na forma do que o navegador grava: cabeçalho, uma faixa e um bloco por pacote. */
 export function webmOpus(packets: number, options: WebmOptions = {}): Buffer {
-  const { codec = "A_OPUS", toc = 0xf8, packetBytes = 40, lacing = false, tracks = 1 } = options;
+  const { codec = "A_OPUS", toc = 0xf8, packetBytes = 40, lacing = false, tracks = 1, declaredMs, timeScale, gapMs, encoded = false, grouped = false } = options;
   const header = element([0x1a, 0x45, 0xdf, 0xa3], element([0x42, 0x82], Buffer.from("webm")));
-  const track = (n: number) => element([0xae], Buffer.concat([element([0xd7], Buffer.from([n])), element([0x86], Buffer.from(codec, "latin1"))]));
+  const info: Buffer[] = [];
+  if (timeScale !== undefined) info.push(element([0x2a, 0xd7, 0xb1], uint32(timeScale)));
+  if (declaredMs !== undefined) {
+    const duration = Buffer.alloc(8);
+    duration.writeDoubleBE(declaredMs);
+    info.push(element([0x44, 0x89], duration));
+  }
+  const track = (n: number) =>
+    element(
+      [0xae],
+      Buffer.concat([element([0xd7], Buffer.from([n])), element([0x86], Buffer.from(codec, "latin1")), ...(encoded ? [element([0x6d, 0x80], Buffer.from([0x62, 0x40, 0x80]))] : [])]),
+    );
   const trackList = element([0x16, 0x54, 0xae, 0x6b], Buffer.concat(Array.from({ length: tracks }, (_, i) => track(i + 1))));
   // número da faixa, 2 bytes de tempo, marcas (0x80 = quadro-chave; 0x02 = lacing), e o pacote
-  const block = element([0xa3], Buffer.concat([Buffer.from([0x81, 0x00, 0x00, lacing ? 0x82 : 0x80, toc]), Buffer.alloc(packetBytes, 0x55)]));
-  const cluster = element([0x1f, 0x43, 0xb6, 0x75], Buffer.concat([element([0xe7], Buffer.from([0])), ...Array.from({ length: packets }, () => block)]), true);
-  return Buffer.concat([header, element([0x18, 0x53, 0x80, 0x67], Buffer.concat([trackList, cluster]), true)]);
+  const content = Buffer.concat([Buffer.from([0x81, 0x00, 0x00, lacing ? 0x82 : 0x80, toc]), Buffer.alloc(packetBytes, 0x55)]);
+  const block = grouped ? element([0xa0], element([0xa1], content)) : element([0xa3], content);
+  const cluster = (timeMs: number, count: number) => element([0x1f, 0x43, 0xb6, 0x75], Buffer.concat([element([0xe7], uint32(timeMs)), ...Array.from({ length: count }, () => block)]), true);
+  const body = [...(info.length > 0 ? [element([0x15, 0x49, 0xa9, 0x66], Buffer.concat(info))] : []), trackList, cluster(0, packets), ...(gapMs !== undefined ? [cluster(gapMs, 1)] : [])];
+  return Buffer.concat([header, element([0x18, 0x53, 0x80, 0x67], Buffer.concat(body), true)]);
 }

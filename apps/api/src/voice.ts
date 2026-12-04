@@ -85,6 +85,8 @@ export const VOICE_DEFAULTS = {
   ttsModel: "eleven_multilingual_v2",
   sttModel: "scribe_v2",
   timeoutMs: 12_000,
+  /** O maior tempo máximo aceito: valor maior na configuração vale este. */
+  maxTimeoutMs: 60_000,
   dailyChars: 10_000,
   dailyCharsPerIp: 3_000,
   dailyAudioSeconds: 1_800,
@@ -172,7 +174,7 @@ export class ElevenLabsVoice implements VoiceService {
     this.ttsModel = options.ttsModel?.trim() || VOICE_DEFAULTS.ttsModel;
     this.sttModel = options.sttModel?.trim() || VOICE_DEFAULTS.sttModel;
     this.url = (options.url?.trim() || VOICE_DEFAULTS.url).replace(/\/$/, "");
-    this.timeoutMs = options.timeoutMs ?? VOICE_DEFAULTS.timeoutMs;
+    this.timeoutMs = Math.min(options.timeoutMs ?? VOICE_DEFAULTS.timeoutMs, VOICE_DEFAULTS.maxTimeoutMs);
     this.dailyChars = options.dailyChars ?? VOICE_DEFAULTS.dailyChars;
     this.dailyCharsPerIp = options.dailyCharsPerIp ?? VOICE_DEFAULTS.dailyCharsPerIp;
     this.dailyAudioSeconds = options.dailyAudioSeconds ?? VOICE_DEFAULTS.dailyAudioSeconds;
@@ -232,6 +234,7 @@ export class ElevenLabsVoice implements VoiceService {
     const leave = this.enter("speak");
     try {
       this.spend("speak", "chars", text.length, who);
+      const day = this.day;
       const started = this.now();
       const body: Record<string, string> = { text, model_id: this.ttsModel };
       if (lang) body.language_code = lang;
@@ -244,7 +247,7 @@ export class ElevenLabsVoice implements VoiceService {
         });
         audio = Buffer.from(await this.body("speak", () => res.arrayBuffer()));
       } catch (error) {
-        if (notCharged(error)) this.refund("chars", text.length, who);
+        if (notCharged(error)) this.refund("chars", text.length, who, day);
         throw error;
       }
       if (audio.length === 0) throw this.failed("speak", "empty audio");
@@ -271,6 +274,7 @@ export class ElevenLabsVoice implements VoiceService {
     const leave = this.enter("transcribe");
     try {
       this.spend("transcribe", "seconds", billed, who);
+      const day = this.day;
       const started = this.now();
       const form = new FormData();
       form.set("model_id", this.sttModel);
@@ -283,7 +287,7 @@ export class ElevenLabsVoice implements VoiceService {
         const res = await this.call("transcribe", "/v1/speech-to-text", { method: "POST", headers: { "xi-api-key": this.apiKey }, body: form });
         data = await this.body("transcribe", () => res.json() as Promise<{ text?: unknown }>);
       } catch (error) {
-        if (notCharged(error)) this.refund("seconds", billed, who);
+        if (notCharged(error)) this.refund("seconds", billed, who, day);
         throw error;
       }
       const text = typeof data?.text === "string" ? data.text.replace(/\s+/g, " ").trim().slice(0, LIMITS.question) : "";
@@ -324,7 +328,9 @@ export class ElevenLabsVoice implements VoiceService {
     this.usedBy.set(who, mine);
   }
 
-  private refund(what: Spent, amount: number, who: string): void {
+  /** Devolve o que foi descontado, se o dia ainda é o do gasto: depois da virada, a conta já zerou. */
+  private refund(what: Spent, amount: number, who: string, day: string): void {
+    if (day !== this.day) return;
     this[what] = Math.max(0, this[what] - amount);
     const mine = this.usedBy.get(who);
     if (mine) mine[what] = Math.max(0, mine[what] - amount);
