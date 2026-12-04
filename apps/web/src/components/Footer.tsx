@@ -35,20 +35,9 @@ function LangToggle() {
   );
 }
 
-/**
- * O rodapé da mesa: o aviso de que tudo é fictício, o "Colocar no seu site" (fora de um iframe), de onde vêm os
- * dados e o idioma. `compact` é o da conversa, no celular: só o aviso curto, numa linha; o resto fica no menu dos
- * três pontinhos do cabeçalho (MoreMenu).
- */
-export function Footer({ compact = false, onEmbed }: { compact?: boolean; onEmbed?: () => void }) {
+/** O rodapé da mesa: o aviso de que tudo é fictício, o "Colocar no seu site" (fora de um iframe), de onde vêm os dados e o idioma. */
+export function Footer({ onEmbed }: { onEmbed?: () => void }) {
   const { t } = useI18n();
-  if (compact) {
-    return (
-      <footer className="footer footer--compact">
-        <span className="footer__disclaimer">{t.disclaimerShort}</span>
-      </footer>
-    );
-  }
   return (
     <footer className="footer">
       <span className="footer__disclaimer">{t.disclaimer}</span>
@@ -68,8 +57,9 @@ export function Footer({ compact = false, onEmbed }: { compact?: boolean; onEmbe
 }
 
 /**
- * OS TRÊS PONTINHOS do cabeçalho da conversa: o placar do gabarito, o "Colocar no seu site" (fora de um iframe), o
- * idioma e de onde vêm os dados. Fecha com Esc, com um toque fora ou depois de escolher um item.
+ * OS TRÊS PONTINHOS do cabeçalho da conversa, que não tem rodapé: o placar do gabarito, o "Colocar no seu site"
+ * (fora de um iframe), o idioma, de onde vêm os dados e o aviso de que tudo é fictício. Fecha com Esc, com um toque
+ * fora ou depois de escolher um item.
  */
 export function MoreMenu({ onGabarito, onEmbed }: { onGabarito: () => void; onEmbed?: () => void }) {
   const { t } = useI18n();
@@ -123,6 +113,7 @@ export function MoreMenu({ onGabarito, onEmbed }: { onGabarito: () => void; onEm
           <div className="more__row">
             <StatusBadge />
           </div>
+          <p className="more__note">{t.disclaimer}</p>
         </div>
       )}
     </div>

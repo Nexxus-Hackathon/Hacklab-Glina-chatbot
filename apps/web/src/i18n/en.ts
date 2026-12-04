@@ -11,7 +11,6 @@ export const en: Texts = {
   storePostgres: "PostgreSQL",
   disclaimer: "Fictitious scenario and documents. Not investment advice.",
   more: "More options",
-  disclaimerShort: "Fictitious documents · not investment advice",
   languageGroup: "Language",
 
   examples: [

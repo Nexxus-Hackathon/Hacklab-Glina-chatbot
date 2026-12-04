@@ -19,7 +19,6 @@ export const pt = {
   storePostgres: "PostgreSQL",
   disclaimer: "Cenário e documentos fictícios. Não é recomendação de investimento.",
   more: "Mais opções",
-  disclaimerShort: "Documentos fictícios · não é recomendação de investimento",
   languageGroup: "Idioma",
 
   examples: [
