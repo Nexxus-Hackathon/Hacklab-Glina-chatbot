@@ -784,7 +784,9 @@ export function decide(question: string, ctx: Context): Decision {
   // Forma do pedido que a base não conhece ("resgatar em bitcoin", "comprar cotas por boleto"): "não sei", sem item e
   // sem IA (subject.ts). Vem antes da conta de datas, de dias e de cotas, que responderiam o prazo ou a conta como se
   // a forma pedida valesse ("Quantas cotas compro em bitcoin com US$ 1.980...?").
-  if (unknownQualifier(question, ctx.search)) return { kind: "abstained", explanation: explanation("unknown-subject", queryTerms) };
+  // Com prazo em dias ou data da aplicação, "apliquei com cartão" diz como a pessoa aplicou, e o prazo não depende disso.
+  const timed = parseDayCondition(question, { bareAge: true }) !== undefined || mentionsApplication(normalize(question));
+  if (unknownQualifier(question, ctx.search, timed)) return { kind: "abstained", explanation: explanation("unknown-subject", queryTerms) };
 
   // Data da aplicação na pergunta: a conta de datas, pelo prazo vigente na data da pergunta.
   if (ctx.invalidQuestionDate) return { kind: "invalid-date", explanation: explanation("invalid-date", queryTerms) };

@@ -356,6 +356,41 @@ test("Forma do pedido sem operação: as mesmas perguntas continuam respondidas 
   }
 });
 
+test("Forma do pedido com prazo em dias: como a pessoa aplicou (\"aportei via boleto\", \"apliquei com cartão\") não tira a conta do 7.2", async () => {
+  for (const question of ["Aportei via boleto há 20 dias, posso sacar?", "Apliquei com cartão de crédito há 40 dias, já posso pedir o resgate?"]) {
+    const ruled = rule(question);
+    assert.equal(ruled.kind, "answered", question);
+    assert.equal(refs(ruled)[0], "regulamento-v2#7.2", question);
+    assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+  // O pedido em si com forma que a base não tem continua "não sei", com ou sem prazo.
+  assertAbstained(rule("Apliquei há 40 dias, posso resgatar em bitcoin?"), "resgatar em bitcoin com prazo");
+});
+
+test("Forma do pedido: \"comprovante\" e \"investidor\" não são operação, e o KYC continua respondendo", () => {
+  for (const [question, item] of [
+    ["O comprovante de residência com data recente vale?", "kyc-v1#3.4"],
+    ["O investidor com cadastro em análise pode aplicar?", "kyc-v1#3.7"],
+  ] as const) {
+    assert.equal(refs(rule(question))[0], item, question);
+  }
+});
+
+test("Forma do pedido: o que a main respondia com o prazo de resgate e a base não diz (moeda, forma e lugar do pedido) vira \"não sei\"", () => {
+  const cases: [string, string][] = [
+    // a base não diz em que moeda o resgate é pago: o 7.2 não fala de reais nem de dólar
+    ["Quando posso pedir o resgate em reais?", "low-coverage"],
+    ["Posso pedir o resgate em dólar?", "low-coverage"],
+    // nem que o pedido é por escrito, nem que passa por corretora
+    ["Preciso pedir o resgate por escrito?", "unknown-subject"],
+    ["Posso pedir o resgate pela corretora?", "unknown-subject"],
+  ];
+  for (const [question, reason] of cases) {
+    assertAbstained(rule(question), question);
+    assert.equal(explainQuestion(question, NOW).reason, reason, question);
+  }
+});
+
 test("Forma do pedido com prazo em dias: \"em reais\" e \"em cotas\" não tiram a conta do 7.2, nos dois motores", async () => {
   for (const question of ["Apliquei em reais há 20 dias, posso pedir o resgate?", "Posso pedir o resgate com 20 dias de aplicação em cotas?"]) {
     const ruled = rule(question);

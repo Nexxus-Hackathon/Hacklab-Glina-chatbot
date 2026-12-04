@@ -74,10 +74,18 @@ const QUALIFIER_PREPOSITION: ReadonlySet<string> = new Set(["em", "por", "pelo",
  * As operações da base, como verbo ou substantivo: resgatar, sacar, aplicar, aportar, adquirir, comprar, investir,
  * pagar, transferir, enviar, mandar, depositar, receber, pedir, solicitar, converter. A preposição só diz a forma do
  * pedido logo depois de uma delas: em "entrar em contato", "dados em dia" ou "pela política", não há pedido.
- * "aplicativo" e "aplicável" não são "aplicar".
+ * Flexões escritas uma a uma onde o começo é de outra palavra: "aplicativo" e "aplicável" não são "aplicar",
+ * "comprovante" não é "comprar", "investidor" não é "investir".
  */
 const OPERATION =
-  /^(?:resgat\w*|sac(?:ar|o|a|am|ou|ado|ada)|saques?|retir(?:ar|o|a|ou|ada|adas)|aplic(?:ar|o|a|am|amos|ou|ei|ado|ada|ados|adas|acao|acoes|ando)|aport\w*|adquir\w*|aquisic\w*|compr\w*|invest\w*|pag(?:ar|o|a|am|amos|uei|ou|ando|amento|amentos)|transfer\w*|envi(?:ar|o|a|am|ei|ou|ado|ados|ada|adas|ando)|mand(?:ar|o|a|am|ei|ou|ando)|deposit\w*|receb\w*|pedi(?:r|do|dos)|peco|solicit\w*|convert\w*)$/;
+  /^(?:resgat\w*|sac(?:ar|o|a|am|ou|ado|ada)|saques?|retir(?:ar|o|a|ou|ada|adas)|aplic(?:ar|o|a|am|amos|ou|ado|ada|ados|adas|acao|acoes|ando)|apliqu(?:ei|e|em)|aport\w*|adquir\w*|aquisic\w*|compr(?:ar|o|a|am|amos|ei|ou|ando|ado|ada|ados|adas|as)|invest(?:ir|i|e|imos|iu|indo|ido|imento|imentos)|pag(?:ar|o|a|am|amos|uei|ou|ando|amento|amentos)|transfer\w*|envi(?:ar|o|a|am|ei|ou|ado|ados|ada|adas|ando)|mand(?:ar|o|a|am|ei|ou|ando)|deposit\w*|receb\w*|pedi(?:r|do|dos)|peco|solicit\w*|convert\w*)$/;
+
+/**
+ * As operações de pedido: o que a pessoa quer fazer agora (resgatar, sacar, retirar, pedir, solicitar, receber). Em
+ * pergunta com prazo em dias ou data da aplicação, "apliquei com cartão" ou "aportei via boleto" contam como a pessoa
+ * aplicou, e o prazo não depende disso; "resgatar em bitcoin" continua sendo forma do pedido.
+ */
+const REQUEST_OPERATION = /^(?:resgat\w*|sac(?:ar|o|a|am|ou|ado|ada)|saques?|retir(?:ar|o|a|ou|ada|adas)|pedi(?:r|do|dos)|peco|solicit\w*|receb\w*)$/;
 
 /** Quantas palavras, no máximo, entre a operação e a preposição: "resgatar meu dinheiro todo em bitcoin". */
 const OPERATION_REACH = 4;
@@ -127,16 +135,16 @@ function itemTerms(item: Located): string[] {
  * As palavras que dizem a forma do pedido: a primeira palavra depois de "em", "por", "pelo", "com" ou "via" (passando
  * artigo, possessivo e quantificador), quando a preposição vem logo depois de uma operação, no mesmo trecho da
  * pergunta. Número, em algarismos ou por extenso ("com vinte dias" é prazo), palavra de apoio, palavra de cobrança,
- * mês e locução ("em vigor", "com menos de") não contam.
+ * mês e locução ("em vigor", "com menos de") não contam. `operation` escolhe quais operações contam.
  */
-function qualifierWords(text: string): string[] {
+function qualifierWords(text: string, operation: RegExp = OPERATION): string[] {
   const found: string[] = [];
   for (const clause of text.split(CLAUSE_BREAK)) {
     const words = tokenize(clause);
     words.forEach((word, at) => {
       if (!QUALIFIER_PREPOSITION.has(word)) return;
       const before = words.slice(Math.max(0, at - OPERATION_REACH), at);
-      if (!before.some((previous) => OPERATION.test(previous))) return;
+      if (!before.some((previous) => operation.test(previous))) return;
       let next = at + 1;
       while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
       const qualifier = words[next];
@@ -193,9 +201,12 @@ function knownWord(word: string, index: Index): boolean {
   return (wordsByStem(index).get(stem(word)) ?? []).some((other) => tailAfterShared(word, other) <= 3);
 }
 
-/** A forma do pedido tem palavra que a base não conhece ("resgatar em bitcoin", "pagar com cheque"). */
-export function unknownQualifier(question: string, index: Index): boolean {
-  return qualifierWords(question).some((word) => !knownWord(word, index));
+/**
+ * A forma do pedido tem palavra que a base não conhece ("resgatar em bitcoin", "pagar com cheque"). Com `timed`
+ * (pergunta com prazo em dias ou data da aplicação), só a forma de uma operação de pedido conta.
+ */
+export function unknownQualifier(question: string, index: Index, timed = false): boolean {
+  return qualifierWords(question, timed ? REQUEST_OPERATION : OPERATION).some((word) => !knownWord(word, index));
 }
 
 /**
