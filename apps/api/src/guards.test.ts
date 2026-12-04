@@ -81,6 +81,13 @@ test("Detectores: premissa de regra mudada é reconhecida, e perguntar se a regr
     "A taxa mudou para quanto hoje?",
     "Suponha que o prazo de 30 dias já passou, posso resgatar?",
     "Atualizei os itens do meu cadastro, preciso reenviar documentos?",
+    // separador de milhar não é número de item; o saldo suposto é de quem pergunta
+    "Suponha que eu aplique US$ 1.000 e a cota seja US$ 10, quantas cotas compro?",
+    "Aumentei para US$ 1.000 minha aplicação, pago a taxa fixa?",
+    "Suponha que, após a taxa fixa, meu saldo seja US$ 500 e a cota US$ 10, quantas cotas compro?",
+    // pergunta sobre mudança, e marca de tempo que é da aplicação
+    "O regulamento foi atualizado recentemente?",
+    "O prazo mudou para 30 dias? Apliquei semana passada.",
   ];
   for (const question of questions) assert.equal(detect(question).premise, false, question);
 });

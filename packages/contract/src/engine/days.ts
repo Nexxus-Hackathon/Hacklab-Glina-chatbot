@@ -36,10 +36,11 @@ const isNumberWord = (word: string): boolean => parseQuantity(word)?.unit === "n
 /**
  * Semana e quinzena viram dias no texto normalizado, com o número lido por `parseQuantity`: "depois de duas semanas"
  * vira "depois de 14 dias", "uma quinzena" vira "15 dias". Sem número antes ("semana que vem", "quantas semanas"),
- * fica como está. Mês e ano não viram dias: não têm número fixo de dias.
+ * fica como está. Parcelas ligadas por "e" somam: "3 semanas e 10 dias" vira "31 dias". Mês e ano não viram dias:
+ * não têm número fixo de dias.
  */
 export function withDayUnits(normalized: string): string {
-  return normalized.replace(WEEK_UNIT, (whole: string, before: string, unit: string) => {
+  let text = normalized.replace(WEEK_UNIT, (whole: string, before: string, unit: string) => {
     const words = before.trim().split(/\s+/).filter((word) => word.length > 0);
     // o número mais comprido que chega até a unidade: "vinte e uma semanas" é 21, não 1
     for (let i = 0; i < words.length; i += 1) {
@@ -49,7 +50,14 @@ export function withDayUnits(normalized: string): string {
     }
     return whole;
   });
+  // parcelas somadas: "3 semanas e 10 dias" é 21 + 10 = 31 dias
+  for (let merged = text.replace(DAY_SUM, sumDays); merged !== text; merged = text.replace(DAY_SUM, sumDays)) text = merged;
+  return text;
 }
+
+/** Duas parcelas em dias ligadas por "e": "21 dias e 10 dias". */
+const DAY_SUM = /\b(\d{1,5})\s*dias?\s+e\s+(\d{1,5})\s*dias?\b/;
+const sumDays = (_whole: string, a: string, b: string): string => `${Number(a) + Number(b)} dias`;
 
 /** Duração em mês ou ano com número antes: "um mês", "seis meses", "2 anos". "Mês passado" e "ao ano" não contam. */
 const MONTH_UNIT = /\b((?:[a-z0-9]+\s+){1,3})(mes|meses|ano|anos|months?|years?)\b/g;

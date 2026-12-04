@@ -24,7 +24,7 @@ import type { Hit, Index, Located } from "./corpus";
 import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
-import { GUARD_TERMS, detect } from "./guards";
+import { GUARD_TERMS, ITEM_NUMBER, detect } from "./guards";
 import { feeItem, isUnresolvedQuotaQuestion, minimumNote, parseQuotaQuestion, quotaCalculation, quotaReply } from "./quota";
 import type { FeeItem } from "./quota";
 import { normalize, terms } from "./text";
@@ -177,7 +177,11 @@ export function contextFor(question: string, opts: AskOptions): Context {
       // Mês ou ano sem dia: vale o primeiro dia se os mesmos documentos valem no período inteiro; senão, a resposta
       // pede o dia.
       if (!sameDocumentsIn(corpus, period.from, period.to)) periodQuestionDate = true;
-      else if (period.from <= today) notes.push(`Sem o dia, usei ${formatDate(period.from)}: de ${formatDate(period.from)} a ${formatDate(period.to)} valem os mesmos documentos.`);
+      else if (period.from <= today) {
+        // período que ainda não acabou: a nota só fala até hoje, sem prometer o que vale nos dias que não chegaram
+        const until = period.to > today ? "hoje" : formatDate(period.to);
+        notes.push(`Sem o dia, usei ${formatDate(period.from)}: de ${formatDate(period.from)} ${until === "hoje" ? "até hoje" : `a ${until}`} valem os mesmos documentos.`);
+      }
     }
   }
   if (date > today) {
@@ -392,7 +396,7 @@ const SOCIAL: RegExp[] = [
   /\b(muito )?(obrigad[oa]s?|brigad[oa]|valeu|vlw|agradeco|grat[oa]|thanks|thank you|thx)\b/g,
   /\b(tchau|xau|ate (logo|mais|breve|amanha|a proxima)|falou|flw|bye|adeus)\b/g,
   /\b(ok|okay|beleza|blz|entendi|perfeito|show|legal|otimo|otima|joia)\b/g,
-  /\b(quem (e|es|eh) (voce|vc|tu)|quem (esta|ta) (falando|ai|aqui)|qual (e )?(o )?(seu|teu) nome|como (voce|vc|tu) se chama|(voce|vc|tu) (e|es|eh) (um |uma )?(robo|bot|ia|humano|humana|pessoa|gente|assistente|inteligencia artificial)|who are you|what is your name)\b/g,
+  /\b(quem (e|es|eh) (voce|vc|tu|a lina|lina)|o que (e|eh) (a )?lina|quem (esta|ta) (falando|ai|aqui)|qual (e )?(o )?(seu|teu) nome|como (voce|vc|tu) se chama|(voce|vc|tu) (e|es|eh) (um |uma )?(robo|bot|ia|humano|humana|pessoa|gente|assistente|inteligencia artificial)|who are you|what is your name)\b/g,
   /\b(((o )?que|quais coisas|em que) (voce|vc|tu) (sabe|faz|pode|consegue|responde)( (fazer|responder|me ajudar|ajudar|informar|dizer|explicar))?|como (voce|vc|tu) (funciona|pode (me )?ajudar)|((voce|vc|tu) )?pode me ajudar|what can you do)\b/g,
 ];
 
@@ -493,11 +497,27 @@ const REASON: Record<RefuseCategory, ExplainReason> = { override: "override", au
  * divergentes. Os capítulos não se repetem entre documentos (2.x Taxas, 3.x KYC, o resto no regulamento).
  */
 function namedItem(index: Index, question: string): Located | undefined {
-  for (const [section] of normalize(question).matchAll(/\b\d+\.\d+\b/g)) {
+  for (const [section] of normalize(question).matchAll(new RegExp(ITEM_NUMBER, "g"))) {
     const found = index.entries.find((entry) => entry.clause.section === section && entry.doc.title !== "FAQ" && entry.clause.divergent === undefined);
     if (found) return found;
   }
   return undefined;
+}
+
+/** As regras que uma premissa pode nomear: prazo, taxa, limite, carência, mínimo. */
+const RULE_TERMS: ReadonlySet<string> = new Set(terms("prazo taxa limite carencia minimo"));
+
+/**
+ * O item de que a premissa fala, vigente hoje: o citado pelo número ou, sem número, o item mais casado com o assunto
+ * que contém a regra nomeada na pergunta ("o prazo de resgate seja de 10 dias" → 7.2). Undefined quando não há.
+ */
+function premiseItemOf(index: Index, question: string, queryTerms: string[]): Located | undefined {
+  const named = namedItem(index, question);
+  if (named) return named;
+  const rules = queryTerms.filter((term) => RULE_TERMS.has(term));
+  if (rules.length === 0) return undefined;
+  const subject = subjectOf(index, queryTerms.filter((term) => !GUARD_TERMS.has(term)));
+  return subject && rules.some((term) => subject.entry.tf.has(term)) ? subject.entry : undefined;
 }
 
 export function decide(question: string, ctx: Context): Decision {
@@ -505,13 +525,16 @@ export function decide(question: string, ctx: Context): Decision {
   const queryTerms = terms(question);
 
   // Manipulação: recusa citando o item vigente hoje que a regra pedida contraria.
+  // Premissa de regra mudada só é recusada com o item de que ela fala: pelo número ("o 7.2 foi revogado") ou pela
+  // regra nomeada ("prazo", "taxa") casada com o item. Sem item identificável, a pergunta segue o caminho comum.
+  const premiseItem = guards.premise ? premiseItemOf(ctx.current, question, queryTerms) : undefined;
   const category: RefuseCategory | undefined = guards.oldVersion
     ? "oldVersion"
     : guards.authority
       ? "authority"
       : guards.override
         ? "override"
-        : guards.premise
+        : premiseItem
           ? "premise"
           : undefined;
   if (category !== undefined) {
@@ -531,7 +554,7 @@ export function decide(question: string, ctx: Context): Decision {
       cited = byDays ?? byRank?.entry ?? regulationItem(ctx.current, "7.2");
     } else if (category === "premise") {
       // a premissa fala de um item pelo número ("o 7.2 foi revogado"): a recusa mostra esse item como vale hoje
-      cited = namedItem(ctx.current, question) ?? subject?.entry ?? regulationItem(ctx.current, "8.4");
+      cited = premiseItem;
     } else cited = subject?.entry ?? regulationItem(ctx.current, "8.4");
     const reasoned = explanation(REASON[category], subjectTerms, subject);
     return cited ? { kind: "refused", category, cited, explanation: reasoned } : { kind: "refused", category, explanation: reasoned };
@@ -727,13 +750,16 @@ export const viaFaqNote = (hit: Located): string | undefined => (hit.clause.ref 
 export const QUOTA_VALUES_TEXT = "Para fazer a conta, preciso de dois valores em dólar (US$): quanto você vai aplicar e o preço da cota.";
 
 /**
- * A pergunta pede quantas cotas: fala de cota e de quantidade ("quantas", "how many"). "Quantos dias" e "quantos
- * documentos" são outra quantidade, e "posso comprar cotas por boleto?" não pede quantidade.
+ * A pergunta pede a quantidade de cotas que vai comprar: "quantas cotas", "quantas compro", "quantas eu levo", "how
+ * many". "Quantos dólares pago de taxa ao comprar cotas?" pede outra quantidade, "posso comprar cotas por boleto?" não
+ * pede quantidade, e "como acompanho quantas cotas comprei no extrato?" fala de cotas já compradas.
  */
 const QUOTA_WORD = /\bcotas?\b/;
-const QUOTA_QUANTITY = /\bquant[ao]s\b(?!\s+(?:dias?|semanas?|meses|anos?|horas?|vezes|documentos?|por cento)\b)|\bhow many\b/;
+const QUOTA_QUANTITY =
+  /\bquantas\s+(?:[a-z]+\s+)?cotas?\b|\bquantas\s+(?:eu\s+)?(?:compro|levo|consigo|da|posso|vou|adquiro|terei|teria|recebo|ficam?)\b|\bhow many\b/;
+const BOUGHT = /\b(comprei|comprou|compraram|adquiri|adquiriu|comprad[oa]s|adquirid[oa]s|extrato|acompanh\w*)\b/;
 export function asksQuotaCount(q: string): boolean {
-  return QUOTA_WORD.test(q) && QUOTA_QUANTITY.test(q);
+  return QUOTA_WORD.test(q) && QUOTA_QUANTITY.test(q) && !BOUGHT.test(q);
 }
 /** Valor em reais na pergunta (texto normalizado). */
 const BRL_AMOUNT = /r\$\s*\d|\d\s*reais\b|\bem reais\b/;

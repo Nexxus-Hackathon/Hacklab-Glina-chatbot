@@ -116,9 +116,12 @@ export type DateRelation = "em" | "antes" | "depois" | "ate";
 
 /** A preposição logo antes da data, no texto sem acento. */
 function relationBefore(prefix: string): DateRelation {
-  if (/\bantes d[eo](\s+dia)?\s*$/.test(prefix)) return "antes";
-  if (/\b(depois d[eo](\s+dia)?|apos(\s+o\s+dia)?)\s*$/.test(prefix)) return "depois";
-  if (/\bate(\s+o\s+dia)?\s*$/.test(prefix)) return "ate";
+  // "antes do dia", "após o mês de", "até o ano de": a palavra do período entre a preposição e a data não muda a
+  // relação
+  const unit = String.raw`(\s+(o\s+)?(dia|mes|ano)(\s+de)?)?`;
+  if (new RegExp(String.raw`\bantes d[eo]${unit}\s*$`).test(prefix)) return "antes";
+  if (new RegExp(String.raw`\b(depois d[eo]|apos(\s+o)?)${unit}\s*$`).test(prefix)) return "depois";
+  if (new RegExp(String.raw`\bate(\s+o)?${unit}\s*$`).test(prefix)) return "ate";
   return "em";
 }
 
@@ -148,9 +151,11 @@ const MONTH_YEAR = new RegExp(`\\b(?:mes de )?(${MONTHS.join("|")})(?:\\s+de|\\s
 const NUMERIC_MONTH = /\b(\d{1,2})\/(\d{4})\b/;
 /**
  * Ano sozinho, só depois de preposição de tempo: "em 2027", "durante 2026", "no ano de 2026", "antes de 2027". Valor
- * de dinheiro ou de cotas logo depois ("em 2026 dólares") não é ano.
+ * de dinheiro ou de cotas logo depois ("em 2026 dólares") não é ano, nem número seguido de unidade de tempo ("depois de
+ * 2000 dias", "em 2026 dias").
  */
-const YEAR_ONLY = /\b(?:em|durante|no ano de|ao longo de|antes de|depois de|apos|ate)\s+(?:o ano de\s+)?(20\d{2})\b(?!\s*(?:[.,]\d|dolar|dolares|reais|real|usd|brl|cotas?\b|%))/;
+const YEAR_ONLY =
+  /\b(?:em|durante|no ano de|ao longo de|antes d[eo]|depois d[eo]|apos|ate)\s+(?:o ano de\s+)?(20\d{2})\b(?!\s*(?:[.,]\d|dolar|dolares|reais|real|usd|brl|cotas?\b|%|dias?\b|semanas?\b|quinzenas?\b|mes\b|meses\b|anos?\b|horas?\b|days?\b|weeks?\b|months?\b|years?\b))/;
 
 /**
  * Mês ou ano sem dia no texto sem acento: "em setembro de 2026", "em 09/2026", "em 2027". Null quando não há, ou

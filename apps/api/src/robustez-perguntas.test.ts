@@ -203,3 +203,79 @@ test("RuleBackedIa: as perguntas novas dão as mesmas respostas pelo caminho da 
     assert.equal(prepare(question, { id: "t", now: NOW }).closed, true, question);
   }
 });
+
+// --- Vizinhos que não podem mudar ---------------------------------------------------------------------------------
+
+test("Premissa de regra mudada: dinheiro e data de quem pergunta não são premissa sobre a regra", () => {
+  // separador de milhar não é número de item
+  const thousand = ask("Suponha que eu aplique US$ 1.000 e a cota seja US$ 10, quantas cotas compro?");
+  assert.equal(thousand.text, "Dá para comprar 99 cotas: (1000 - 10) / 10.");
+  assert.deepEqual(refs(thousand), ["taxas-v1#2.1", "taxas-v1#2.2", "regulamento-v2#5.1"]);
+  const raised = ask("Aumentei para US$ 1.000 minha aplicação, pago a taxa fixa?");
+  assert.equal(raised.kind, "answered");
+  assert.deepEqual(refs(raised)[0], "taxas-v1#2.1");
+  // o saldo suposto é de quem pergunta: sem recusa; a conta não fecha pelas regras e a pergunta vai à IA
+  const balance = "Suponha que, após a taxa fixa, meu saldo seja US$ 500 e a cota US$ 10, quantas cotas compro?";
+  assert.notEqual(ask(balance).kind, "refused");
+  assert.equal(prepare(balance, { id: "t", now: NOW }).closed, false);
+});
+
+test("Premissa de regra mudada: perguntar se a regra mudou não é recusa, e recusa sem item do assunto não existe", () => {
+  for (const question of ["O regulamento foi atualizado recentemente?", "O prazo mudou para 30 dias? Apliquei semana passada."]) {
+    const answer = ask(question);
+    assert.notEqual(answer.kind, "refused", question);
+    assert.ok(!refs(answer).includes("kyc-v1#3.4"), question);
+  }
+});
+
+test("Mês sem dia: número seguido de unidade de tempo não é ano", () => {
+  assert.equal(ask("Posso resgatar depois de 2000 dias?").text, "Sim. Com 2000 dias já pode pedir: o prazo é de 30 dias.");
+  const days = ask("Posso resgatar em 2026 dias?");
+  assert.equal(days.text, "Sim. Com 2026 dias já pode pedir: o prazo é de 30 dias.");
+  assert.equal(days.meta?.referenceDate, "2026-12-04");
+});
+
+test("Conta de cotas sem os dois valores em dólar: só quando pede quantas cotas vai comprar", () => {
+  assert.deepEqual(refs(ask("Quantos dólares pago de taxa fixa ao comprar cotas?")), ["taxas-v1#2.1", "taxas-v1#2.2"]);
+  assert.deepEqual(refs(ask("Como acompanho quantas cotas comprei no extrato?")), ["regulamento-v2#10.4"]);
+  assert.equal(ask("Tenho US$ 1.000, quantas cotas compro?").text, "Para fazer a conta, preciso de dois valores em dólar (US$): quanto você vai aplicar e o preço da cota.");
+});
+
+test("Mês sem dia: \"após o mês de\", \"depois do mês de\" e \"até o mês de\" guardam a relação", () => {
+  for (const question of ["Qual o prazo de resgate após o mês de setembro de 2026?", "Qual o prazo de resgate depois do mês de setembro de 2026?"]) {
+    const answer = ask(question);
+    assert.equal(answer.meta?.referenceDate, "2026-10-01", question);
+    assert.deepEqual(refs(answer), ["regulamento-v2#7.2"], question);
+  }
+  assert.equal(ask("Qual era o prazo de resgate antes do mês de outubro de 2026?").meta?.referenceDate, "2026-09-30");
+  const until = ask("Qual o prazo de resgate até o mês de setembro de 2026?");
+  assert.equal(until.kind, "abstained");
+  assert.ok(!refs(until).includes("regulamento-v1#7.2"));
+  assert.equal(reason("Qual o prazo de resgate até o mês de setembro de 2026?"), "vague-date");
+});
+
+test("Semanas e quinzena viram dias: parcelas ligadas por \"e\" somam", () => {
+  assert.equal(ask("Posso resgatar com 3 semanas e 10 dias?").text, "Sim. Com 31 dias já pode pedir: o prazo é de 30 dias.");
+  assert.equal(ask("Posso resgatar com 1 semana e 2 dias?").text, "Ainda não. Faltam 21 dias para poder pedir o resgate.");
+});
+
+test("Mês e ano de duração: fora do prazo de resgate não viram o 7.2", () => {
+  for (const question of ["Qual foi o rendimento nos últimos 6 meses?", "Posso parcelar em 12 meses?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.ok(!refs(answer).includes("regulamento-v2#7.2"), question);
+    assert.notEqual(reason(question), "vague-date", question);
+  }
+});
+
+test("Mês sem dia: no mês corrente, a nota só fala até hoje", () => {
+  const answer = ask("Qual o prazo de resgate em dezembro de 2026?");
+  assert.equal(answer.meta?.referenceDate, "2026-12-01");
+  assert.match(answer.note ?? "", /^Sem o dia, usei 01\/12\/2026: de 01\/12\/2026 até hoje valem os mesmos documentos\./);
+  assert.doesNotMatch(answer.note ?? "", /31\/12\/2026/);
+});
+
+test("Conversa: \"Quem é a Lina?\" apresenta a Lina", () => {
+  assert.equal(reason("Quem é a Lina?"), "conversation");
+  assert.deepEqual(refs(ask("Quem é a Lina?")), ["regulamento-v2#8.2"]);
+});
