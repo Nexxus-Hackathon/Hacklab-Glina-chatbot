@@ -125,6 +125,56 @@ export function ListenButton({ speaker, id, text }: { speaker: Speaker; id: stri
   );
 }
 
+/**
+ * "Copiar com a fonte": põe na área de transferência a pergunta, a resposta e cada trecho citado, em texto puro.
+ * Onde o navegador não dá a área de transferência (página sem HTTPS, moldura sem permissão), copia por uma seleção.
+ */
+export function CopyButton({ text }: { text: string }) {
+  const { t } = useI18n();
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  useEffect(() => {
+    if (state === "idle") return;
+    const timer = window.setTimeout(() => setState("idle"), 2200);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState("copied");
+    } catch {
+      setState(copyBySelection(text) ? "copied" : "failed");
+    }
+  };
+  return (
+    <button type="button" className={`listen copy${state === "copied" ? " listen--on" : ""}`} onClick={copy}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        {state === "copied" ? <path d="M5 12.5l4.5 4.5L19 7.5" /> : <path d="M9 9h10v11H9zM5 15V4h10" />}
+      </svg>
+      <span role="status" aria-live="polite">
+        {state === "copied" ? t.copied : state === "failed" ? t.copyFailed : t.copy}
+      </span>
+    </button>
+  );
+}
+
+function copyBySelection(text: string): boolean {
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  return ok;
+}
+
 /** As perguntas de exemplo em pílulas. As tentativas de enganar ficam tracejadas. */
 export function Pills({ examples, active, busy, onPick, className = "" }: { examples: Example[]; active?: string; busy: boolean; onPick: (q: string) => void; className?: string }) {
   return (

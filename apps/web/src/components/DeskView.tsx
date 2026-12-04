@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import type { DocumentSummary } from "@app/contract";
+import type { Answer, DocumentSummary } from "@app/contract";
 import { useI18n } from "../i18n";
 import { kindsOf, phaseOf } from "../hooks/useConversation";
 import type { Conversation } from "../hooks/useConversation";
@@ -13,9 +14,10 @@ import { DESK_LINA_MAX, deskFit, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
+import { answerAsText } from "../lib/source";
 import { speech } from "../lib/speech";
 import { spokenText } from "../lib/voice";
-import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { AskForm, CopyButton, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
 import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
 import { Footer } from "./Footer";
@@ -25,6 +27,7 @@ import { Lina } from "./Lina";
 import type { LinaHandle } from "./Lina";
 import { LinaScene } from "./LinaScene";
 import { EmptyFolder, Folders, SheetStack, Timeline } from "./Papers";
+import { Calc, Sources, Trace } from "./Proof";
 
 /** `VITE_LINA_MESH=on` desenha a Lina da mesa em malha (WebGL). Sem isso, ela é a pilha de camadas rígidas do kit. */
 const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
@@ -52,7 +55,7 @@ export function DeskView({
   /** Muda quando o microfone precisa parar sem enviar nada. */
   hush: number;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
   const linaHandle = useRef<LinaHandle>(null);
   const columnRef = useRef<HTMLElement>(null);
@@ -67,19 +70,16 @@ export function DeskView({
     const content = last.getBoundingClientRect().bottom - column.getBoundingClientRect().top + column.scrollTop;
     setLinaSize(deskLinaSize(column.clientHeight - (content - frame.offsetHeight)));
   }, []);
-  // a resposta encolhe para caber na mesa sem rolar: mede, encolhe e mede de novo, porque as linhas quebram diferente
+  // a resposta encolhe para caber na mesa sem rolar: procura a maior escala em que cabe, medindo a cada tentativa
   const deskRef = useRef<HTMLDivElement>(null);
   const fitDesk = useCallback(() => {
     const desk = deskRef.current;
     if (!desk) return;
-    let fit = 1;
-    desk.style.setProperty("--fit", "1");
-    for (let i = 0; i < 8; i++) {
-      const next = deskFit(fit, desk.clientHeight, desk.scrollHeight);
-      if (next === fit) break;
-      fit = next;
-      desk.style.setProperty("--fit", String(fit));
-    }
+    const fits = (scale: number) => {
+      desk.style.setProperty("--fit", String(scale));
+      return desk.scrollHeight <= desk.clientHeight;
+    };
+    desk.style.setProperty("--fit", String(deskFit(fits)));
   }, []);
   const fitAll = useCallback(() => {
     fitLina();
@@ -222,34 +222,31 @@ export function DeskView({
               )}
 
               {answer && answer.citations.length > 0 && (phase === "answered" || phase === "refused") && (
-                <div className="desk__answer" key={turn?.id}>
-                  <SheetStack citations={answer.citations} refused={phase === "refused"} />
-                  <div className="plain">
-                    <span className="plain__label">{t.plain}</span>
-                    <p className="plain__text">{answer.text}</p>
-                    {answer.note && <p className="plain__note">{answer.note}</p>}
-                    {answer.timeline && <Timeline steps={answer.timeline} />}
-                    {turn && (
-                      <Feedback
-                        onDesk
-                        value={conv.feedback[turn.id]}
-                        handoff={conv.handoffOf(turn.id)}
-                        onRate={(v) => conv.rate(turn.id, v)}
-                        onHuman={() => conv.handOff(turn.id)}
-                      >
-                        <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
-                      </Feedback>
-                    )}
-                  </div>
-                </div>
+                <CitedAnswer key={turn?.id} answer={answer} refused={phase === "refused"}>
+                  {turn && (
+                    <Feedback
+                      onDesk
+                      value={conv.feedback[turn.id]}
+                      handoff={conv.handoffOf(turn.id)}
+                      onRate={(v) => conv.rate(turn.id, v)}
+                      onHuman={() => conv.handOff(turn.id)}
+                    >
+                      <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                      <CopyButton text={answerAsText(t, answer, lang)} />
+                    </Feedback>
+                  )}
+                </CitedAnswer>
               )}
 
               {answer && phase === "abstained" && (
                 <div className="desk__answer" key={turn?.id}>
-                  <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} basis={answer.basis} />
-                  {turn && speaker.available && (
+                  <Asked question={answer.question} />
+                  <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={Boolean(answer.conflict)} basis={answer.basis} sides={answer.conflict?.sides} />
+                  {turn && (
                     <div className="desk__listen">
                       <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+                      <CopyButton text={answerAsText(t, answer, lang)} />
+                      <Trace meta={answer.meta} />
                     </div>
                   )}
                 </div>
@@ -319,6 +316,41 @@ export function DeskView({
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
       <Footer onEmbed={embed?.show} />
+    </div>
+  );
+}
+
+/** A pergunta que está na mesa, no alto da resposta: quem olha a tela (ou uma captura dela) vê a que a resposta responde. */
+function Asked({ question }: { question: string }) {
+  const { t } = useI18n();
+  return (
+    <p className="asked">
+      <span className="asked__label">{t.asked}</span> <q className="asked__question">{question}</q>
+    </p>
+  );
+}
+
+/**
+ * Uma resposta com fonte na mesa: as folhas empilhadas à esquerda e, à direita, a resposta em português simples, a
+ * conta, a linha do tempo, as fontes por escrito e o rastro. A lista de fontes e a pilha abrem a mesma folha.
+ */
+function CitedAnswer({ answer, refused, children }: { answer: Answer; refused: boolean; children?: ReactNode }) {
+  const { t } = useI18n();
+  const [front, setFront] = useState(0);
+  return (
+    <div className="desk__answer">
+      <Asked question={answer.question} />
+      <SheetStack citations={answer.citations} refused={refused} front={front} onFront={setFront} />
+      <div className="plain">
+        <span className="plain__label">{t.plain}</span>
+        <p className={`plain__text${answer.text.length > 110 ? " plain__text--long" : ""}`}>{answer.text}</p>
+        {answer.calculation && <Calc calculation={answer.calculation} />}
+        {answer.note && <p className="plain__note">{answer.note}</p>}
+        {answer.timeline && <Timeline steps={answer.timeline} />}
+        <Sources citations={answer.citations} front={front} onShow={setFront} />
+        {children}
+        <Trace meta={answer.meta} />
+      </div>
     </div>
   );
 }

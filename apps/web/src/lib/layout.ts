@@ -24,12 +24,20 @@ export function deskLinaSize(room: number): number {
 export const DESK_FIT_MIN = 0.72;
 
 /**
- * A próxima escala do conteúdo da mesa, dada a de agora, a altura da mesa e a altura que o conteúdo ocupa nessa
- * escala. Devolve a mesma quando já cabe. Encolher muda as quebras de linha, então quem usa repete a medida.
+ * A maior escala, de 72% a 100%, em que o conteúdo da mesa cabe sem rolar. `fits` aplica a escala e mede: encolher
+ * muda as quebras de linha, então a conta não sai de uma medida só, e a busca vai pela metade do intervalo a cada
+ * passo. Quando nem em 72% cabe, devolve 72% e a mesa rola.
  */
-export function deskFit(current: number, room: number, content: number): number {
-  if (content <= room || room <= 0) return current;
-  return Math.max(DESK_FIT_MIN, Math.floor(((current * room) / content) * 100 - 1) / 100);
+export function deskFit(fits: (scale: number) => boolean): number {
+  if (fits(1)) return 1;
+  let low = DESK_FIT_MIN;
+  let high = 1;
+  for (let i = 0; i < 6 && high - low > 0.011; i++) {
+    const middle = Math.round(((low + high) / 2) * 100) / 100;
+    if (fits(middle)) low = middle;
+    else high = middle;
+  }
+  return low;
 }
 
 /** Duração da abertura: 2,5 s; 1,2 s dentro de um iframe (no site de outra pessoa); nada se o sistema pede menos movimento. */

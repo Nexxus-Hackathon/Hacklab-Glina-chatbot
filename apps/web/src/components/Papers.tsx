@@ -12,6 +12,8 @@ import { formatDate, formatDayMonth, versionNumber } from "../lib/format";
 
 type FolderMotion = "fan" | "shuffle";
 
+const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
+
 /** As pastas da mesa, levemente tortas, uma ao lado da outra. */
 export function Folders({ documents, motion }: { documents: DocumentSummary[]; motion: FolderMotion }) {
   const { t } = useI18n();
@@ -74,7 +76,8 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
  * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo. Com `conflict`, os
  * documentos se contradizem nesse assunto, e a pasta leva o carimbo disso. Com `basis`, a resposta é uma lacuna: o
  * item que diz que a regra não existe aparece com o trecho literal, como o que a base diz sobre o assunto, sem grifo
- * nem carimbo, porque não é citação da resposta.
+ * nem carimbo, porque não é citação da resposta. Com `sides`, os trechos que se contradizem aparecem um ao lado do
+ * outro, cada um com o documento e o item, sem grifo: mostrar os dois não é escolher um.
  */
 export function EmptyFolder({
   reason,
@@ -83,6 +86,7 @@ export function EmptyFolder({
   protocol,
   conflict = false,
   basis,
+  sides,
 }: {
   reason: string;
   note?: string;
@@ -90,6 +94,7 @@ export function EmptyFolder({
   protocol?: string;
   conflict?: boolean;
   basis?: Citation;
+  sides?: Citation[];
 }) {
   const { t } = useI18n();
   return (
@@ -111,6 +116,17 @@ export function EmptyFolder({
           <blockquote className="empty__quote">{basis.quote}</blockquote>
         </div>
       )}
+      {sides && sides.length > 0 && (
+        <div className="empty__basis empty__sides">
+          <span className="empty__tag">{t.conflictTag}</span>
+          {sides.map((side) => (
+            <figure key={refOf(side)} className="empty__side">
+              <figcaption className="empty__ref">{t.basisRef(side.documentTitle, side.section)}</figcaption>
+              <blockquote className="empty__quote">{side.quote}</blockquote>
+            </figure>
+          ))}
+        </div>
+      )}
       {protocol && (
         <div className="empty__card">
           <span className="empty__tag">{t.handoffTag}</span>
@@ -123,15 +139,16 @@ export function EmptyFolder({
   );
 }
 
-const refOf = (c: Citation) => `${c.documentId}#${c.section}`;
-
 /**
  * As folhas de uma resposta, empilhadas na mesa: a da frente aberta, com grifo e carimbo; as outras logo atrás,
  * deslocadas, cada uma com o nome do documento e o item na borda. Clicar numa folha de trás a traz para a frente.
+ * Quem usa pode mandar na folha da frente (`front` e `onFront`), para a lista de fontes ao lado abrir a mesma folha.
  */
-export function SheetStack({ citations, refused }: { citations: Citation[]; refused: boolean }) {
+export function SheetStack({ citations, refused, front: chosen, onFront }: { citations: Citation[]; refused: boolean; front?: number; onFront?: (index: number) => void }) {
   const { t } = useI18n();
-  const [front, setFront] = useState(0);
+  const [own, setOwn] = useState(0);
+  const front = chosen ?? own;
+  const setFront = onFront ?? setOwn;
   const current = citations[front] ?? citations[0];
   // até 3 folhas aparecem atrás; a mais próxima da frente fica por cima
   const behind = citations.map((c, i) => ({ c, i })).filter(({ i }) => i !== front).slice(0, 3);

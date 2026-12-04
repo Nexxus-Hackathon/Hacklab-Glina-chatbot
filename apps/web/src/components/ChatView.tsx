@@ -11,14 +11,16 @@ import type { Speaker } from "../hooks/useVoice";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { abstainedBadge } from "../lib/support";
 import type { Look } from "../lib/lina";
+import { answerAsText } from "../lib/source";
 import { spokenText } from "../lib/voice";
-import { AskForm, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
+import { AskForm, CopyButton, Feedback, ListenButton, Pills, Score, ShieldIcon } from "./Controls";
 import { EmbedPanel } from "./EmbedPanel";
 import type { EmbedPage } from "./EmbedPanel";
 import { MoreMenu } from "./Footer";
 import { GabaritoPanel } from "./GabaritoPanel";
 import { Lina } from "./Lina";
 import { EmptyFolder, Sheet, Timeline } from "./Papers";
+import { Calc, Trace } from "./Proof";
 
 /**
  * A CONVERSA (celular e iframe, abaixo de 900 px). Perguntas e respostas em sequência; cada resposta traz as suas
@@ -186,7 +188,7 @@ export function ChatView({
 }
 
 function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv: Conversation; anger: number; documents?: DocumentSummary[]; speaker: Speaker }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const phase = phaseOf(turn);
   const answer = turn.answer;
   const look: Look =
@@ -242,6 +244,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
               <span className={`turn__badge turn__badge--${answer.kind}`}>{badge}</span>
               {/* em "não sei", o motivo já aparece na pasta vazia logo abaixo */}
               {answer.kind !== "abstained" && <p className="turn__text">{answer.text}</p>}
+              {answer.calculation && <Calc calculation={answer.calculation} />}
               {answer.note && <p className="turn__note">{answer.note}</p>}
               {answer.timeline && <Timeline steps={answer.timeline} compact />}
             </div>
@@ -257,7 +260,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
       )}
       {answer?.kind === "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} basis={answer.basis} />
+          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} basis={answer.basis} conflict={Boolean(answer.conflict)} sides={answer.conflict?.sides} />
         </section>
       )}
       {answer && (
@@ -268,8 +271,10 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
           onHuman={() => conv.handOff(turn.id)}
         >
           <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />
+          <CopyButton text={answerAsText(t, answer, lang)} />
         </Feedback>
       )}
+      {answer && <Trace meta={answer.meta} />}
     </div>
   );
 }

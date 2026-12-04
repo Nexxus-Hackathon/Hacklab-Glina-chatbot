@@ -617,6 +617,9 @@ button { font: inherit; }
 .empty__basis { flex: 1 1 280px; max-width: 420px; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-left: 4px solid var(--amber); border-radius: 6px; background: var(--paper); box-shadow: 0 10px 24px rgba(60, 45, 20, 0.16); animation: fade-up 0.4s 0.3s ease-out both; }
 .empty__ref { margin: 0; color: var(--muted); font-size: 12px; }
 .empty__quote { margin: 0; color: var(--ink); font-family: var(--font-doc); font-size: 15px; line-height: 1.5; }
+.empty__sides { gap: 10px; }
+.empty__side { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.empty__side + .empty__side { padding-top: 10px; border-top: 1px dashed var(--line); }
 .empty--compact .empty__basis { flex: none; max-width: none; padding: 12px 14px; }
 .empty--compact .empty__quote { font-size: 14px; }
 .empty__tag { color: var(--amber-ink); font-size: 12px; font-weight: 600; }
@@ -705,6 +708,7 @@ button { font: inherit; }
   .sheet:not(.sheet--compact) .sheet__cited { margin: 0; font-size: 16px; }
   .plain { gap: 8px; padding-top: 6px; }
   .plain__text { font-size: 22px; }
+  .plain__text--long { font-size: 19px; }
   .empty { gap: 20px; padding-top: 6px; }
   .empty__folder { min-height: 170px; padding: 16px; }
   .empty__card { padding: 16px 18px; }
@@ -718,10 +722,33 @@ button { font: inherit; }
 .desk__search { padding-top: 90px; }
 .desk__answer { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px; padding-bottom: 12px; }
 
-.plain { flex: 1 1 240px; display: flex; flex-direction: column; gap: 12px; padding-top: 20px; animation: fade-up 0.45s 1.3s ease-out both; }
+.plain { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; animation: fade-up 0.45s 1.3s ease-out both; }
 .plain__label { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
 .plain__text { font-family: var(--font-display); font-size: 26px; font-weight: 600; line-height: 1.25; }
+/* resposta comprida: letra um pouco menor, para a coluna não crescer mais que a folha */
+.plain__text--long { font-size: 21px; }
 .plain__note { color: var(--ink-soft); font-size: 14px; }
+
+/* A pergunta que está na mesa, numa linha no alto da resposta. */
+.asked { flex: 0 0 100%; min-width: 0; margin-bottom: -10px; color: var(--ink-soft); font-size: 14px; animation: fade-up 0.4s ease-out both; }
+.asked__label { font-weight: 600; }
+.asked__question { color: var(--ink); quotes: "“" "”"; }
+
+/* A prova em texto: as fontes por escrito, a conta e o rastro (Proof.tsx). */
+.sources { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 3px solid var(--green); font-size: 13px; }
+.sources__label { color: var(--green-ink); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.sources__list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.sources__item { display: block; padding: 2px 0; color: var(--ink); text-align: left; }
+.sources__item--button { width: 100%; min-height: 24px; padding: 1px 0; border: 0; background: none; color: var(--ink-soft); cursor: pointer; text-decoration: underline; text-decoration-color: rgba(60, 45, 20, 0.35); text-underline-offset: 3px; }
+.sources__item--button:hover { color: var(--ink); text-decoration-color: currentColor; }
+.sources__item--button[aria-current="true"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+.calc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.calc__label { color: var(--ink-soft); font-size: 13px; font-weight: 600; }
+.calc__line { padding: 4px 10px; border-radius: 8px; background: var(--paper); color: var(--ink); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; font-variant-numeric: tabular-nums; box-shadow: 0 1px 0 var(--paper-edge); }
+.trace { color: var(--ink-soft); font-size: 12px; font-variant-numeric: tabular-nums; }
+.turn > .trace { padding-left: 46px; color: var(--faded); }
+.turn .calc__line { background: var(--surface); }
+.copy span { display: inline; }
 
 /* As perguntas anteriores ficam presas no pé da mesa, fora da parte que rola. Em janela baixa viram uma linha de
    etiquetas, para sobrar altura para a resposta. */
@@ -1128,7 +1155,7 @@ button { font: inherit; }
 .listen--on { background: var(--green-soft); }
 .feedback--desk .listen { margin-right: 6px; padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
 .feedback--desk .listen--on { background: var(--green-soft); }
-.desk__listen { flex-basis: 100%; margin-top: -12px; }
+.desk__listen { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: -12px; }
 .desk__listen .listen { padding: 0 16px; background: var(--paper); box-shadow: 0 4px 10px rgba(60, 45, 20, 0.12); }
 
 /* ---------------------------------------------------------------------------------------------------------------
