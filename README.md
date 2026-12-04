@@ -26,6 +26,8 @@ Quem responde é a Lina, a mascote da Glina. O chat abre no navegador, sem login
 
 ## Telas
 
+![A mesa com uma conversa de três perguntas: a resposta da conta de cotas, os pontos na borda direita que passam de uma resposta para a outra e, na barra à direita, as perguntas anteriores juntas por conversa, com a conversa aberta marcada](docs/capturas/conversas.png)
+
 | Conversa no celular | Placar do gabarito | Widget no site de outra pessoa |
 |---|---|---|
 | ![A conversa no celular, recusando um pedido para liberar o resgate como gerente](docs/capturas/conversa.png) | ![O placar do gabarito depois de rodar ao vivo: 32 de 32, nenhuma regra inventada](docs/capturas/placar.png) | ![A página "Colocar no seu site", com o widget aberto numa página de exemplo](docs/capturas/widget.png) |
