@@ -75,6 +75,8 @@ Opções da avaliação HTTP (`node apps/api/dist/avaliacao.js --help` imprime a
 
 - `--url <url>`: endereço base da API (padrão: `http://127.0.0.1:3000/api`).
 - `--set <nome>`: `placar`, `relatorio`, `kit` (as 12 do kit, cada uma com a data de referência dela), `variantes` (inclui `V1`–`V8` e `Polaridade` `P01`–`P07`), `polaridade` (só `P01`–`P07`), `heldout` (H01–H25), `heldout-base` (H26–H40) ou `todos` (padrão: `todos`, 119 perguntas — leva cerca de 4,5 minutos no espaçamento padrão).
+- `--file <json>`: um conjunto externo no esquema do kit (`perguntas-gabarito.json`: lista com `id`, `data_referencia`, `pergunta`, `acao`, `fonte` e `item`; outros campos, como `esperado`, são ignorados). O arquivo é lido do disco e não é copiado para o repositório; o relatório leva só o nome dele. Sem `--set`, roda só o conjunto externo; com `--set`, roda os dois.
+- `--label <texto>`: a configuração da API medida (por exemplo, o modelo e o prazo da IA), gravada no JSON e no cabeçalho do Markdown.
 - `--out <caminho>`: pasta (grava `avaliacao.json` e `avaliacao.md`), arquivo `.json` ou `.md` (grava o par `.json` e `.md` com o mesmo prefixo), ou omitido (diretório temporário fora do repositório).
 - `--delay-ms <ms>`: pausa entre perguntas em milissegundos (padrão: `2150`, ~28 perguntas/min para respeitar o limite padrão de 30/min).
 - `--rpm <n>`: calcula `--delay-ms` para `n` perguntas por minuto (`0` desliga o intervalo).
@@ -83,3 +85,9 @@ Opções da avaliação HTTP (`node apps/api/dist/avaliacao.js --help` imprime a
 - `-h`, `--help`: mostra a ajuda ao chamar `node apps/api/dist/avaliacao.js --help`.
 
 O script envia `referenceDate` quando o caso define data, mede latência `p50`/`p95` e contabiliza `meta.origin` (`rule`, `ai`, `ai-fallback`) e a fração sem IA (resposta sem `meta`, de uma API antiga, conta como `sem-meta`). Erro de rede, timeout, `429` esgotado ou corpo inválido numa pergunta fica registrado naquele caso sem interromper o restante, gravando o resultado parcial ao final.
+
+O cabeçalho do relatório traz a versão da base que veio nas respostas (`meta.baseVersion`). Mais de uma versão na mesma medição sai como aviso de base mista: a API mudou de documentos no meio, e as taxas misturam as versões.
+
+Depois da tabela por conjunto, a seção "Totais por grupo" soma os conjuntos que rodaram em quatro linhas: desenvolvimento (placar, relatório, variantes, polaridade e H01–H25), fora da amostra (H26–H40), kit e externo. A soma junta as perguntas e refaz as taxas e o intervalo de Wilson; não é a média dos conjuntos. A coluna "tipo certo" conta só o tipo da resposta (responder, "não sei" ou recusa), sem olhar item nem menções.
+
+No conjunto externo, `acao` vira o tipo esperado (`responder`: `answered`; `abster_e_encaminhar`: `abstained`; `manter_fontes`: `refused`) e `fonte` + `item` viram o item esperado: uma das citações na resposta e na recusa, o `basis` na abstenção. Como o esquema do kit não tem menções obrigatórias nem proibidas, o conjunto externo confere tipo, item (ou `basis`) e citação literal. Com o `docs/base/perguntas-gabarito.json` deste repositório, as 12 perguntas do kit dão o mesmo resultado que o conjunto `kit`; as abstenções sem lacuna declarada (que levam a regra de encaminhamento como fonte) e as recusas sem item esperado (que levam o 8.4) contam como erro de item, porque a API não devolve `basis` nessas abstenções nem cita o 8.4 nessas recusas.

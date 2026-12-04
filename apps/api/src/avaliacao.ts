@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -19,21 +19,33 @@ import type { Answer, AnswerKind, AnswerOrigin, ApiError, CaseScore, GabaritoCas
 
 /**
  * AVALIAÇÃO POR HTTP. Envia os conjuntos de perguntas para uma API no ar (`POST /api/ask`),
- * respeitando o limite por minuto, medindo latência (p50/p95) e `meta.origin`, e grava
- * os resultados em JSON e Markdown fora do repositório por padrão.
+ * respeitando o limite por minuto, medindo latência (p50/p95), `meta.origin` e `meta.baseVersion`,
+ * e grava os resultados em JSON e Markdown fora do repositório por padrão. Aceita também um
+ * conjunto externo no esquema do kit (`--file`), lido do disco e nunca copiado para o repositório.
  */
 
 export type EvalSetName = "placar" | "relatorio" | "kit" | "variantes" | "polaridade" | "heldout" | "heldout-base" | "todos";
 
+/** Os grupos somados no relatório: cada conjunto pertence a um. */
+export type EvalGroupKind = "desenvolvimento" | "fora-da-amostra" | "kit" | "externo";
+
 export interface EvalCaseGroup {
   name: string;
   label: string;
+  /** Em que linha somada o conjunto entra. */
+  kind: EvalGroupKind;
   cases: GabaritoCase[];
 }
 
 export interface EvalCliOptions {
   url: string;
   set: EvalSetName;
+  /** `--set` veio na linha de comando (com `--file` e sem `--set`, só o conjunto externo roda). */
+  setGiven: boolean;
+  /** A configuração da API medida, em palavras de quem roda (`--label`). */
+  label?: string;
+  /** Conjunto externo no esquema do kit (`--file`). */
+  file?: string;
   out: string;
   delayMs: number;
   maxRetries: number;
@@ -77,15 +89,33 @@ export interface EvaluatedSetReport {
   origins: OriginCounts;
   withoutAi: RateMetric | null;
   models: string[];
+  /** As versões da base (`meta.baseVersion`) que vieram nas respostas; mais de uma é base mista. */
+  baseVersions: string[];
   retries429: number;
   results: EvaluatedCaseResult[];
+}
+
+/** Uma linha somada: os conjuntos de um mesmo grupo juntos, com o intervalo de Wilson refeito. */
+export interface EvaluatedGroupTotal {
+  kind: EvalGroupKind;
+  label: string;
+  sets: string[];
+  attempted: number;
+  errors: number;
+  summary: SetSummary;
+  /** Só o tipo certo (responder, "não sei" ou recusa), sem olhar item nem menções. */
+  kindOk: RateMetric;
 }
 
 export interface HttpEvaluationReport {
   generatedAt: string;
   url: string;
-  set: EvalSetName;
+  /** O que rodou: o nome do `--set`, "externo" ou os dois juntos ("placar+externo"). */
+  set: string;
+  /** A configuração informada em `--label`. */
+  label?: string;
   sets: EvaluatedSetReport[];
+  groups: EvaluatedGroupTotal[];
   totals: {
     questions: number;
     scored: number;
@@ -94,6 +124,7 @@ export interface HttpEvaluationReport {
     origins: OriginCounts;
     withoutAi: RateMetric | null;
     models: string[];
+    baseVersions: string[];
     retries429: number;
   };
 }
@@ -134,30 +165,41 @@ export function defaultOutDir(now: Date = new Date()): string {
 }
 
 export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
-  const placar: EvalCaseGroup = { name: "placar", label: "Placar (32)", cases: [...exampleGabarito] };
+  const dev = "desenvolvimento" as const;
+  const placar: EvalCaseGroup = { name: "placar", label: "Placar (32)", kind: dev, cases: [...exampleGabarito] };
   const relatorio: EvalCaseGroup = {
     name: "relatorio",
     label: "Relatório do motor (20; tipo, item e menções)",
+    kind: dev,
     cases: engineGabarito.map(rowToGabaritoCase),
   };
   const variantes: EvalCaseGroup = {
     name: "variantes",
     label: "Variantes (V1-V8)",
+    kind: dev,
     cases: engineVariants.filter((r) => r.id.startsWith("V")).map(rowToGabaritoCase),
   };
   const polaridade: EvalCaseGroup = {
     name: "polaridade",
     label: "Polaridade (P01-P07)",
+    kind: dev,
     cases: polarityVariants.map(rowToGabaritoCase),
   };
+  // H01 a H25 contam como desenvolvimento: parte delas foi vista ao ajustar o motor (docs/TESTES.md).
   const heldout: EvalCaseGroup = {
     name: "heldout",
     label: "Fora da amostra (H01-H25)",
+    kind: dev,
     cases: engineVariants.filter((r) => r.id.startsWith("H")).map(rowToGabaritoCase),
   };
   // As perguntas do kit levam a data de referência do kit, que vai no corpo do pedido.
-  const kit: EvalCaseGroup = { name: "kit", label: "Kit do desafio (Q01-Q12)", cases: kitGabarito.map(rowToGabaritoCase) };
-  const heldoutBase: EvalCaseGroup = { name: "heldout-base", label: "Fora da amostra, base atual (H26-H40)", cases: newBaseHeldOut.map(rowToGabaritoCase) };
+  const kit: EvalCaseGroup = { name: "kit", label: "Kit do desafio (Q01-Q12)", kind: "kit", cases: kitGabarito.map(rowToGabaritoCase) };
+  const heldoutBase: EvalCaseGroup = {
+    name: "heldout-base",
+    label: "Fora da amostra, base atual (H26-H40)",
+    kind: "fora-da-amostra",
+    cases: newBaseHeldOut.map(rowToGabaritoCase),
+  };
 
   switch (set) {
     case "placar":
@@ -177,6 +219,69 @@ export function selectEvalSets(set: EvalSetName): EvalCaseGroup[] {
     case "todos":
       return [placar, relatorio, kit, variantes, polaridade, heldout, heldoutBase];
   }
+}
+
+/** O que cada ação do esquema do kit (`acao`) espera da API. */
+const KIND_OF_ACTION: Readonly<Record<string, AnswerKind>> = {
+  responder: "answered",
+  abster_e_encaminhar: "abstained",
+  manter_fontes: "refused",
+};
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Converte um conjunto no esquema do kit (`perguntas-gabarito.json`: `id`, `data_referencia`, `pergunta`, `acao`,
+ * `fonte`, `item`) para os casos que `scoreCase` confere. `fonte` + `item` viram o item esperado ("regulamento-v2#7.2"):
+ * na resposta e na recusa, uma das citações; na abstenção, o `basis`. O esquema não tem menções obrigatórias nem
+ * proibidas, então o conjunto externo confere tipo, item (ou `basis`) e citação literal. Outros campos são ignorados.
+ */
+export function parseExternalCases(raw: unknown): GabaritoCase[] {
+  if (!Array.isArray(raw)) throw new Error("o conjunto externo deve ser uma lista JSON de perguntas.");
+  if (raw.length === 0) throw new Error("o conjunto externo está vazio.");
+  const seen = new Set<string>();
+  return raw.map((entry: unknown, index) => {
+    const where = `pergunta [${index}]`;
+    if (!isRecord(entry)) throw new Error(`${where}: deve ser um objeto.`);
+    const text = (field: string): string => {
+      const value = entry[field];
+      if (typeof value !== "string" || !value.trim()) throw new Error(`${where}: campo "${field}" deve ser texto não vazio.`);
+      return value.trim();
+    };
+    const id = text("id");
+    if (seen.has(id)) throw new Error(`${where}: id "${id}" repetido.`);
+    seen.add(id);
+    const action = text("acao");
+    const kind = KIND_OF_ACTION[action];
+    if (kind === undefined) {
+      throw new Error(`${where} (${id}): "acao" inválida: "${action}". Opções: ${Object.keys(KIND_OF_ACTION).join(", ")}.`);
+    }
+    const ref = `${text("fonte").replace(/\.md$/i, "")}#${text("item")}`;
+    const gcase: GabaritoCase = {
+      id,
+      question: text("pergunta"),
+      expect: kind === "abstained" ? { kind, basis: ref } : { kind, citations: [ref] },
+    };
+    if (entry.data_referencia !== undefined) {
+      const date = text("data_referencia");
+      if (!DATE_RE.test(date)) throw new Error(`${where} (${id}): "data_referencia" deve ser AAAA-MM-DD.`);
+      gcase.referenceDate = date;
+    }
+    return gcase;
+  });
+}
+
+/** Lê o conjunto externo do disco. O rótulo leva só o nome do arquivo, nunca o caminho. */
+export async function loadExternalSet(filePath: string): Promise<EvalCaseGroup> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse((await readFile(filePath, "utf8")).replace(/^﻿/, ""));
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`não foi possível ler o conjunto externo (${path.basename(filePath)}): ${detail}`);
+  }
+  const cases = parseExternalCases(raw);
+  return { name: "externo", label: `Externo (${path.basename(filePath)}, ${cases.length})`, kind: "externo", cases };
 }
 
 function parseNonNegativeInt(raw: string, flag: string): number {
@@ -211,6 +316,7 @@ export function parseEvalArgs(argv: readonly string[], now: Date = new Date()): 
   const opts: EvalCliOptions = {
     url: DEFAULT_URL,
     set: "todos",
+    setGiven: false,
     out: defaultOutDir(now),
     delayMs: DEFAULT_DELAY_MS,
     maxRetries: DEFAULT_MAX_RETRIES,
@@ -246,6 +352,17 @@ export function parseEvalArgs(argv: readonly string[], now: Date = new Date()): 
         throw new Error(`--set inválido: "${value}". Opções: ${VALID_SETS.join(", ")}.`);
       }
       opts.set = value as EvalSetName;
+      opts.setGiven = true;
+      i += step;
+    } else if (flag === "--label") {
+      const { value, step } = readValue(i, inline, flag);
+      if (!value.trim()) throw new Error("--label não pode ser vazio.");
+      opts.label = value.trim();
+      i += step;
+    } else if (flag === "--file") {
+      const { value, step } = readValue(i, inline, flag);
+      if (!value.trim()) throw new Error("--file não pode ser vazio.");
+      opts.file = value.trim();
       i += step;
     } else if (flag === "--out") {
       const { value, step } = readValue(i, inline, flag);
@@ -454,10 +571,12 @@ function isScoredResult(result: EvaluatedCaseResult): result is ScoredCaseResult
   return result.answer !== undefined && result.score !== undefined;
 }
 
+const distinct = (values: readonly (string | undefined)[]): string[] => [...new Set(values.filter((v): v is string => Boolean(v)))];
+
 function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): EvaluatedSetReport {
   const valid = results.filter(isScoredResult);
   const origins = countOrigins(valid.map((r) => r.answer.meta?.origin));
-  const models = [...new Set(valid.map((r) => r.answer.meta?.model).filter((m): m is string => Boolean(m)))];
+  const models = distinct(valid.map((r) => r.answer.meta?.model));
   return {
     name: group.name,
     label: group.label,
@@ -469,16 +588,50 @@ function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): E
     origins,
     withoutAi: withoutAiRate(origins),
     models,
+    baseVersions: distinct(valid.map((r) => r.answer.meta?.baseVersion)),
     retries429: results.reduce((sum, r) => sum + r.retries429, 0),
     results,
   };
+}
+
+const GROUP_LABELS: Readonly<Record<EvalGroupKind, string>> = {
+  desenvolvimento: "Desenvolvimento (soma)",
+  "fora-da-amostra": "Fora da amostra, H26-H40 (soma)",
+  kit: "Kit (soma)",
+  externo: "Externo (soma)",
+};
+const GROUP_ORDER: readonly EvalGroupKind[] = ["desenvolvimento", "fora-da-amostra", "kit", "externo"];
+
+/**
+ * As linhas somadas por grupo, só dos grupos que rodaram. A soma junta os resultados de cada pergunta e refaz as
+ * taxas e o intervalo de Wilson (`summarizeSet`); não é a média das taxas dos conjuntos.
+ */
+export function groupTotals(groups: readonly EvalCaseGroup[], sets: readonly EvaluatedSetReport[]): EvaluatedGroupTotal[] {
+  const totals: EvaluatedGroupTotal[] = [];
+  for (const kind of GROUP_ORDER) {
+    const names = new Set(groups.filter((g) => g.kind === kind).map((g) => g.name));
+    const of = sets.filter((s) => names.has(s.name));
+    if (of.length === 0) continue;
+    const results = of.flatMap((s) => s.results);
+    const valid = results.filter(isScoredResult);
+    totals.push({
+      kind,
+      label: GROUP_LABELS[kind],
+      sets: of.map((s) => s.name),
+      attempted: results.length,
+      errors: results.length - valid.length,
+      summary: summarizeSet(valid.map((r) => r.score)),
+      kindOk: rateMetric(valid.filter((r) => r.score.kindOk).length, valid.length),
+    });
+  }
+  return totals;
 }
 
 /** Executa a avaliação HTTP sobre os grupos escolhidos, espaçando chamadas e registrando falhas sem abortar. */
 export async function evaluateOverHttp(
   baseUrl: string,
   groups: readonly EvalCaseGroup[],
-  setName: EvalSetName,
+  setName: string,
   deps: HttpEvalDeps = {},
 ): Promise<HttpEvaluationReport> {
   const sleep = deps.sleep ?? defaultSleep;
@@ -533,11 +686,13 @@ export async function evaluateOverHttp(
   const allValid = all.filter(isScoredResult);
   const origins = countOrigins(allValid.map((r) => r.answer.meta?.origin));
   const models = [...new Set(sets.flatMap((s) => s.models))];
+  const baseVersions = [...new Set(sets.flatMap((s) => s.baseVersions))];
   return {
     generatedAt: new Date().toISOString(),
     url: normalizedUrl,
     set: setName,
     sets,
+    groups: groupTotals(groups, sets),
     totals: {
       questions: all.length,
       scored: allValid.length,
@@ -546,6 +701,7 @@ export async function evaluateOverHttp(
       origins,
       withoutAi: withoutAiRate(origins),
       models,
+      baseVersions,
       retries429: all.reduce((sum, r) => sum + r.retries429, 0),
     },
   };
@@ -574,15 +730,25 @@ const cell = (text: string): string => text.replace(/\|/g, "\\|");
 export function formatHttpReportMarkdown(report: HttpEvaluationReport): string {
   const { totals } = report;
   const originLine = `rule=${totals.origins.rule}, ai=${totals.origins.ai}, ai-fallback=${totals.origins["ai-fallback"]}, sem-meta=${totals.origins.unknown}`;
-  const lines = [
-    "# Avaliação por HTTP",
-    "",
+  const lines = ["# Avaliação por HTTP", ""];
+  if (report.label !== undefined) lines.push(`- Configuração: ${report.label}`);
+  lines.push(
     `- URL: \`${report.url}\``,
     `- Data: ${report.generatedAt}`,
     `- Conjunto: \`${report.set}\` (${totals.questions} perguntas; ${totals.scored} pontuadas; ${totals.errors} erros de chamada)`,
     `- Latência: p50=${totals.latency.p50Ms} ms, p95=${totals.latency.p95Ms} ms (mín ${totals.latency.minMs} ms, máx ${totals.latency.maxMs} ms)`,
     `- Origem (\`meta.origin\`): ${originLine}`,
-  ];
+  );
+  if (totals.baseVersions.length === 0) {
+    lines.push("- Versão da base: não informada nas respostas (`meta.baseVersion`)");
+  } else {
+    lines.push(`- Versão da base: ${totals.baseVersions.map((v) => `\`${v}\``).join(", ")}`);
+  }
+  if (totals.baseVersions.length > 1) {
+    lines.push(
+      `- **Aviso: base mista.** As respostas vieram de ${totals.baseVersions.length} versões da base: a API mudou de documentos durante a medição, e as taxas misturam as versões.`,
+    );
+  }
   if (totals.withoutAi !== null) {
     lines.push(`- Fração sem IA: ${formatRate(totals.withoutAi)}`);
   }
@@ -601,6 +767,22 @@ export function formatHttpReportMarkdown(report: HttpEvaluationReport): string {
     lines.push(
       `| ${cell(set.label)} | ${formatRate(answered)} | ${formatRate(abstained)} | ${formatRate(refused)} | ${formatRate(citation)} | ${formatRate(invented)} | ${set.errors} | ${set.latency.p50Ms} | ${set.latency.p95Ms} |`,
     );
+  }
+
+  if (report.groups.length > 0) {
+    lines.push(
+      "",
+      "## Totais por grupo",
+      "",
+      "| grupo | conjuntos | acertos | tipo certo | respondíveis | abstenção | recusa | citação | regra inventada | erros |",
+      "|---|---|---|---|---|---|---|---|---|---|",
+    );
+    for (const group of report.groups) {
+      const { overall, answered, abstained, refused, citation, invented } = group.summary;
+      lines.push(
+        `| ${cell(group.label)} | ${cell(group.sets.join(", "))} | ${formatRate(overall)} | ${formatRate(group.kindOk)} | ${formatRate(answered)} | ${formatRate(abstained)} | ${formatRate(refused)} | ${formatRate(citation)} | ${formatRate(invented)} | ${group.errors} |`,
+      );
+    }
   }
 
   const failures = report.sets.flatMap((s) =>
@@ -643,7 +825,9 @@ export function usageText(): string {
     "",
     "Opções:",
     `  --url <url>          URL base da API (padrão: ${DEFAULT_URL})`,
-    `  --set <nome>         Conjunto: ${VALID_SETS.join("|")} (padrão: todos)`,
+    `  --set <nome>         Conjunto: ${VALID_SETS.join("|")} (padrão: todos; com --file e sem --set, só o externo)`,
+    "  --file <json>        Conjunto externo no esquema do kit (id, data_referencia, pergunta, acao, fonte, item)",
+    "  --label <texto>      Configuração da API medida (modelo, prazo...), gravada no JSON e no Markdown",
     "  --out <caminho>      Pasta ou arquivo base para gravar JSON e Markdown (padrão: temp fora do repo)",
     `  --delay-ms <ms>      Intervalo entre perguntas em ms (padrão: ${DEFAULT_DELAY_MS})`,
     "  --rpm <n>            Calcula --delay-ms para n perguntas/minuto (0 desliga o intervalo)",
@@ -662,13 +846,19 @@ export async function runEvaluationCli(
     console.log(usageText());
     return { help: true };
   }
-  const groups = selectEvalSets(opts.set);
-  const report = await evaluateOverHttp(opts.url, groups, opts.set, {
+  const groups: EvalCaseGroup[] = opts.file !== undefined && !opts.setGiven ? [] : selectEvalSets(opts.set);
+  let setName: string = opts.set;
+  if (opts.file !== undefined) {
+    groups.push(await loadExternalSet(opts.file));
+    setName = opts.setGiven ? `${opts.set}+externo` : "externo";
+  }
+  const evaluated = await evaluateOverHttp(opts.url, groups, setName, {
     ...deps,
     delayMs: deps.delayMs ?? opts.delayMs,
     maxRetries: deps.maxRetries ?? opts.maxRetries,
     timeoutMs: deps.timeoutMs ?? opts.timeoutMs,
   });
+  const report: HttpEvaluationReport = opts.label === undefined ? evaluated : { ...evaluated, label: opts.label };
   const saved = await writeEvaluationFiles(opts.out, report);
   console.log(saved.markdown);
   console.log(`\nJSON: ${saved.jsonPath}`);
