@@ -98,15 +98,18 @@ def test_comparativo_mede_json_item_acao_veredito_latencia_e_custo(tmp_path: Pat
     assert summary["model"] == "anthropic:claude-haiku-5-5"
     assert summary["cases"] == 7
     assert (summary["answered"], summary["unanswered"]) == (7, {})
-    assert summary["json_valid"] == {"hits": 7, "total": 7}
-    assert summary["item_hit"] == {"hits": 7, "total": 7}
-    assert summary["action_ok"] == {"hits": 7, "total": 7}
-    assert summary["verdict_ok"] == {"hits": 7, "total": 7}
+    for rate in ("json_valid", "item_hit", "action_ok", "verdict_ok"):
+        assert (summary[rate]["hits"], summary[rate]["total"]) == (7, 7), rate
     assert (summary["input_tokens"], summary["output_tokens"]) == (7000, 700)
     # Preço padrão do Claude Haiku 5.5: US$ 0,10 e 0,50 por milhão de tokens.
     assert summary["cost_usd"] == pytest.approx((7000 * 0.10 + 700 * 0.50) / 1_000_000)
     markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
-    assert "| anthropic:claude-haiku-5-5 | 7 | 0 | 100% (7/7) |" in markdown
+    # 7/7 com o intervalo de Wilson a 95%, igual ao placar da API (docs/TESTES.md)
+    assert "| anthropic:claude-haiku-5-5 | 7 | 0 | 100% (7/7) [64.6%–100.0%] |" in markdown
+    assert "| anthropic:claude-haiku-5-5 | polaridade | 7 | 0 | 100% (7/7) [64.6%–100.0%] |" in (
+        markdown
+    )
+    assert summary["json_valid"]["wilson"] == [pytest.approx(0.6457, abs=1e-4), 1.0]
     assert len(oracle.recorded_batches) == 7
 
 
@@ -273,8 +276,79 @@ def test_comparativo_aceita_opencode_e_deixa_custo_sem_preco_como_traco(tmp_path
     assert summary["model"] == "opencode:kimi-k3"
     assert summary["cost_usd"] is None
     markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
-    assert "| opencode:kimi-k3 | 1 |" in markdown
-    assert markdown.strip().endswith("| — |")
+    row = next(
+        line for line in markdown.splitlines() if line.startswith("| opencode:kimi-k3 | 1 |")
+    )
+    assert row.endswith("| — |")
+
+
+def test_comparativo_tabela_por_conjunto_e_configuracao_no_cabecalho(tmp_path: Path) -> None:
+    """Uma linha por conjunto e modelo, e o cabeçalho com o que muda o resultado."""
+    oracle = _oracle()
+
+    def factory(spec: ProviderSpec, env: Mapping[str, str]) -> Provider:
+        return provider(oracle, name=spec.name, model_name=spec.model)
+
+    code = bakeoff.main(
+        ["--models", "opencode:kimi-k3", "--sets", "polaridade,variantes", "--delay-ms", "0"]
+        + ["--deadline-ms", "40000", "--client-timeout-s", "35", "--max-output-tokens", "4096"]
+        + ["--label", "teste com provedor falso", "--out", str(tmp_path)],
+        env={"IA_EMBEDDINGS": "off"},
+        provider_factory=factory,
+    )
+    assert code == 0
+    report = json.loads((tmp_path / "comparativo.json").read_text(encoding="utf-8"))
+    config = report["config"]
+    base = corpus()
+    assert config["label"] == "teste com provedor falso"
+    assert config["base_version"] == base.base_version
+    assert len(config["base_version"]) == 64
+    assert config["top_k"] == 8
+    assert config["embedder"] == "IA_EMBEDDINGS desligado"
+    assert (config["deadline_ms"], config["client_timeout_s"], config["max_output_tokens"]) == (
+        40000,
+        35.0,
+        4096,
+    )
+    assert config["prompt_sha256"] == bakeoff.prompt_sha256()
+    assert re.fullmatch(r"[0-9a-f]{12}", config["prompt_sha256"])
+    # O modelo falso não manda temperatura: fica a padrão do modelo.
+    assert config["temperatures"] == {"opencode:kimi-k3": "padrão"}
+    # Na ordem do eval-dev.json, não na de --sets.
+    assert config["sets"] == ["variantes", "polaridade"]
+    by_set = report["by_set"]["opencode:kimi-k3"]
+    assert [row["set"] for row in by_set] == ["variantes", "polaridade"]
+    assert sum(row["cases"] for row in by_set) == report["summaries"][0]["cases"] == config["cases"]
+
+    markdown = (tmp_path / "comparativo.md").read_text(encoding="utf-8")
+    assert "- Configuração: teste com provedor falso" in markdown
+    assert f"- Base: `{base.base_version}`" in markdown
+    assert "- Busca: top-8, IA_EMBEDDINGS desligado" in markdown
+    assert "cliente HTTP: 35 s; teto de saída: 4096 tokens" in markdown
+    assert f"sha256 `{config['prompt_sha256']}`" in markdown
+    assert "- Temperatura: opencode:kimi-k3: padrão" in markdown
+    assert "| Modelo | Conjunto | Perguntas | Sem resposta |" in markdown
+    assert "| opencode:kimi-k3 | polaridade | 7 | 0 |" in markdown
+    assert "| opencode:kimi-k3 | variantes |" in markdown
+
+
+def test_intervalo_de_wilson_igual_ao_da_api_e_temperatura_arredondada() -> None:
+    """Wilson a 95% como no placar da API (7/7, 0/7, 0/0) e a temperatura 1e-8 da Groq como 0."""
+    full = bakeoff.Rate(7, 7).wilson
+    assert full is not None
+    assert (round(full[0] * 100, 1), full[1]) == (64.6, 1.0)
+    none = bakeoff.Rate(0, 7).wilson
+    assert none is not None
+    assert (none[0], round(none[1] * 100, 1)) == (0.0, 35.4)
+    assert bakeoff.Rate(0, 0).wilson is None
+    assert bakeoff._cell(bakeoff.Rate(0, 0)) == "—"
+    assert bakeoff._cell(bakeoff.Rate(3, 4)) == "75% (3/4) [30.1%–95.4%]"
+
+    groq = provider(RecordingFakeChatModel(messages=iter([])))
+    object.__setattr__(groq, "chat_model", type("Chat", (), {"temperature": 1e-8})())
+    assert bakeoff.temperature_of(groq) == "0"
+    object.__setattr__(groq, "chat_model", type("Chat", (), {"temperature": None})())
+    assert bakeoff.temperature_of(groq) == "padrão"
 
 
 class TruncatedChatModel(RecordingFakeChatModel):

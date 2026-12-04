@@ -116,11 +116,12 @@ uv run python scripts/measure_retrieval.py
 
 Nas 13 perguntas de H01 a H25 com item a achar (escritas sem olhar o código; H02 e H06 serviram para ajustar duas palavras-chave nos documentos), o recall@3 vai de 84,6% (BM25) para 92,3% (híbrido), e o recall@8 é de 100% (13/13) nos dois modos.
 
-Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. As taxas contam só as perguntas em que o modelo respondeu; cota, prazo e provedor fora aparecem em "Sem resposta". Quando a cota acaba, o comparativo espera ela voltar e repete a pergunta: com os 8 mil tokens por minuto da Groq, a conta dá cerca de 20 minutos por modelo no conjunto inteiro. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
+Comparativo de modelos: roda o `eval-dev.json` direto no grafo, sem a API, para cada modelo da lista. Mede JSON válido, item esperado entre os `items`, ação certa, veredito certo, latência p50 e p95, tokens e custo estimado. As taxas contam só as perguntas em que o modelo respondeu, com o intervalo de Wilson a 95% (a mesma conta do placar da API), no total de cada modelo e numa segunda tabela por conjunto; cota, prazo e provedor fora aparecem em "Sem resposta". O cabeçalho (e o `config` do JSON) registra o que muda o resultado: a versão inteira da base, o top-k e o embedder da busca, os prazos, o teto de tokens, a temperatura de cada modelo, um hash curto do prompt de sistema, a data e a configuração informada em `--label`. Quando a cota acaba, o comparativo espera ela voltar e repete a pergunta: com os 8 mil tokens por minuto da Groq, a conta dá cerca de 20 minutos por modelo no conjunto inteiro. Só roda com as chaves no ambiente; a saída (Markdown e JSON) vai para a pasta temporária do sistema.
 
 ```bash
 uv run python scripts/bakeoff.py --models "groq:openai/gpt-oss-20b,cloudflare:@cf/openai/gpt-oss-20b"
 uv run python scripts/bakeoff.py --sets heldout --prices precos.json --out /tmp/comparativo
+uv run python scripts/bakeoff.py --models "groq:qwen/qwen3-32b" --label "qwen3-32b, busca só BM25"
 ```
 
 Para medir modelos do OpenCode Go, passe `opencode:<modelo>` em `--models` com `OPENCODE_API_KEY` no ambiente. Esse provedor só vale no comparativo e é recusado em `IA_PROVIDERS`, porque os termos de uso do OpenCode Go não permitem usá-lo como backend de aplicação pública; os modelos rodam com a temperatura padrão de cada um. O cliente se identifica (`User-Agent: lina-comparativo/1.0`) e manda um `x-opencode-session` fixo por modelo, que a API do OpenCode Go exige.
