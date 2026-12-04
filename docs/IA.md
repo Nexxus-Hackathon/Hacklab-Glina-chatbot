@@ -38,8 +38,8 @@ Nada que identifique quem pergunta vai ao provedor: a pergunta e os itens candid
 
 | Ferramenta | Modelos | Para quê | Termos |
 |---|---|---|---|
-| Claude Code CLI (Anthropic, planos individuais) | Claude Opus e Sonnet | Escrever e revisar código, testes, documentos fictícios e gabaritos; revisões em várias frentes antes de cada merge | [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) |
-| Antigravity CLI (Google, com Google AI Pro) | Gemini | Correções com especificação fechada e pesquisas | [Google Terms of Service](https://policies.google.com/terms) e [termos do Antigravity](https://antigravity.google/terms) |
+| Claude Code CLI (Anthropic) | Claude Opus e Sonnet | Escrever e revisar código, testes, documentos fictícios e gabaritos; revisões em várias frentes antes de cada merge | [Consumer Terms](https://www.anthropic.com/legal/consumer-terms) |
+| Antigravity CLI (Google) | Gemini | Correções com especificação fechada e pesquisas | [Google Terms of Service](https://policies.google.com/terms) e [termos do Antigravity](https://antigravity.google/terms) |
 
 O time revisou cada mudança antes do merge. Os commits e os pull requests são do time, e quem pediu a mudança responde por ela.
 
@@ -68,7 +68,7 @@ Não achamos cláusula que impeça ceder ou licenciar esse resultado à organiza
 - **Origem:** 53 respostas por regra fechada, 9 pela IA e 57 pela reserva, porque o plano gratuito da Groq aceita 8 mil tokens por minuto e a avaliação manda uma pergunta a cada 2 segundos.
 - **Latência:** p50 de 181 ms e p95 de 822 ms.
 - **O que a IA acerta:** com as perguntas espaçadas, ela responde paráfrases que a busca por termos não alcança, como "Dá pra tirar meu dinheiro com duas semanas?" (item 7.2) e "Se o saldo cai, perco dinheiro?" (FAQ 4.1).
-- **O erro encontrado:** em uma pergunta, a IA citou um item literal com o sentido errado. Na H12, sobre qual documento vale quando se contradizem, ela citou o KYC 3.2, que fala dos documentos do cadastro. Essa pergunta virou regra fechada (item 9.1).
+- **Limite observado:** a IA pode citar um item literal com o sentido errado. Na pergunta sobre qual documento vale quando eles se contradizem (H12), ela citou o KYC 3.2, que fala dos documentos do cadastro. Esse assunto é regra fechada (item 9.1).
 
 **Comparativo de modelos:** `apps/ia/scripts/bakeoff.py` roda o conjunto de desenvolvimento (`apps/ia/data/eval-dev.json`) direto no grafo, para cada modelo. Mede JSON válido, item certo, ação certa, veredito, latência, tokens e custo.
 

@@ -18,7 +18,7 @@ import type { SecurityAlert, SecurityAlertType, SecurityEvent, SecurityEventType
  * contados, mas não saem um por linha até a janela passar: quem martela a API não enche o log.
  *
  * Com SECURITY_BLOCK=1, o IP que gerou alerta fica bloqueado por SECURITY_BLOCK_MS (padrão 600000, 10 minutos) e
- * recebe 429. Vem desligado: numa sala, a banca inteira pode sair pelo mesmo IP.
+ * recebe 429. Vem desligado: numa sala, muita gente sai pelo mesmo IP.
  *
  * Tudo em memória: reiniciar a API zera as contagens e os bloqueios.
  */

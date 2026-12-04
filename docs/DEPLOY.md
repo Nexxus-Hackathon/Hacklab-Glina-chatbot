@@ -16,7 +16,7 @@ O caminho inteiro, na ordem, para a máquina da demo. As seções seguintes expl
 |---|---|
 | IP da máquina | `<IP da máquina>` |
 | Domínio | `<domínio do time>`, ou o IP com hífens no lugar dos pontos e `.sslip.io` no fim enquanto não houver domínio (`203.0.113.10` vira `203-0-113-10.sslip.io`) |
-| `ASK_RATE_LIMIT` no `.env` | `120`. O placar do gabarito manda 32 perguntas de uma vez, e quem está na mesma rede Wi-Fi sai pelo mesmo IP e divide o mesmo limite. Com o valor do `.env.example` (32), uma pergunta no chat no mesmo minuto já faz o placar pausar no palco |
+| `ASK_RATE_LIMIT` no `.env` | `120`. O placar do gabarito manda 32 perguntas de uma vez, e quem está na mesma rede Wi-Fi sai pelo mesmo IP e divide o mesmo limite. Com o valor do `.env.example` (32), uma pergunta no chat no mesmo minuto já faz o placar pausar |
 | `DEV_ROUTES` no `.env` | `0`. Tira do ar `POST /api/dev/seed` e `POST /api/dev/reset` (respondem 404): na máquina pública, qualquer visitante poderia apagar os itens. O `docker-compose.yml` liga as rotas quando a variável falta, então ela precisa estar no `.env` |
 | `TRUST_PROXY` no `.env` | `2`: o Caddy e o nginx do front ficam na frente da API |
 | `VITE_API_MODE` no `.env` | `http`: o front pergunta à API, não ao motor de exemplo do navegador |
@@ -36,7 +36,7 @@ Instala o Docker, o Caddy e cria o usuário `deploy` no grupo `docker`. Pode rod
 
 No firewall do provedor (security group), libere só as portas 22, 80 e 443 e deixe a 8080 bloqueada. O front publica a 8080 em todas as interfaces, e as regras de iptables do Docker passam por cima do `ufw` da própria máquina: só o firewall do provedor fecha essa porta. Aberta, uma chamada direta a `http://<IP da máquina>:8080/api/ask` passa por um proxy só (o nginx), e com `TRUST_PROXY=2` quem pergunta escolhe o próprio IP no `X-Forwarded-For` e escapa do limite por IP.
 
-**2. Clonar e subir** (como `deploy`, na máquina). Repositório privado: uma chave só de leitura em Settings > Deploy keys.
+**2. Clonar e subir** (como `deploy`, na máquina). Se o repositório for privado, use uma chave só de leitura em Settings > Deploy keys.
 
 ```bash
 sudo -iu deploy
@@ -82,10 +82,10 @@ gh workflow run deploy.yml -f ref=main        # ou uma versão: git tag v1.0 && 
 
 ### Sem rede no local
 
-Se a internet do local cair, o front roda sozinho no notebook, com o motor de exemplo dentro do navegador, que também passa nas 32 perguntas do placar. Construa a imagem antes, com internet, porque o build baixa dependências:
+Se a internet cair, o front roda sozinho na máquina, com o motor de exemplo dentro do navegador, que também passa nas 32 perguntas do placar. Construa a imagem antes, com internet, porque o build baixa dependências:
 
 ```bash
-VITE_API_MODE=mock docker compose up -d --build      # com internet, antes da apresentação
+VITE_API_MODE=mock docker compose up -d --build      # com internet, antes
 docker compose up -d                                 # no local, sem rede: usa a imagem já construída
 ```
 
@@ -123,7 +123,7 @@ bash deploy/vm/deploy.sh
 
 O `.env.example` vem com `DEV_ROUTES=1`: na máquina pública, troque para `0` antes do primeiro deploy.
 
-Repositório privado: crie uma chave de deploy só de leitura (Settings > Deploy keys) e clone por SSH.
+Se o repositório for privado, crie uma chave de deploy só de leitura (Settings > Deploy keys) e clone por SSH.
 
 ## 2. Domínio e HTTPS
 
@@ -208,4 +208,4 @@ Depois abra o link no celular, pelo 4G: é o teste que pega DNS, certificado e f
 
 ## O que fica fora do repositório
 
-Senhas, o `.env` da máquina, quem tem acesso, os registros de DNS e o que fazer se o provedor cair. Quem tem acesso fica anotado em `interno/<evento>/notas.md`; senhas e chaves, num gerenciador de senhas que pelo menos duas pessoas do time alcancem.
+Senhas, o `.env` da máquina, quem tem acesso, os registros de DNS e o que fazer se o provedor cair. Quem tem acesso fica anotado no material do time; senhas e chaves, num gerenciador de senhas que pelo menos duas pessoas do time alcancem.
