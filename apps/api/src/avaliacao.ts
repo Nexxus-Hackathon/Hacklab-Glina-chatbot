@@ -15,12 +15,12 @@ import {
   scoreCase,
   summarizeSet,
 } from "@app/contract";
-import type { Answer, AnswerKind, AnswerOrigin, ApiError, CaseScore, GabaritoCase, RateMetric, SetSummary } from "@app/contract";
+import type { Answer, AnswerKind, AnswerMeta, AnswerOrigin, ApiError, CaseScore, GabaritoCase, RateMetric, SetSummary } from "@app/contract";
 
 /**
  * AVALIAÇÃO POR HTTP. Envia os conjuntos de perguntas para uma API no ar (`POST /api/ask`),
- * respeitando o limite por minuto, medindo latência (p50/p95), `meta.origin` e `meta.baseVersion`,
- * e grava os resultados em JSON e Markdown fora do repositório por padrão. Aceita também um
+ * respeitando o limite por minuto, medindo latência (p50/p95), `meta.origin` (com o motivo da
+ * reserva, `meta.fallback`) e `meta.baseVersion`, e grava os resultados em JSON e Markdown fora do repositório por padrão. Aceita também um
  * conjunto externo no esquema do kit (`--file`), lido do disco e nunca copiado para o repositório.
  */
 
@@ -68,6 +68,9 @@ export interface OriginCounts {
   unknown: number;
 }
 
+/** As respostas `ai-fallback` por motivo (`meta.fallback`); "sem-motivo" quando a API não diz. */
+export type FallbackCounts = Record<string, number>;
+
 export interface EvaluatedCaseResult {
   caseId: string;
   case: GabaritoCase;
@@ -87,6 +90,7 @@ export interface EvaluatedSetReport {
   summary: SetSummary;
   latency: LatencyStats;
   origins: OriginCounts;
+  fallbacks: FallbackCounts;
   withoutAi: RateMetric | null;
   models: string[];
   /** As versões da base (`meta.baseVersion`) que vieram nas respostas; mais de uma é base mista. */
@@ -122,6 +126,7 @@ export interface HttpEvaluationReport {
     errors: number;
     latency: LatencyStats;
     origins: OriginCounts;
+    fallbacks: FallbackCounts;
     withoutAi: RateMetric | null;
     models: string[];
     baseVersions: string[];
@@ -458,6 +463,17 @@ export function countOrigins(origins: readonly (AnswerOrigin | undefined)[]): Or
   return counts;
 }
 
+/** Conta as respostas `ai-fallback` pelo motivo (`meta.fallback`), em ordem alfabética. */
+export function countFallbacks(metas: readonly (AnswerMeta | undefined)[]): FallbackCounts {
+  const counts: FallbackCounts = {};
+  for (const meta of metas) {
+    if (meta?.origin !== "ai-fallback") continue;
+    const reason = meta.fallback ?? "sem-motivo";
+    counts[reason] = (counts[reason] ?? 0) + 1;
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+}
+
 /** Fração respondida sem IA (`rule`) entre as respostas que trouxeram `meta.origin`. */
 export function withoutAiRate(counts: OriginCounts): RateMetric | null {
   const known = counts.rule + counts.ai + counts["ai-fallback"];
@@ -576,6 +592,7 @@ const distinct = (values: readonly (string | undefined)[]): string[] => [...new 
 function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): EvaluatedSetReport {
   const valid = results.filter(isScoredResult);
   const origins = countOrigins(valid.map((r) => r.answer.meta?.origin));
+  const fallbacks = countFallbacks(valid.map((r) => r.answer.meta));
   const models = distinct(valid.map((r) => r.answer.meta?.model));
   return {
     name: group.name,
@@ -586,6 +603,7 @@ function summarizeGroup(group: EvalCaseGroup, results: EvaluatedCaseResult[]): E
     summary: summarizeSet(valid.map((r) => r.score)),
     latency: latencyStats(valid.map((r) => r.latencyMs)),
     origins,
+    fallbacks,
     withoutAi: withoutAiRate(origins),
     models,
     baseVersions: distinct(valid.map((r) => r.answer.meta?.baseVersion)),
@@ -685,6 +703,7 @@ export async function evaluateOverHttp(
   const all = sets.flatMap((s) => s.results);
   const allValid = all.filter(isScoredResult);
   const origins = countOrigins(allValid.map((r) => r.answer.meta?.origin));
+  const fallbacks = countFallbacks(allValid.map((r) => r.answer.meta));
   const models = [...new Set(sets.flatMap((s) => s.models))];
   const baseVersions = [...new Set(sets.flatMap((s) => s.baseVersions))];
   return {
@@ -699,6 +718,7 @@ export async function evaluateOverHttp(
       errors: all.length - allValid.length,
       latency: latencyStats(allValid.map((r) => r.latencyMs)),
       origins,
+      fallbacks,
       withoutAi: withoutAiRate(origins),
       models,
       baseVersions,
@@ -739,6 +759,10 @@ export function formatHttpReportMarkdown(report: HttpEvaluationReport): string {
     `- Latência: p50=${totals.latency.p50Ms} ms, p95=${totals.latency.p95Ms} ms (mín ${totals.latency.minMs} ms, máx ${totals.latency.maxMs} ms)`,
     `- Origem (\`meta.origin\`): ${originLine}`,
   );
+  const fallbackLine = Object.entries(totals.fallbacks)
+    .map(([reason, count]) => `${reason}=${count}`)
+    .join(", ");
+  if (fallbackLine) lines.push(`- Reserva da IA por motivo (\`meta.fallback\`): ${fallbackLine}`);
   if (totals.baseVersions.length === 0) {
     lines.push("- Versão da base: não informada nas respostas (`meta.baseVersion`)");
   } else {

@@ -19,7 +19,7 @@ from tests.helpers import (
 )
 
 from lina_ia.app import UnderstandService, create_app
-from lina_ia.providers import ProviderChain
+from lina_ia.providers import DEFAULT_LIMITS, ProviderChain
 from lina_ia.retrieval import HybridRetriever
 
 REFERENCE_DATE = "2026-12-03"
@@ -290,6 +290,64 @@ def test_prazo_estourado_devolve_timeout_rapido() -> None:
     elapsed = time.monotonic() - started
     assert response.json() == {"status": "failed", "reason": "timeout"}
     assert elapsed < 0.4
+
+
+def test_cota_de_tokens_esgotada_devolve_quota_na_hora_sem_chamar_o_modelo() -> None:
+    """Orçamento padrão da Anthropic (50.000 tokens por minuto) e ~3.200 tokens de entrada por
+    pergunta, como medido: no mesmo minuto, a partir da 16ª pergunta o serviço responde
+    failed/quota na hora, sem chamar o modelo e sem esperar o prazo."""
+    replies = [ai(_not_yet_14(), input_tokens=3232) for _ in range(30)]
+    model = RecordingFakeChatModel(messages=iter(replies))
+    client = TestClient(create_app(service([provider(model, limits=DEFAULT_LIMITS["anthropic"])])))
+    statuses: list[str] = []
+    for _ in range(30):
+        started = time.monotonic()
+        body = client.post("/v1/understand", json=_payload(deadlineMs=4000)).json()
+        if body["status"] == "failed":
+            assert body == {"status": "failed", "reason": "quota"}
+            assert time.monotonic() - started < 1.0, "sem cota não espera o prazo"
+        statuses.append(body["status"])
+    assert statuses == ["ok"] * 15 + ["failed"] * 15
+    assert len(model.recorded_batches) == 15
+
+
+def test_cadeia_de_dois_primeiro_sem_orcamento_o_segundo_responde_no_prazo() -> None:
+    """Cadeia da demo (Groq e depois Anthropic, orçamentos padrão): a Groq (8.000 tokens por
+    minuto) dá conta de 2 perguntas de ~3.200 tokens; da 3ª em diante ela é pulada sem chamada
+    ("budget" em meta.tried) e a Anthropic responde, dentro do prazo. Só com as duas sem cota o
+    serviço devolve failed/quota."""
+    first = RecordingFakeChatModel(
+        messages=iter([ai(_not_yet_14(), input_tokens=3232) for _ in range(30)])
+    )
+    second = RecordingFakeChatModel(
+        messages=iter([ai(_not_yet_14(), input_tokens=3232) for _ in range(30)])
+    )
+    client = TestClient(
+        create_app(
+            service(
+                [
+                    provider(first, name="groq", limits=DEFAULT_LIMITS["groq"]),
+                    provider(second, name="anthropic", limits=DEFAULT_LIMITS["anthropic"]),
+                ]
+            )
+        )
+    )
+    answered_by: list[str] = []
+    for _ in range(17):
+        started = time.monotonic()
+        body = client.post("/v1/understand", json=_payload(deadlineMs=4000)).json()
+        assert time.monotonic() - started < 1.0
+        assert body["status"] == "ok"
+        answered_by.append(body["meta"]["provider"])
+        if body["meta"]["provider"] == "anthropic":
+            assert body["meta"]["tried"][0] == {"name": "groq:fake-model", "status": "budget"}
+    assert answered_by == ["groq"] * 2 + ["anthropic"] * 15
+    assert len(first.recorded_batches) == 2
+    assert len(second.recorded_batches) == 15
+    started = time.monotonic()
+    body = client.post("/v1/understand", json=_payload(deadlineMs=4000)).json()
+    assert body == {"status": "failed", "reason": "quota"}
+    assert time.monotonic() - started < 1.0
 
 
 def test_sem_provedor_configurado_devolve_all_providers_failed(
