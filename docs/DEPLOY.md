@@ -76,7 +76,8 @@ Depois abra o link no celular, pelo 4G, e rode o placar uma vez: 32/32 sem pausa
 gh secret set DEPLOY_HOST -b "[PREENCHER: IP da máquina]"
 gh secret set DEPLOY_USER -b deploy
 gh secret set DEPLOY_SSH_KEY < deploy_key
-gh workflow run deploy.yml -f branch=main     # opcional: gh variable set AUTO_DEPLOY -b true
+gh secret set DEPLOY_KNOWN_HOSTS < known_hosts
+gh workflow run deploy.yml -f ref=main        # ou uma versão: git tag v1.0 && git push origin v1.0
 ```
 
 ### Sem rede no local
@@ -146,17 +147,26 @@ O script atualiza o repositório, reconstrói, sobe, espera `GET /api/health` re
 
 ## 4. Publicar pelo GitHub (opcional)
 
-O workflow `.github/workflows/deploy.yml` entra na máquina por SSH e roda o mesmo script.
+O workflow `.github/workflows/deploy.yml` entra na máquina por SSH e roda o mesmo script. Três jeitos de disparar:
 
-Gere um par de chaves só para isso e autorize a pública na máquina:
+- **Tag `v*`:** `git tag v1.0 && git push origin v1.0` sobe exatamente aquele commit. É o jeito de publicar uma versão fechada: depois dela, merge na `main` não muda a demo.
+- **Manual:** Actions > Deploy > Run workflow (ou `gh workflow run deploy.yml -f ref=main`), com o nome da branch ou da tag.
+- **A cada push na `main`:** só com a variável `AUTO_DEPLOY` igual a `true`. Sem ela, merge não publica.
+
+A chave do GitHub só consegue rodar o deploy. O usuário `deploy` está no grupo `docker`, que equivale a root na máquina; por isso a chave entra no `authorized_keys` com um comando forçado, `deploy/vm/ci-deploy.sh`, que aceita só um nome de branch ou de tag e chama o `deploy.sh`. Gere um par só para isso e autorize a pública com o comando forçado:
 
 ```bash
 ssh-keygen -t ed25519 -f deploy_key -N "" -C "github-actions-deploy"
-# O usuário deploy não tem senha, então o ssh-copy-id não entra: quem tem sudo acrescenta a chave.
-ssh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina] 'sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh &&
+# O usuário deploy não tem senha, então o ssh-copy-id não entra: quem tem sudo acrescenta a linha.
+{ printf 'command="bash /home/deploy/app/deploy/vm/ci-deploy.sh",restrict '; cat deploy_key.pub; } |
+  ssh [PREENCHER: usuário com sudo]@[PREENCHER: IP da máquina] 'sudo install -d -m 700 -o deploy -g deploy /home/deploy/.ssh &&
   sudo tee -a /home/deploy/.ssh/authorized_keys >/dev/null &&
-  sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys' < deploy_key.pub
+  sudo chown deploy:deploy /home/deploy/.ssh/authorized_keys && sudo chmod 600 /home/deploy/.ssh/authorized_keys'
+# A chave pública da própria máquina, para o workflow recusar outra no lugar dela.
+ssh-keyscan -t ed25519 [PREENCHER: IP da máquina] > known_hosts
 ```
+
+Confira a impressão digital de `known_hosts` (`ssh-keygen -lf known_hosts`) com a que a máquina mostra (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, nela).
 
 Em Settings > Secrets and variables > Actions:
 
@@ -165,13 +175,11 @@ Em Settings > Secrets and variables > Actions:
 | Secret | `DEPLOY_HOST` | IP ou domínio da máquina |
 | Secret | `DEPLOY_USER` | `deploy` |
 | Secret | `DEPLOY_SSH_KEY` | o conteúdo de `deploy_key` (a chave privada) |
-| Secret | `DEPLOY_PORT` | só se o SSH não estiver na porta 22 |
-| Variable | `DEPLOY_DIR` | pasta do repositório na máquina, a partir da pasta do usuário. Padrão: `app` |
-| Variable | `AUTO_DEPLOY` | `true` para publicar a cada push na `main`. Sem ela, só manual |
+| Secret | `DEPLOY_KNOWN_HOSTS` | o conteúdo de `known_hosts` |
+| Secret | `DEPLOY_PORT` | só se o SSH não estiver na porta 22 (aí o `known_hosts` traz `[IP]:porta`) |
+| Variable | `AUTO_DEPLOY` | `true` para publicar a cada push na `main`. Sem ela, só tag e manual |
 
-Apague o arquivo `deploy_key` da sua máquina depois de colar no GitHub.
-
-Uso manual: Actions > Deploy > Run workflow, escolhendo a branch.
+Apague `deploy_key` da sua máquina depois de colar no GitHub.
 
 ## 5. Conferir
 
