@@ -1,12 +1,13 @@
 import { IA_OPERAND_NAMES } from "../ia";
 import type { IaEvidence, IaOperandName, IaUnderstandResponseOk } from "../ia";
 import type { Answer } from "../types";
-import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, viaFaqNote } from "./answer";
+import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, searchTextOf, viaFaqNote } from "./answer";
 import type { DayReply, ExplainReason, Prepared } from "./answer";
 import { locateInForce, refOf } from "./corpus";
 import type { Located } from "./corpus";
 import { operandValue, spanInQuestion } from "./operands";
 import { feeItem, parseQuotaQuestion } from "./quota";
+import { namesCharge } from "./subject";
 
 /**
  * CONFERIR A IA E MONTAR A RESPOSTA. A IA só diz o que entendeu: os itens, se a base cobre, o veredito e os números
@@ -19,7 +20,10 @@ import { feeItem, parseQuotaQuestion } from "./quota";
  *   devolveu (`retrieval`), ou a pergunta da FAQ aponta para item que não vale;
  * - um número não tem trecho, o trecho não está na pergunta ou não se lê como aquele número;
  * - o veredito não bate com a conta do código (dias ou cotas);
- * - a IA diz que há conflito em itens que a base não marca como divergentes.
+ * - a IA diz que há conflito em itens que a base não marca como divergentes;
+ * - a pergunta é de cobrança e o item escolhido não nomeia o assunto dela (`namesCharge`, em subject.ts).
+ *
+ * Em pergunta de cobrança, citação extra que não nomeia nada do assunto sai da resposta.
  */
 
 export type Finished =
@@ -68,6 +72,10 @@ export function checkOperands(question: string, understood: IaUnderstandResponse
   if (operands.days !== undefined && operands.days > MAX_OPERAND_DAYS) return `operand days = ${operands.days} is out of range (at most ${MAX_OPERAND_DAYS}).`;
   return undefined;
 }
+
+/** O motivo da recusa quando o item não nomeia o que se cobra. Sem radicais da busca e sem sugerir "não coberto". */
+export const CHARGE_FEEDBACK =
+  "the question asks about a charge, and the chosen item does not name what is charged. Choose the item that names it.";
 
 /** A pergunta da FAQ vira o item oficial que ela aponta, se ele vale na data. */
 function official(prepared: Prepared, item: Located): Located | undefined {
@@ -131,6 +139,9 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
     return done(answer, "quota");
   }
 
+  const asked = searchTextOf(prepared);
+  if (!namesCharge(asked, [first, main])) return reject(CHARGE_FEEDBACK);
+
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {
     day = operandDaysReply(ctx, main, operands.days, prepared.question);
@@ -141,7 +152,7 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
 
   const extra = rest
     .map((item) => official(prepared, item))
-    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined);
+    .filter((item): item is Located => item !== undefined && item.clause.divergent === undefined && namesCharge(asked, [item]));
   const viaFaq = viaFaqNote(first);
   return done(itemAnswer(ctx, base, main, day ? { day, viaFaq, extra } : { viaFaq, extra }), "match");
 }

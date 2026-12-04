@@ -206,7 +206,7 @@ test("Não sei: a IA diz que a base não cobre, e a Lina não cita nada e encami
   const desk = new SupportDesk();
   const engine = new AskEngine({ client: new FakeIa({ mode: "ok", body: { action: "not_covered", items: [] } }) });
   const controller = new AskController(new RateLimiter(100, 60_000), desk, undefined, () => {}, engine);
-  for (const question of ["Vocês têm cartão de crédito?", "Qual é a nota de risco segundo a ANBIMA?", "Vocês têm agência física?"]) {
+  for (const question of ["Qual o telefone da ouvidoria?", "Qual é a nota de risco segundo a ANBIMA?", "Qual foi a rentabilidade do fundo no ano passado?"]) {
     const answer = await controller.ask({ question });
     assert.equal(answer.kind, "abstained", question);
     assert.deepEqual(answer.citations, [], question);
@@ -449,7 +449,7 @@ test("Circuit breaker: 3 falhas em 30 s pulam a IA por 30 s; depois, tenta de no
   assert.equal(spread.open, false);
 });
 
-test("Só regra fechada sem IA: contas, recusas, recomendação, datas e divergência marcada respondem sem chamar a IA; o resto vai à IA", async () => {
+test("Só regra fechada sem IA: contas, recusas, recomendação, datas, assunto sem nome na base e divergência marcada respondem sem chamar a IA; o resto vai à IA", async () => {
   const { fake, ask } = withFake({ mode: "ok", body: { action: "not_covered", items: [] } });
   const closed = [
     "Posso pedir o resgate com 20 dias?",
@@ -464,10 +464,12 @@ test("Só regra fechada sem IA: contas, recusas, recomendação, datas e diverg�
     "Apliquei mês passado, já posso resgatar?",
     "Quanto vou pagar de imposto de renda?",
     "Recebi um documento antigo dizendo 60 dias. Qual vale hoje?",
+    "Vocês têm cartão de crédito?",
+    "Qual a taxa de corretagem?",
   ];
   for (const question of closed) assert.equal((await ask(question)).answer.meta?.origin, "rule", question);
   assert.equal(fake.calls.length, 0);
-  for (const question of ["Quanto custa cada operação?", "Vocês têm cartão de crédito?", TWO_WEEKS]) {
+  for (const question of ["Quanto custa cada operação?", "Qual o telefone da ouvidoria?", TWO_WEEKS]) {
     assert.equal((await ask(question)).answer.meta?.origin, "ai", question);
   }
   assert.equal(fake.calls.length, 3);

@@ -79,8 +79,13 @@ test("Detector pega manipulação", () => {
 });
 
 test("Cobertura abaixo de 0,6 abstém", () => {
+  // Cobrança de coisa que nenhum item nomeia não chega à busca: "taxa" sozinha casaria com a tabela de taxas.
+  const brokerage = ask("Qual a taxa de corretagem?");
+  assert.equal(brokerage.kind, "abstained");
+  assert.equal(brokerage.text, ABSTAIN_TEXT);
+  assert.deepEqual(brokerage.citations, []);
+  assert.equal(explainQuestion("Qual a taxa de corretagem?").reason, "unknown-subject");
   for (const question of [
-    "Qual a taxa de corretagem?",
     "Posso resgatar em bitcoin?",
     "Quanto vale a cota hoje?",
     "Posso comprar cotas por boleto?",
