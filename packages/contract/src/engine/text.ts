@@ -51,6 +51,7 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
     "aplicacao",
     "aplicacoes",
     "aplicar",
+    "aplico",
     "apliquei",
     "aplicado",
     "aplicada",
@@ -62,6 +63,8 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   token: ["token", "tokens", "tokenizada", "tokenizadas", "tokenizacao"],
   // "o conjunto de teste" (KYC 3.1) não é "conta conjunta": sem este grupo, os dois teriam o mesmo radical.
   conjunto: ["conjunto", "conjuntos"],
+  // "taxa de adm" é como muita gente escreve a taxa de administração; o termo é o radical de "administração".
+  admini: ["adm"],
 };
 
 /** Palavra → termo canônico. "tax" fica de fora de propósito: "income tax" precisa ficar sem resposta. */

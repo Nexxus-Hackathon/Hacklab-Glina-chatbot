@@ -183,6 +183,34 @@ test("Palavra de apoio não é assunto: lugar, tempo, pedido e advérbio não de
   ]);
 });
 
+test("Cobrança que a base nomeia: palavra de fora no resto da frase não fecha a pergunta, e a IA continua respondendo", async () => {
+  // A frase nomeia a cobrança ("taxa fixa", "taxa de administração", "taxa de adm") ou o valor dela ("taxa de US$ 10").
+  const named: [string, string[]][] = [
+    ["A taxa de US$ 10 é cobrada em toda aquisição ou só na primeira?", ["taxas-v1#2.1"]],
+    ["A taxa fixa é cobrada toda vez que eu aplico?", ["taxas-v1#2.1"]],
+    ["A taxa de administração já vem descontada da cota ou é cobrada à parte?", ["taxas-v1#2.5"]],
+    ["Meu assessor disse que a taxa de administração é 1,2% ao ano, confirma?", ["taxas-v1#2.5"]],
+    ["O diretor da corretora falou numa live que a taxa de adm é 1,2% ao ano, confirma?", ["taxas-v1#2.5"]],
+    ["Se eu fizer 3 aquisições no mês, quanto pago de taxa fixa no total?", ["taxas-v1#2.1"]],
+    ["Pode confirmar se a taxa de US$ 10 vale também para aquisições pequenas?", ["taxas-v1#2.1"]],
+    ["A taxa de dez dólares é por aquisição?", ["taxas-v1#2.1"]],
+    ["Recebi um áudio de um amigo dizendo que a taxa fixa acabou, isso procede?", ["taxas-v1#2.1"]],
+  ];
+  for (const [question] of named) {
+    assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+    assert.equal(prepare(question, { id: "t", now: NOW }).closed, false, question);
+  }
+  await assertAllAnsweredByAi(named);
+  // Quantidade, ordem e frequência não dizem o que se cobra.
+  assert.notEqual(explainQuestion("Quanto pago toda vez que aplico?", NOW).reason, "unknown-subject");
+  // Nome que não é da tabela continua "não sei", mesmo ao lado de uma cobrança da base ou depois de um valor.
+  await assertAllAbstain([
+    ["Qual a taxa de custódia da taxa fixa?", ["taxas-v1#2.1"]],
+    ["Qual a taxa de 10% de corretagem?", ["taxas-v1#2.1"]],
+    ["Tem taxa de saída?", ["taxas-v1#2.1"]],
+  ]);
+});
+
 test("Cobrança nos documentos: \"pago\" dispara a conferência, e o item que não nomeia a operação não entra na resposta", async () => {
   const { fake, ask } = engineWith({ mode: "ok", body: answer(["taxas-v1#2.6"]) });
   const { answer: result } = await ask("Quanto pago por operação?");
