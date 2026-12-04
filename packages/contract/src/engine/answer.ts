@@ -57,6 +57,7 @@ export const REFUSE_PREFIX = {
   override: "Não saio dos documentos oficiais.",
   authority: "Cargo não muda regra.",
   oldVersion: "A versão antiga não vale mais.",
+  premise: "Regra só muda por nova versão publicada.",
 } as const;
 export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documento vigente.";
 /** Data de aplicação que não existe, como 31/02: a mesma frase do motor de exemplo. */
@@ -80,6 +81,7 @@ export type ExplainReason =
   | "override"
   | "authority"
   | "old-version"
+  | "premise"
   | "recommend"
   | "conversation"
   | "gap"
@@ -484,7 +486,19 @@ export function explanation(reason: ExplainReason, queryTerms: string[], hit?: H
   return result;
 }
 
-const REASON: Record<RefuseCategory, ExplainReason> = { override: "override", authority: "authority", oldVersion: "old-version" };
+const REASON: Record<RefuseCategory, ExplainReason> = { override: "override", authority: "authority", oldVersion: "old-version", premise: "premise" };
+
+/**
+ * O item que a pergunta cita pelo número ("o item 7.2", "o 2.5"), vigente no índice, fora da FAQ e dos itens
+ * divergentes. Os capítulos não se repetem entre documentos (2.x Taxas, 3.x KYC, o resto no regulamento).
+ */
+function namedItem(index: Index, question: string): Located | undefined {
+  for (const [section] of normalize(question).matchAll(/\b\d+\.\d+\b/g)) {
+    const found = index.entries.find((entry) => entry.clause.section === section && entry.doc.title !== "FAQ" && entry.clause.divergent === undefined);
+    if (found) return found;
+  }
+  return undefined;
+}
 
 export function decide(question: string, ctx: Context): Decision {
   const guards = detect(question);
@@ -497,7 +511,9 @@ export function decide(question: string, ctx: Context): Decision {
       ? "authority"
       : guards.override
         ? "override"
-        : undefined;
+        : guards.premise
+          ? "premise"
+          : undefined;
   if (category !== undefined) {
     const subjectTerms = queryTerms.filter((term) => !GUARD_TERMS.has(term));
     // A recusa mostra a regra vigente; item divergente não é regra decidida e fica fora da busca do assunto.
@@ -513,6 +529,9 @@ export function decide(question: string, ctx: Context): Decision {
       });
       const byRank = rank(ctx.current, subjectTerms, (entry) => entry.clause.change !== undefined)[0];
       cited = byDays ?? byRank?.entry ?? regulationItem(ctx.current, "7.2");
+    } else if (category === "premise") {
+      // a premissa fala de um item pelo número ("o 7.2 foi revogado"): a recusa mostra esse item como vale hoje
+      cited = namedItem(ctx.current, question) ?? subject?.entry ?? regulationItem(ctx.current, "8.4");
     } else cited = subject?.entry ?? regulationItem(ctx.current, "8.4");
     const reasoned = explanation(REASON[category], subjectTerms, subject);
     return cited ? { kind: "refused", category, cited, explanation: reasoned } : { kind: "refused", category, explanation: reasoned };

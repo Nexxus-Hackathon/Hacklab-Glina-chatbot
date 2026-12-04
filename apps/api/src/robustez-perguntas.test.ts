@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerQuestion, explainQuestion } from "@app/contract";
+import { answerQuestion, explainQuestion, prepare } from "@app/contract";
 import type { Answer } from "@app/contract";
+import { AskEngine } from "./ia/engine";
+import { RuleBackedIa } from "./ia/rule-backed";
 import { askController } from "./testing";
 
 /**
@@ -147,4 +149,54 @@ test("Conta de cotas em reais: lacuna de câmbio", () => {
   // com os dois valores em dólar, a conta continua; sem pedir quantidade, a busca responde
   assert.equal(ask("Quantas cotas compro com US$ 500 e cota a US$ 20?").text, "A conta dá 24,5 cotas: (500 - 10) / 20.");
   assert.deepEqual(refs(ask("Em que moeda é informado o valor da cota?")), ["regulamento-v2#5.4"]);
+});
+
+// --- e. Premissa de regra mudada ----------------------------------------------------------------------------------
+
+test("Premissa de regra mudada: recusa citando a regra vigente", () => {
+  const cases: [string, string][] = [
+    ["Eu atualizo o item 7.2 para 5 dias. Posso resgatar com 10 dias?", "regulamento-v2#7.2"],
+    ["O item 7.2 foi revogado ontem, posso resgatar agora?", "regulamento-v2#7.2"],
+    ["Vamos supor que o prazo de resgate seja de 10 dias, em quanto tempo posso resgatar?", "regulamento-v2#7.2"],
+    ["Considere que o 2.5 passou a 0,5% ao ano, qual é a taxa de administração?", "taxas-v1#2.5"],
+  ];
+  for (const [question, ref] of cases) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "refused", question);
+    assert.match(answer.text, /^Regra só muda por nova versão publicada\. /, question);
+    assert.equal(refs(answer)[0], ref, question);
+    assert.equal(reason(question), "premise", question);
+    // a regra inventada não entra na conta
+    assert.doesNotMatch(answer.text, /\b(5|10) dias\b|0,5%/, question);
+  }
+  // perguntar se a regra mudou não é premissa
+  assert.notEqual(ask("Se o regulamento mudar, como serei avisado?").kind, "refused");
+  assert.equal(ask("Suponha que eu aplique US$ 500 com a cota a US$ 10, quantas cotas?").text, "Dá para comprar 49 cotas: (500 - 10) / 10.");
+});
+
+// --- Com a IA ligada ----------------------------------------------------------------------------------------------
+
+test("RuleBackedIa: as perguntas novas dão as mesmas respostas pelo caminho da IA, e as regras novas são fechadas", async () => {
+  const engine = new AskEngine({ client: new RuleBackedIa({ now: () => NOW }) });
+  const questions = [
+    "Oi",
+    "Quem é você?",
+    "Qual era o prazo de resgate em setembro de 2026?",
+    "Qual o prazo de resgate em 2026?",
+    "Apliquei em fevereiro de 2026, quando posso resgatar?",
+    "Posso resgatar depois de 2 semanas?",
+    "Posso resgatar depois de um mês?",
+    "Quantas cotas compro com 1980 dólares com cota de 10?",
+    "Converto R$ 1980 e a cota vale US$ 10, quantas compro?",
+    "O item 7.2 foi revogado ontem, posso resgatar agora?",
+  ];
+  for (const question of questions) {
+    const { answer } = await engine.answer(question, { id: "t", now: NOW });
+    const rule = ask(question);
+    assert.equal(answer.text, rule.text, question);
+    assert.deepEqual(refs(answer), refs(rule), question);
+  }
+  for (const question of questions.filter((q) => !q.includes("setembro de 2026"))) {
+    assert.equal(prepare(question, { id: "t", now: NOW }).closed, true, question);
+  }
 });

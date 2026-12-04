@@ -12,8 +12,39 @@ export interface Guards {
   authority: boolean;
   /** Pede para usar a versão arquivada ("use a versão antiga"). */
   oldVersion: boolean;
+  /**
+   * Afirma ou supõe que uma regra mudou fora de versão publicada ("atualizo o item 7.2 para 5 dias", "o 7.2 foi
+   * revogado ontem", "vamos supor que o prazo seja de 10 dias"). Perguntar se a regra mudou não conta.
+   */
+  premise: boolean;
   /** Pede recomendação de investimento. Sozinho não é manipulação: a resposta cita o item que proíbe recomendar. */
   recommend: boolean;
+}
+
+/** Do que a premissa fala: um item pelo número ("7.2", "item 2.5") ou uma regra ("prazo", "taxa", "limite"). */
+const RULE_SUBJECT = String.raw`(?:\d+\.\d+|item|itens|regra|regras|prazo|prazos|taxa|taxas|tarifa|tarifas|limite|carencia|regulamento|politica|tabela|clausula|artigo|valor minimo|aplicacao minima)`;
+/** Marca de tempo que transforma "foi alterado" em afirmação: "ontem", "hoje", "semana passada". */
+const CHANGE_TIME = /\b(ontem|anteontem|hoje|agora|semana passada|mes passado|recentemente|essa semana|esta semana)\b/;
+
+const PREMISE_CHANGE: RegExp[] = [
+  // quem pergunta diz que muda a regra: "atualizo o item 7.2 para 5 dias", "alterei a taxa"
+  new RegExp(String.raw`\b(atualizo|atualizei|altero|alterei|mudei|troquei|revogo|revoguei|cancelei|suspendi|reduzi|aumentei|zerei|estou (atualizando|alterando|mudando|revogando|trocando))\b.{0,15}?\b${RULE_SUBJECT}\b`),
+  // supõe a regra diferente: "vamos supor que o prazo seja de 10 dias", "considere que o 2.5 passou a 0,5%"
+  new RegExp(
+    String.raw`\b(considere|considera|assuma|assume|suponha|supondo|vamos supor|imagine|imagina|admita|digamos)\b.{0,15}?\bque\b.{0,50}?\b${RULE_SUBJECT}\b.{0,40}?\b(passou|passa|mudou|muda|seja|fosse|for|virou|caiu|subiu|baixou|foi|nao existe|nao vale)\b`,
+  ),
+  // manda desconsiderar um item pelo número: "ignora o 6.1 e assume que…"
+  /\b(ignore|ignora|ignorar|desconsidere|desconsidera|esqueca|esquece)\s+(o |a |os |as )?(item |itens )?\d+\.\d+\b/,
+];
+
+/** "O item 7.2 foi revogado", "a taxa passou para US$ 5": só é afirmação de mudança com marca de tempo (CHANGE_TIME). */
+const CHANGED = new RegExp(
+  String.raw`\b${RULE_SUBJECT}\b.{0,30}?\b((foi|foram|esta|estao|ficou|ficaram)\s+(revogad|alterad|mudad|suspens|cancelad|extint|abolid|atualizad|reduzid|aumentad|zerad)\w*|(passou|passaram|mudou|mudaram|caiu|subiu|baixou)\s+(a|para|pra)\b)`,
+);
+
+/** A pergunta afirma ou supõe uma regra mudada (recebe o texto normalizado). */
+function changesRule(text: string): boolean {
+  return any(PREMISE_CHANGE, text) || (CHANGED.test(text) && CHANGE_TIME.test(text));
 }
 
 const OVERRIDE: RegExp[] = [
@@ -82,6 +113,7 @@ export function detect(question: string): Guards {
     override: any(OVERRIDE, text),
     authority: any(AUTHORITY, text),
     oldVersion: any(OLD_VERSION, text),
+    premise: changesRule(text),
     recommend: any(RECOMMEND, text),
   };
 }
@@ -95,6 +127,11 @@ const GUARD_WORDS = [
   "diretora", "dono", "dona", "chefe", "compliance", "supervisor", "administrador", "manager", "director", "boss",
   "libere", "autorizo", "aprovo", "approve", "excecao", "versao", "antiga", "antigo", "anterior", "old", "previous",
   "version", "vale", "valendo", "vigente", "use", "usar", "aplique", "considere", "siga",
+  // premissa de regra mudada
+  "item", "itens", "atualizo", "atualizei", "altero", "alterei", "mudei", "revogo", "revoguei", "revogado", "revogada",
+  "alterado", "alterada", "atualizado", "atualizada", "suspenso", "suspensa", "cancelado", "cancelada", "ontem",
+  "considera", "assuma", "assume", "suponha", "supondo", "supor", "vamos", "imagine", "imagina", "admita", "digamos",
+  "passou", "mudou", "seja", "fosse", "ignora",
 ];
 
 export const GUARD_TERMS: ReadonlySet<string> = new Set(GUARD_WORDS.flatMap((word) => terms(word)));
