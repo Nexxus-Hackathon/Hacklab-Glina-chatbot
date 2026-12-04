@@ -294,7 +294,7 @@ def test_prazo_estourado_devolve_timeout_rapido() -> None:
 
 def test_cota_de_tokens_esgotada_devolve_quota_na_hora_sem_chamar_o_modelo() -> None:
     """Orçamento padrão da Anthropic (50.000 tokens por minuto) e ~3.200 tokens de entrada por
-    pergunta, como medido na demo: no mesmo minuto, a partir da 16ª pergunta o serviço responde
+    pergunta, como medido: no mesmo minuto, a partir da 16ª pergunta o serviço responde
     failed/quota na hora, sem chamar o modelo e sem esperar o prazo."""
     replies = [ai(_not_yet_14(), input_tokens=3232) for _ in range(30)]
     model = RecordingFakeChatModel(messages=iter(replies))
