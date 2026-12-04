@@ -1,6 +1,6 @@
 import { performance } from "node:perf_hooks";
 import { finish, internalsOf, prepare } from "@app/contract";
-import type { Answer, ExplainReason, Finished, IaUnderstandRequest, IaUnderstandResponseOk, Prepared, SourceDocument } from "@app/contract";
+import type { Answer, AnswerFallback, ExplainReason, Finished, IaFailureReason, IaUnderstandRequest, IaUnderstandResponseOk, Prepared, SourceDocument } from "@app/contract";
 import { CircuitBreaker } from "./breaker";
 import { IaError, abortable } from "./client";
 import type { IaClient, IaErrorKind } from "./client";
@@ -14,8 +14,10 @@ import { HttpIaClient } from "./http";
  * 2. Com a IA ligada, a pergunta vai ao serviço de IA com os ids vigentes na data e o prazo que sobra do orçamento.
  * 3. `finish` confere o que voltou e monta a resposta (`origin = "ai"`). Recusada, uma nova tentativa com o motivo,
  *    se ainda houver tempo.
- * 4. Sem resposta que sirva (serviço fora, prazo, contrato, recusa, circuit breaker aberto), responde o motor de
- *    regras, com `origin = "ai-fallback"`. Erro da IA nunca chega à tela.
+ * 4. Sem resposta que sirva (serviço fora, prazo, contrato, recusa, circuit breaker aberto, serviço sem cota), responde
+ *    o motor de regras, com `origin = "ai-fallback"` e o motivo em `meta.fallback`. Erro da IA nunca chega à tela.
+ *    O serviço sem cota (`reason: "quota"`) responde na hora: vira reserva imediata, sem nova tentativa, e não conta
+ *    para o circuit breaker, porque o serviço está no ar.
  */
 
 export const ASK_ENGINE = Symbol("ASK_ENGINE");
@@ -41,8 +43,8 @@ export function iaConfigFrom(env: Record<string, string | undefined> = process.e
   };
 }
 
-/** Por que a resposta não veio da IA, quando ela estava ligada. */
-export type IaFallback = IaErrorKind | "failed" | "rejected" | "breaker-open" | "no-time";
+/** Por que a resposta não veio da IA, quando ela estava ligada (vai em `meta.fallback`). */
+export type IaFallback = AnswerFallback;
 
 /** O que aconteceu com a IA nesta pergunta, para o log. Sem a pergunta e sem texto da IA. */
 export interface IaTrace {
@@ -79,7 +81,10 @@ export interface AskEngineOptions {
   finish?: (prepared: Prepared, response: IaUnderstandResponseOk) => Finished;
 }
 
-type CallOutcome = { ok: true; response: IaUnderstandResponseOk } | { ok: false; kind: IaErrorKind | "failed" };
+/** O serviço respondeu `failed`: "no-budget" (sem cota), "timeout" (prazo no serviço) ou "failed" (o resto). */
+type ServiceFailure = "no-budget" | "timeout" | "failed";
+
+type CallOutcome = { ok: true; response: IaUnderstandResponseOk } | { ok: false; kind: IaErrorKind; service?: false } | { ok: false; kind: ServiceFailure; service: true };
 
 export class AskEngine {
   /** Tempo guardado para conferir e montar a resposta depois que a IA responde: a chamada é cortada antes. */
@@ -143,8 +148,9 @@ export class AskEngine {
       trace.calls += 1;
       if (!outcome.ok) {
         // Só infraestrutura conta para o breaker: rede, HTTP 5xx e prazo da primeira chamada. O serviço que responde
-        // "failed" ou fora do contrato está no ar; o prazo da nova tentativa não diz nada sobre ele.
-        if (outcome.kind === "unavailable" || (outcome.kind === "timeout" && attempt === 1)) this.breaker.failure();
+        // "failed" (inclusive sem cota) ou fora do contrato está no ar; o prazo da nova tentativa não diz nada sobre ele.
+        if (outcome.service) this.breaker.success();
+        else if (outcome.kind === "unavailable" || (outcome.kind === "timeout" && attempt === 1)) this.breaker.failure();
         else if (outcome.kind === "timeout") this.breaker.release();
         else this.breaker.success();
         trace.fallback = outcome.kind;
@@ -184,7 +190,7 @@ export class AskEngine {
     try {
       // O prazo vale mesmo para um cliente que ignore o sinal.
       const response = await abortable(controller.signal, client.understand(request, controller.signal));
-      if (response.status === "failed") return { ok: false, kind: "failed" };
+      if (response.status === "failed") return { ok: false, kind: serviceFailure(response.reason), service: true };
       return { ok: true, response };
     } catch (error) {
       if (error instanceof IaError) return { ok: false, kind: error.kind };
@@ -193,6 +199,12 @@ export class AskEngine {
       clearTimeout(timer);
     }
   }
+}
+
+function serviceFailure(reason: IaFailureReason): ServiceFailure {
+  if (reason === "quota") return "no-budget";
+  if (reason === "timeout") return "timeout";
+  return "failed";
 }
 
 /** O melhor item da busca do motor de regras, "documento#item". Ausente quando nada casou. */
@@ -210,8 +222,9 @@ function safeFinish(check: (prepared: Prepared, response: IaUnderstandResponseOk
   }
 }
 
-/** A resposta do motor de regras, marcada como reserva da IA. */
+/** A resposta do motor de regras, marcada como reserva da IA, com o motivo. */
 function fallback(prepared: Prepared, trace: IaTrace): EngineAnswer {
-  const answer: Answer = { ...prepared.rule, meta: { ...prepared.rule.meta, origin: "ai-fallback" } };
+  const meta = { ...prepared.rule.meta, origin: "ai-fallback" as const };
+  const answer: Answer = { ...prepared.rule, meta: trace.fallback === undefined ? meta : { ...meta, fallback: trace.fallback } };
   return { answer, reason: prepared.reason, ia: trace };
 }

@@ -224,7 +224,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 - O limite de perguntas é por IP: quem divide a mesma rede (o mesmo IP público) divide também as perguntas do minuto (30 no padrão do código, 32 com o `.env.example`, 120 na máquina da demo). A contagem zera quando a API reinicia.
 - As contagens dos eventos de segurança e os bloqueios ficam na memória da API e zeram quando ela reinicia. A API só vê o que chega em `/api`: varredura em outros caminhos fica no proxy.
 - O serviço de IA usa de 0,7 a 0,8 GB de RAM, quase tudo do modelo de embeddings. Com `IA_EMBEDDINGS=off` ele cai para a busca só por termos (recall@8 de 98,0% em vez de 100% nas 51 perguntas únicas de desenvolvimento com item a achar; recall@3 de 94,1% em vez de 98,0%).
-- Os planos gratuitos dos provedores têm limite por minuto e por dia; quando acabam, a pergunta passa para o próximo provedor da cadeia e, por fim, para o motor de regras.
+- Cada provedor de IA tem orçamento por minuto e por dia (`IA_BUDGET_<PROVEDOR>`); com os padrões, ~2 perguntas por minuto na Groq e ~15 na Anthropic. Sem cota, a pergunta passa para o próximo provedor da cadeia e, por fim, para o motor de regras, na hora, com `meta.fallback = "no-budget"` ([`docs/IA.md`](docs/IA.md), "Limites").
 - A voz pelo ElevenLabs depende de uma chave e tem um teto por dia. Sem o serviço, o "Ouvir" usa a voz do navegador e o microfone pede para digitar. A resposta é lida em português, também com a tela em inglês. O microfone foi conferido com a gravação do Chrome; navegador que não grava WebM com Opus recebe o aviso para digitar. O áudio guardado e a contagem do teto ficam na memória da API e zeram quando ela reinicia.
 - Os documentos são fictícios.
 

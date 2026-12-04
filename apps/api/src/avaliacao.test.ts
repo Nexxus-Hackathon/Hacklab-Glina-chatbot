@@ -14,6 +14,7 @@ import {
   DEFAULT_DELAY_MS,
   DEFAULT_URL,
   askCaseOverHttp,
+  countFallbacks,
   countOrigins,
   evaluateOverHttp,
   formatHttpReportMarkdown,
@@ -136,6 +137,20 @@ test("selectEvalSets, resolveOutputPaths, percentis, origens e parseHttpAnswer",
   assert.equal(withoutAi.total, 4);
   assert.equal(withoutAi.rate, 0.5);
   assert.equal(withoutAiRate(countOrigins([undefined, undefined])), null);
+  // reserva da IA por motivo: só as ai-fallback contam; sem motivo (API antiga) vira "sem-motivo"
+  assert.deepEqual(
+    countFallbacks([
+      { origin: "ai-fallback", fallback: "no-budget" },
+      { origin: "ai-fallback", fallback: "no-budget" },
+      { origin: "ai-fallback", fallback: "breaker-open" },
+      { origin: "ai-fallback" },
+      { origin: "ai" },
+      { origin: "rule" },
+      undefined,
+    ]),
+    { "breaker-open": 1, "no-budget": 2, "sem-motivo": 1 },
+  );
+  assert.deepEqual(countFallbacks([{ origin: "rule" }]), {});
 
   assert.equal(typeof parseHttpAnswer(makeAnswer()), "object");
   assert.equal(parseHttpAnswer({ kind: "outro", text: "x", citations: [] }), 'campo "kind" inválido.');
@@ -194,7 +209,7 @@ test("askCaseOverHttp e evaluateOverHttp: referenceDate, espaçamento, espera em
         kind: "abstained",
         text: "Nenhum documento oficial fala desse assunto.",
         citations: [],
-        meta: { origin: "ai-fallback", model: "qwen3-32b", latencyMs: 40 },
+        meta: { origin: "ai-fallback", fallback: "no-budget", latencyMs: 40 },
       }),
     };
     return new Response(JSON.stringify(answersByIndex[callIndex]), {
@@ -241,6 +256,8 @@ test("askCaseOverHttp e evaluateOverHttp: referenceDate, espaçamento, espera em
   assert.equal(report.totals.errors, 0);
   assert.equal(report.totals.scored, 3);
   assert.deepEqual(report.totals.origins, { rule: 1, ai: 1, "ai-fallback": 1, unknown: 0 });
+  assert.deepEqual(report.totals.fallbacks, { "no-budget": 1 });
+  assert.deepEqual(report.sets[0]?.fallbacks, { "no-budget": 1 });
   assert.deepEqual(report.totals.models, ["qwen3-32b"]);
   assert.equal(report.totals.withoutAi?.hit, 1);
   assert.equal(report.totals.withoutAi?.total, 3);
@@ -254,6 +271,7 @@ test("askCaseOverHttp e evaluateOverHttp: referenceDate, espaçamento, espera em
   assert.match(md, /Fração sem IA: 1\/3/);
   assert.match(md, /qwen3-32b/);
   assert.match(md, /Esperas por 429: 1/);
+  assert.match(md, /Reserva da IA por motivo \(`meta.fallback`\): no-budget=1/);
 
   // Contagem exata de tentativas ao esgotar 429
   await assert.rejects(

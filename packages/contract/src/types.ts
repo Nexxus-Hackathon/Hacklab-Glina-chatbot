@@ -182,9 +182,21 @@ export interface Answer {
  */
 export type AnswerOrigin = "rule" | "ai" | "ai-fallback";
 
+/**
+ * Por que uma resposta `ai-fallback` não veio da IA.
+ * breaker-open: o circuit breaker da API estava aberto e a IA nem foi chamada.
+ * no-budget: o serviço de IA estava sem cota própria de pedidos ou tokens no minuto (ou o provedor respondeu 429).
+ * timeout: o prazo acabou (na API ou no serviço). unavailable: o serviço não respondeu (rede, HTTP 5xx).
+ * invalid: resposta fora do contrato ou HTTP 4xx. failed: o serviço respondeu que nenhum provedor deu resposta.
+ * rejected: a conferência recusou a resposta da IA. no-time: não sobrou tempo para chamar.
+ */
+export type AnswerFallback = "breaker-open" | "no-budget" | "timeout" | "unavailable" | "invalid" | "failed" | "rejected" | "no-time";
+
 /** Como a resposta foi produzida. */
 export interface AnswerMeta {
   origin: AnswerOrigin;
+  /** Só em `ai-fallback`: por que a IA não respondeu. */
+  fallback?: AnswerFallback;
   /** O modelo de IA usado, quando houve. */
   model?: string;
   /** Quanto tempo a resposta levou, em milissegundos. */

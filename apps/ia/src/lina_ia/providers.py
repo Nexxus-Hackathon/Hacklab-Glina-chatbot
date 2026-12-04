@@ -785,6 +785,8 @@ def _failure_of(tried: Sequence[Attempt], remaining: float) -> ChainFailure:
     statuses = {attempt.status for attempt in tried}
     if statuses and statuses <= {"rate_limited", "budget"}:
         return "quota"
-    if remaining <= MIN_CALL_S or (statuses and statuses <= {"timeout", "busy"}):
+    # Provedor pulado por cota não diz nada sobre o prazo: decide o que aconteceu com os outros.
+    rest = statuses - {"rate_limited", "budget"}
+    if remaining <= MIN_CALL_S or (rest and rest <= {"timeout", "busy"}):
         return "timeout"
     return "all_providers_failed"
