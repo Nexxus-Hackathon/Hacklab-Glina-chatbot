@@ -225,7 +225,7 @@ export function DeskView({
 
               {answer && phase === "abstained" && (
                 <div className="desk__answer" key={turn?.id}>
-                  <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} />
+                  <EmptyFolder reason={answer.text} note={answer.note} protocol={answer.handoff?.protocol} conflict={scene?.kind === "weigh"} basis={answer.basis} />
                   {turn && speaker.available && (
                     <div className="desk__listen">
                       <ListenButton speaker={speaker} id={turn.id} text={spokenText(answer)} />

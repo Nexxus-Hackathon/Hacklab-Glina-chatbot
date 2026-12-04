@@ -538,6 +538,8 @@ button { font: inherit; }
   transform: rotate(-12deg);
   animation: stamp-in 0.5s 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
+/* Sem o selo de fictício no canto (o título já diz), o carimbo sobe para lá e não cobre o título comprido. */
+.sheet--marked:not(.sheet--compact) .sheet__stamp { top: 14px; right: 18px; }
 .sheet__stamp--kept { border-color: var(--red); color: var(--red); }
 .sheet__previous {
   position: absolute;
@@ -612,6 +614,11 @@ button { font: inherit; }
   box-shadow: 0 14px 30px rgba(60, 45, 20, 0.2);
   animation: handoff-in 0.5s 0.4s ease-out both;
 }
+.empty__basis { flex: 1 1 280px; max-width: 420px; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-left: 4px solid var(--amber); border-radius: 6px; background: var(--paper); box-shadow: 0 10px 24px rgba(60, 45, 20, 0.16); animation: fade-up 0.4s 0.3s ease-out both; }
+.empty__ref { margin: 0; color: var(--muted); font-size: 12px; }
+.empty__quote { margin: 0; color: var(--ink); font-family: var(--font-doc); font-size: 15px; line-height: 1.5; }
+.empty--compact .empty__basis { flex: none; max-width: none; padding: 12px 14px; }
+.empty--compact .empty__quote { font-size: 14px; }
 .empty__tag { color: var(--amber-ink); font-size: 12px; font-weight: 600; }
 .empty__title { font-family: var(--font-display); font-size: 22px; font-weight: 600; line-height: 1.25; }
 .empty__note { color: var(--ink-soft); font-size: 14px; }
