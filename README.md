@@ -165,6 +165,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 ## Limitações
 
 - Com a IA desligada, a busca é por termos: uma paráfrase muito distante cai em "não sei".
+- Com a IA ligada, pergunta de custo só é respondida quando o item da tabela tem as palavras do que se pergunta (ou sinônimos do glossário): "quanto custa manter a conta aberta?" cai em "não sei", porque "manter" e "aberta" não são "manutenção" e "abertura".
 - Mês e ano de duração ("há um mês", "seis meses") não viram dias: a conta pede o número de dias ou a data. Semana e quinzena viram dias.
 - Mês ou ano sem dia como data da pergunta só vale quando os mesmos documentos valem no período inteiro; senão, e sempre na data da aplicação, a Lina pede o dia.
 - A conta de cotas só lê valores escritos em dólar com algarismos ("US$ 1.980", "1980 dólares"); preço da cota sem moeda ("cota de 10") ou valor por extenso recebe o pedido dos dois valores.

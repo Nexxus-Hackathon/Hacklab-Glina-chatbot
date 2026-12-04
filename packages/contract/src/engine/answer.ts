@@ -947,10 +947,16 @@ export function prepare(question: string, opts: AskOptions): Prepared {
   return prepared;
 }
 
+/** Os termos da pergunta como a busca do motor de regras os vê, na data. */
+export function searchTermsOf(prepared: Prepared): string[] {
+  const { ctx } = internalsOf(prepared);
+  return terms(daySearchQuestion(searchQuestionOf(ctx, prepared.question)));
+}
+
 /** Os ids que a busca BM25 da API põe no topo para a pergunta, na data. É sinal para o log, não decisão. */
 export function bm25Top(prepared: Prepared, limit: number): string[] {
   const { ctx } = internalsOf(prepared);
-  return rank(ctx.search, terms(daySearchQuestion(searchQuestionOf(ctx, prepared.question))))
+  return rank(ctx.search, searchTermsOf(prepared))
     .slice(0, limit)
     .map((hit) => refOf(hit.entry));
 }

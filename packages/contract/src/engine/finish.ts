@@ -1,12 +1,13 @@
 import { IA_OPERAND_NAMES } from "../ia";
 import type { IaEvidence, IaOperandName, IaUnderstandResponseOk } from "../ia";
 import type { Answer } from "../types";
-import { MAX_DAYS, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, viaFaqNote } from "./answer";
+import { MAX_DAYS, MIN_COVERAGE, abstainedAnswer, bm25Top, divergentAnswer, internalsOf, itemAnswer, joinNotes, metaOf, operandDaysReply, quotaAnswer, searchTermsOf, viaFaqNote } from "./answer";
 import type { DayReply, ExplainReason, Prepared } from "./answer";
 import { locateInForce, refOf } from "./corpus";
 import type { Located } from "./corpus";
 import { operandValue, spanInQuestion } from "./operands";
 import { feeItem, parseQuotaQuestion } from "./quota";
+import { textTerms } from "./text";
 
 /**
  * CONFERIR A IA E MONTAR A RESPOSTA. A IA só diz o que entendeu: os itens, se a base cobre, o veredito e os números
@@ -19,6 +20,7 @@ import { feeItem, parseQuotaQuestion } from "./quota";
  *   devolveu (`retrieval`), ou a pergunta da FAQ aponta para item que não vale;
  * - um número não tem trecho, o trecho não está na pergunta ou não se lê como aquele número;
  * - o veredito não bate com a conta do código (dias ou cotas);
+ * - a pergunta é de custo e o item escolhido não nomeia o que se pergunta (`checkCostSubject`);
  * - a IA diz que há conflito em itens que a base não marca como divergentes.
  */
 
@@ -67,6 +69,32 @@ export function checkOperands(question: string, understood: IaUnderstandResponse
   }
   if (operands.days !== undefined && operands.days > MAX_OPERAND_DAYS) return `operand days = ${operands.days} is out of range (at most ${MAX_OPERAND_DAYS}).`;
   return undefined;
+}
+
+/** O termo do glossário que junta "taxa", "tarifa", "custo", "custa", "cobra" e "pagar" (`SYNONYMS`, em text.ts). */
+export const COST_TERM = "taxa";
+
+/** Os termos de um item como a busca os conta: texto e palavras-chave. */
+function itemTerms(item: Located): string[] {
+  return textTerms([item.clause.text, ...(item.clause.keywords ?? [])].join(" "));
+}
+
+/**
+ * Pergunta de custo: o item que a IA escolheu tem de nomear o que se pergunta. A Tabela de Taxas é uma lista fechada
+ * de cobranças com nome (taxa fixa por aquisição, abertura e manutenção de conta, administração, performance, Pix,
+ * extrato); custo de coisa que nenhum item nomeia não está nos documentos. Sem esta conferência, o termo de custo
+ * sozinho liga qualquer pergunta de preço à taxa fixa por aquisição ("taxa de corretagem", "transferir para fora
+ * do país"). A régua é a mesma que a busca exige do motor de regras: o item apontado pela IA (ou o oficial, quando
+ * ela aponta a FAQ) cobre pelo menos `MIN_COVERAGE` dos termos da pergunta. Pergunta sem termo de custo não passa por
+ * aqui: paráfrase sem as palavras do item continua sendo o que a IA resolve.
+ */
+export function checkCostSubject(prepared: Prepared, chosen: Located, main: Located): string | undefined {
+  const asked = searchTermsOf(prepared);
+  if (!asked.includes(COST_TERM)) return undefined;
+  const named = new Set([...itemTerms(chosen), ...itemTerms(main)]);
+  const missing = asked.filter((term) => !named.has(term));
+  if ((asked.length - missing.length) / asked.length >= MIN_COVERAGE) return undefined;
+  return `the question asks about a cost, and item ${refOf(main)} does not name what is asked (question terms not in the item: ${missing.join(", ")}). If no item names it, the action is not_covered.`;
 }
 
 /** A pergunta da FAQ vira o item oficial que ela aponta, se ele vale na data. */
@@ -130,6 +158,9 @@ export function finish(prepared: Prepared, understood: IaUnderstandResponseOk): 
     if (!answer) return reject("the quota calculation does not close (quota price must be positive).");
     return done(answer, "quota");
   }
+
+  const costProblem = checkCostSubject(prepared, first, main);
+  if (costProblem !== undefined) return reject(costProblem);
 
   let day: DayReply | undefined;
   if (operands.days !== undefined && main.clause.minDays !== undefined) {
