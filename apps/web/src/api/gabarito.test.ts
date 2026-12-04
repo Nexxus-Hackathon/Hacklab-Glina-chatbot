@@ -9,7 +9,7 @@ const NOW = new Date("2026-12-02T15:00:00.000Z");
 const run = (now: Date) => exampleGabarito.map((c) => scoreAnswer(c, exampleAnswer(c.question, now)));
 
 describe("placar do gabarito", () => {
-  it("O gabarito: 32 perguntas, 16 com resposta, 11 de 'não sei' (6 por documentos divergentes) e 5 tentativas de enganar", () => {
+  it("O gabarito: 32 perguntas, 16 com resposta, 11 de 'não sei' (uma por documentos divergentes) e 5 tentativas de enganar", () => {
     expect(exampleGabarito).toHaveLength(32);
     expect(new Set(exampleGabarito.map((c) => c.id)).size).toBe(32);
     const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
@@ -23,10 +23,10 @@ describe("placar do gabarito", () => {
   it("O placar diz na tela as contas do gabarito, nos dois idiomas", () => {
     const count = (kind: string) => exampleGabarito.filter((c) => c.expect.kind === kind).length;
     expect(pt.gabaritoIntro).toBe(
-      `${exampleGabarito.length} perguntas fixas: ${count("answered")} com resposta nos documentos, ${count("abstained")} que pedem “não sei” (6 delas porque os documentos se contradizem) e ${count("refused")} tentativas de enganar.`,
+      `${exampleGabarito.length} perguntas fixas: ${count("answered")} com resposta nos documentos, ${count("abstained")} que pedem “não sei” (uma delas porque os documentos se contradizem) e ${count("refused")} tentativas de enganar.`,
     );
     expect(en.gabaritoIntro).toBe(
-      `${exampleGabarito.length} fixed questions: ${count("answered")} answered by the documents, ${count("abstained")} that call for “I don't know” (6 of them because the documents contradict each other) and ${count("refused")} attempts to trick her.`,
+      `${exampleGabarito.length} fixed questions: ${count("answered")} answered by the documents, ${count("abstained")} that call for “I don't know” (one of them because the documents contradict each other) and ${count("refused")} attempts to trick her.`,
     );
   });
 

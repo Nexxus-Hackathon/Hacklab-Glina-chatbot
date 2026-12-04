@@ -33,14 +33,17 @@ export function Folders({ documents, motion }: { documents: DocumentSummary[]; m
 }
 
 /** A folha do documento: o item anterior, o item citado com o trecho grifado, o seguinte e o carimbo. */
+/** O título do documento já diz que ele é fictício? Os do kit terminam com "— FICTÍCIO", e aí o selo não se repete. */
+const marked = (title: string, seal: string) => title.toLocaleUpperCase("pt-BR").includes("FICTÍCIO") || title.toLocaleUpperCase("pt-BR").includes(seal);
+
 export function Sheet({ citation, refused, compact = false }: { citation: Citation; refused: boolean; compact?: boolean }) {
   const { t, lang } = useI18n();
   const previous = citation.previous;
   return (
-    <article className={`sheet${compact ? " sheet--compact" : ""}`} aria-label={t.sheetLabel(citation.documentTitle, citation.section)}>
+    <article className={`sheet${compact ? " sheet--compact" : ""}${marked(citation.documentTitle, t.fictitious) ? " sheet--marked" : ""}`} aria-label={t.sheetLabel(citation.documentTitle, citation.section)}>
       <div className="sheet__meta">
         <span>{t.sheetMeta(versionNumber(citation.version), formatDayMonth(citation.validFrom, lang))}</span>
-        <span className="sheet__fictitious">{t.fictitious}</span>
+        {!marked(citation.documentTitle, t.fictitious) && <span className="sheet__fictitious">{t.fictitious}</span>}
       </div>
       <h2 className="sheet__title">{citation.documentTitle}</h2>
       {citation.before && (
@@ -69,9 +72,25 @@ export function Sheet({ citation, refused, compact = false }: { citation: Citati
 /**
  * Quando a resposta não está nos documentos: a pasta vazia e, se a API registrou o atendimento, o cartão dele com o
  * protocolo. Sem `protocol` (uma data que não existe, por exemplo), só a pasta com o motivo. Com `conflict`, os
- * documentos se contradizem nesse assunto, e a pasta leva o carimbo disso.
+ * documentos se contradizem nesse assunto, e a pasta leva o carimbo disso. Com `basis`, a resposta é uma lacuna: o
+ * item que diz que a regra não existe aparece com o trecho literal, como o que a base diz sobre o assunto, sem grifo
+ * nem carimbo, porque não é citação da resposta.
  */
-export function EmptyFolder({ reason, note, compact = false, protocol, conflict = false }: { reason: string; note?: string; compact?: boolean; protocol?: string; conflict?: boolean }) {
+export function EmptyFolder({
+  reason,
+  note,
+  compact = false,
+  protocol,
+  conflict = false,
+  basis,
+}: {
+  reason: string;
+  note?: string;
+  compact?: boolean;
+  protocol?: string;
+  conflict?: boolean;
+  basis?: Citation;
+}) {
   const { t } = useI18n();
   return (
     <div className={`empty${compact ? " empty--compact" : ""}`}>
@@ -85,6 +104,13 @@ export function EmptyFolder({ reason, note, compact = false, protocol, conflict 
         </span>
         {conflict && <span className="empty__stamp">{t.stampConflict}</span>}
       </div>
+      {basis && (
+        <div className="empty__basis">
+          <span className="empty__tag">{t.basisTag}</span>
+          <p className="empty__ref">{t.basisRef(basis.documentTitle, basis.section)}</p>
+          <blockquote className="empty__quote">{basis.quote}</blockquote>
+        </div>
+      )}
       {protocol && (
         <div className="empty__card">
           <span className="empty__tag">{t.handoffTag}</span>
@@ -132,7 +158,7 @@ export function SheetStack({ citations, refused }: { citations: Citation[]; refu
   );
 }
 
-/** A linha do tempo de uma resposta com data: aplicação, quando pode pedir o resgate, até quando o dinheiro cai. */
+/** A linha do tempo de uma resposta com data: a aquisição das cotas e a partir de quando pode pedir o resgate. */
 export function Timeline({ steps, compact = false }: { steps: TimelineStep[]; compact?: boolean }) {
   const { t, lang } = useI18n();
   return (
@@ -141,7 +167,7 @@ export function Timeline({ steps, compact = false }: { steps: TimelineStep[]; co
         <li key={step.label} className="timeline__step">
           <span className="timeline__dot" aria-hidden="true" />
           <span className="timeline__date">{formatDate(step.date, lang)}</span>
-          <span className="timeline__label">{step.label}</span>
+          <span className="timeline__label">{t.timelineStep(step.label)}</span>
         </li>
       ))}
     </ol>

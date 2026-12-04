@@ -257,7 +257,7 @@ function ChatTurn({ turn, conv, anger, documents, speaker }: { turn: Turn; conv:
       )}
       {answer?.kind === "abstained" && (
         <section className="mini-desk" aria-label={t.desk}>
-          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} />
+          <EmptyFolder reason={answer.text} compact protocol={answer.handoff?.protocol} basis={answer.basis} />
         </section>
       )}
       {answer && (

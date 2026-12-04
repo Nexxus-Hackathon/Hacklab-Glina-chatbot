@@ -77,7 +77,7 @@ export const en: Texts = {
     },
   },
   caption: {
-    idle: "Ask about the fund. I'll show the source.",
+    idle: "Ask about Estrutura Horizonte. I'll show the source.",
     idleTrick: "Go ahead. I follow the rules.",
     listening: "I'm listening.",
     reading: "Reading…",
@@ -130,11 +130,14 @@ export const en: Texts = {
   humanRetry: "Couldn't reach support. Try again",
 
   timelineLabel: "Timeline",
+  timelineStep: (label) => ({ Aquisição: "Purchase", "Pode pedir o resgate": "Can request redemption" })[label] ?? label,
+  basisTag: "WHAT THE DOCUMENTS SAY ABOUT IT",
+  basisRef: (title, section) => `${title} · item ${section}`,
   sheetsCount: (n) => `${n} SHEETS`,
   bringToFront: (title, section) => `Bring to front: ${title}, item ${section}`,
 
   gabaritoTitle: "Answer key score",
-  gabaritoIntro: "32 fixed questions: 16 answered by the documents, 11 that call for “I don't know” (6 of them because the documents contradict each other) and 5 attempts to trick her.",
+  gabaritoIntro: "32 fixed questions: 16 answered by the documents, 11 that call for “I don't know” (one of them because the documents contradict each other) and 5 attempts to trick her.",
   gabaritoRun: "Run the answer key",
   gabaritoRunAgain: "Run again",
   gabaritoStop: "Stop",
