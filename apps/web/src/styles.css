@@ -81,6 +81,9 @@ button { font: inherit; }
 .link { padding: 0; background: none; border: 0; color: var(--green-ink); text-decoration: underline; cursor: pointer; }
 .brand { font-family: var(--font-display); font-weight: 700; font-size: 20px; line-height: 1.2; letter-spacing: -0.015em; }
 .brand--small { font-size: 17px; }
+/* A marca do cabeçalho da mesa: uma pasta com a linha grifada, no verde da resposta com fonte. */
+.desk-page__brand .brand { display: inline-flex; align-items: center; gap: 10px; }
+.desk-page__brand .brand::before { content: ""; flex: none; width: 30px; height: 30px; border-radius: 9px; background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath d='M7 10.5c0-.8.7-1.5 1.500-1.5h4l1.800 2h7.200c.8 0 1.500.7 1.500 1.500v7c0 .8-.7 1.500-1.500 1.500h-13c-.8 0-1.500-.7-1.500-1.500z' fill='%23fffdf7'/%3E%3Crect x='10' y='14.200' width='10' height='3' rx='1' fill='%23ffe58a'/%3E%3C/svg%3E") center / 30px no-repeat; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 2px 5px rgba(11, 107, 82, 0.35); }
 
 /* ---------------------------------------------------------------------------------------------------------------
  * A LINA
@@ -1027,9 +1030,9 @@ button { font: inherit; }
   gap: 14px;
   padding: 24px;
   border: 0;
-  background-color: var(--ground);
-  background-image: radial-gradient(rgba(201, 185, 153, 0.45) 1px, transparent 1px);
-  background-size: 14px 14px;
+  background-color: var(--desk);
+  background-image: radial-gradient(70% 60% at 50% 38%, rgba(255, 248, 228, 0.55), transparent 70%), radial-gradient(120% 100% at 50% 50%, transparent 50%, rgba(84, 62, 28, 0.28) 100%), var(--wood);
+  background-size: auto, auto, 600px 240px;
   color: var(--ink);
   cursor: pointer;
   animation: splash-out calc(var(--splash) * 0.15) calc(var(--splash) * 0.85) ease-in forwards;
