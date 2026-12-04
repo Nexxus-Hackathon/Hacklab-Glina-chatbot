@@ -93,3 +93,32 @@ test("Aplicação com mês ou ano sem dia: pede a data exata", async () => {
   // valor em dólar não é ano
   assert.notEqual(reason("Quantas cotas compro com US$ 2026 e a cota a US$ 10?"), "vague-date");
 });
+
+// --- c. Duração ---------------------------------------------------------------------------------------------------
+
+test("Semanas e quinzena viram dias", () => {
+  for (const question of ["Posso resgatar depois de 2 semanas?", "Posso resgatar depois de duas semanas?"]) {
+    const answer = ask(question);
+    assert.equal(answer.text, "Ainda não. Faltam 16 dias para poder pedir o resgate.", question);
+    assert.deepEqual(refs(answer), ["regulamento-v2#7.2"], question);
+  }
+  assert.equal(ask("Apliquei há uma quinzena, já posso pedir o resgate?").text, "Ainda não. Faltam 15 dias para poder pedir o resgate.");
+  assert.equal(ask("Posso resgatar com vinte e uma semanas?").text, "Sim. Com 147 dias já pode pedir: o prazo é de 30 dias.");
+  assert.equal(ask("Posso pedir o resgate antes de 3 semanas?").text, "Não. O pedido de resgate só pode ser feito a partir de 30 dias corridos da aquisição.");
+  // sem número, semana não vira dia
+  assert.deepEqual(refs(ask("Mudanças no regulamento são avisadas com quantas semanas de antecedência?")), ["regulamento-v2#6.2"]);
+});
+
+test("Mês e ano de duração: pede o número de dias ou a data", async () => {
+  for (const question of ["Posso resgatar depois de um mês?", "Fiquei seis meses com as cotas, já posso resgatar?", "Apliquei há 2 anos, posso resgatar?", "Posso resgatar com 1 mês e 5 dias?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(answer.text, "Mês e ano não têm número fixo de dias: preciso do número de dias desde a aplicação ou da data dela, escrita como 15/02/2026.", question);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(reason(question), "vague-date", question);
+    assert.equal((await viaRoute(question)).handoff, undefined, question);
+  }
+  // fora do assunto do prazo, ano não dispara: "ao ano" da taxa e "a cada 2 anos" do cadastro
+  assert.deepEqual(refs(ask("A taxa de administração é de quanto ao ano?")), ["taxas-v1#2.5"]);
+  assert.notEqual(reason("O cadastro precisa ser atualizado a cada 2 anos?"), "vague-date");
+});

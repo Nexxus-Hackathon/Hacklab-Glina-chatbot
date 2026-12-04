@@ -21,7 +21,7 @@ import {
   successorInForce,
 } from "./corpus";
 import type { Hit, Index, Located } from "./corpus";
-import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, parseDayCondition, requestDate, timeline } from "./days";
+import { REQUEST_NOTE, beyondVersionNote, byApplicationDate, daySearchQuestion, formatDayReply, monthDuration, parseDayCondition, requestDate, timeline } from "./days";
 import { DIVERGENT_NOTE, divergentText } from "./divergence";
 import { GAP_NOTE, gapBasis, gapOf } from "./gaps";
 import { GUARD_TERMS, detect } from "./guards";
@@ -63,6 +63,8 @@ export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documen
 export const INVALID_DATE_TEXT = "Não consegui ler essa data. Escreva como 15/02/2026.";
 /** "Ontem", "mês passado": a conta precisa do dia certo. */
 export const VAGUE_DATE_TEXT = "Preciso da data exata para responder. Escreva como 15/02/2026.";
+/** "Há um mês", "seis meses": mês e ano não têm número fixo de dias. */
+export const DURATION_TEXT = "Mês e ano não têm número fixo de dias: preciso do número de dias desde a aplicação ou da data dela, escrita como 15/02/2026.";
 
 /** Aviso de data de aplicação depois da data da pergunta. */
 export function futureApplicationNote(date: string): string {
@@ -549,6 +551,16 @@ export function decide(question: string, ctx: Context): Decision {
     if (parsePeriod(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
   }
   if (hasVagueDate(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+
+  // "Fiquei seis meses, já posso resgatar?": mês e ano não têm número fixo de dias. Quando o assunto é o item de
+  // prazo (o que tem `minDays`), a resposta pede os dias ou a data, sem encaminhar. Vale também com dias junto ("1 mês
+  // e 5 dias"): contar só os dias daria a conta errada.
+  const duration = monthDuration(q);
+  if (duration !== undefined) {
+    const top = rank(ctx.search, terms(q.replace(duration, " dias ")))[0];
+    const item = top?.entry.clause.ref ? locateInForce(ctx.search, `${top.entry.clause.ref.documentId}#${top.entry.clause.ref.section}`) : top?.entry;
+    if (item?.clause.minDays !== undefined) return { kind: "vague-date", text: DURATION_TEXT, explanation: explanation("vague-date", queryTerms, top) };
+  }
 
   // Conta de cotas: valor e preço da cota em dólar na pergunta, e a taxa fixa por aquisição na base vigente.
   const quota = parseQuotaQuestion(question);
