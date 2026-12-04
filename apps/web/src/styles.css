@@ -691,8 +691,28 @@ button { font: inherit; }
   background-size: 14px 14px;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.3), 0 20px 50px rgba(60, 45, 20, 0.18);
 }
+/* Mesa baixa (janela larga e curta): a folha fica mais larga e sem os itens vizinhos, e os espaços encolhem, para a
+   resposta caber sem rolar dentro da mesa. A medida é a altura da própria mesa, não a da janela. */
+.desk { container: desk / size; }
+@container desk (max-height: 560px) {
+  .desk__scroll { gap: 16px; padding: 20px 28px; }
+  .desk__answer { gap: 24px; padding-bottom: 0; }
+  .stack { --step-y: 14px; flex-basis: 440px; max-width: 620px; }
+  .sheet:not(.sheet--compact) { max-width: none; padding: 20px 26px 24px; }
+  .sheet:not(.sheet--compact) .sheet__title { margin: 12px 0 10px; font-size: 20px; }
+  .sheet--marked:not(.sheet--compact) .sheet__stamp { top: 8px; right: 12px; padding: 3px 9px; border-width: 2.5px; font-size: 12px; }
+  .sheet:not(.sheet--compact) .sheet__clause { display: none; }
+  .sheet:not(.sheet--compact) .sheet__cited { margin: 0; font-size: 16px; }
+  .plain { gap: 8px; padding-top: 6px; }
+  .plain__text { font-size: 22px; }
+  .empty { gap: 20px; padding-top: 6px; }
+  .empty__folder { min-height: 170px; padding: 16px; }
+  .empty__card { padding: 16px 18px; }
+  .desk__idle { gap: 16px; padding-top: 20px; }
+  .desk__search { padding-top: 40px; }
+}
 .desk__scroll { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 28px; padding: 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(60, 45, 20, 0.25) transparent; }
-.desk__scroll > * { flex: none; }
+.desk__scroll > * { flex: none; zoom: var(--fit, 1); }
 .desk__idle { display: flex; flex-direction: column; align-items: center; gap: 24px; padding-top: 60px; }
 .desk__hint { max-width: 420px; color: var(--ink-soft); font-size: 18px; text-align: center; }
 .desk__search { padding-top: 90px; }
@@ -993,6 +1013,22 @@ button { font: inherit; }
 
 .gabarito-teaser { min-height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink-soft); font-size: 13px; cursor: pointer; }
 .gabarito-teaser:is(:hover, :focus-visible) { border-color: var(--ink-soft); background: var(--surface); }
+/* Em janela baixa as perguntas de exemplo vão para o cabeçalho, e a mesa ganha a altura da linha delas. */
+.desk-page__actions { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.desk-page__try { display: none; }
+@media (max-height: 760px) {
+  .desk-page__header { flex-wrap: nowrap; padding-top: 12px; padding-bottom: 12px; }
+  .desk-page__brand { flex: none; }
+  .desk-page__actions { flex: 1; justify-content: flex-end; }
+  .desk-page__try { display: flex; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .desk-page__try::-webkit-scrollbar { display: none; }
+  .desk-page__try .pill { flex: none; white-space: nowrap; }
+  .desk-col .try { display: none; }
+  .desk-page__actions .trick-toggle { flex: none; white-space: nowrap; }
+}
+@media (max-height: 760px) and (max-width: 1500px) {
+  .desk-page__subtitle { display: none; }
+}
 /* As perguntas de exemplo, logo acima do campo da mesa. */
 .try { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
 .try__label { flex: none; color: var(--muted); font-size: 13px; }

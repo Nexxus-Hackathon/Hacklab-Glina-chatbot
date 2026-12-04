@@ -20,6 +20,18 @@ export function deskLinaSize(room: number): number {
   return Math.min(DESK_LINA_MAX, Math.max(DESK_LINA_MIN, Math.floor(room / LINA_BOX)));
 }
 
+/** A resposta na mesa encolhe até 72% para caber sem rolar; passando disso, rola dentro da mesa. */
+export const DESK_FIT_MIN = 0.72;
+
+/**
+ * A próxima escala do conteúdo da mesa, dada a de agora, a altura da mesa e a altura que o conteúdo ocupa nessa
+ * escala. Devolve a mesma quando já cabe. Encolher muda as quebras de linha, então quem usa repete a medida.
+ */
+export function deskFit(current: number, room: number, content: number): number {
+  if (content <= room || room <= 0) return current;
+  return Math.max(DESK_FIT_MIN, Math.floor(((current * room) / content) * 100 - 1) / 100);
+}
+
 /** Duração da abertura: 2,5 s; 1,2 s dentro de um iframe (no site de outra pessoa); nada se o sistema pede menos movimento. */
 export function splashMs({ embedded, reducedMotion }: { embedded: boolean; reducedMotion: boolean }): number {
   if (reducedMotion) return 0;

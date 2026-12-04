@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DESK_MIN_WIDTH, deskLinaSize, layoutFor, splashMs } from "./layout";
+import { DESK_FIT_MIN, DESK_MIN_WIDTH, deskFit, deskLinaSize, layoutFor, splashMs } from "./layout";
 
 describe("layout e abertura", () => {
   it("Web: a mesa, a partir de 900 px de largura", () => {
@@ -33,5 +33,14 @@ describe("layout e abertura", () => {
     expect(deskLinaSize(148)).toBe(100);
     expect(deskLinaSize(60)).toBe(72);
     expect(deskLinaSize(-30)).toBe(72);
+  });
+
+  it("Mesa baixa: a resposta encolhe para caber, até 72%, e não mexe quando já cabe", () => {
+    expect(deskFit(1, 400, 380)).toBe(1);
+    expect(deskFit(1, 400, 400)).toBe(1);
+    expect(deskFit(1, 400, 500)).toBe(0.79);
+    expect(deskFit(0.79, 400, 420)).toBe(0.74);
+    expect(deskFit(1, 400, 900)).toBe(DESK_FIT_MIN);
+    expect(deskFit(DESK_FIT_MIN, 400, 500)).toBe(DESK_FIT_MIN);
   });
 });
