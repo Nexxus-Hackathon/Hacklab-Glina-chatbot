@@ -132,9 +132,9 @@ export const en: Texts = {
   handoffProtocol: (protocol: string) => `Ticket ${protocol}`,
 
   pileTitle: "Earlier questions",
-  pileHint: "click a sheet to bring it back",
   pileTag: { answered: "IN FORCE", refused: "RULE KEPT", abstained: "EMPTY FOLDER" },
-  pileAll: (count) => `See all (${count})`,
+  historyOpen: "Open earlier questions",
+  historyEmpty: "Your questions are kept here. Click one to bring its answer back.",
   historyClose: "Close earlier questions",
   bringBack: (question) => `Bring back: ${question}`,
 

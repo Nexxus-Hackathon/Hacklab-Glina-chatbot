@@ -139,9 +139,9 @@ export const pt = {
   handoffProtocol: (protocol: string) => `Protocolo ${protocol}`,
 
   pileTitle: "Perguntas anteriores",
-  pileHint: "clique numa folha para trazer de volta",
   pileTag: { answered: "VIGENTE", refused: "REGRA MANTIDA", abstained: "PASTA VAZIA" },
-  pileAll: (count: number) => `Ver todas (${count})`,
+  historyOpen: "Abrir as perguntas anteriores",
+  historyEmpty: "As perguntas que você fizer ficam aqui. Clique numa para trazer a resposta de volta.",
   historyClose: "Fechar as perguntas anteriores",
   bringBack: (question: string) => `Trazer de volta: ${question}`,
 
