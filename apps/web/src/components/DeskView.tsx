@@ -11,7 +11,7 @@ import { useGaze } from "../hooks/useGaze";
 import type { Gaze } from "../hooks/useGaze";
 import { useLinaPoke } from "../hooks/useLinaPoke";
 import type { Speaker } from "../hooks/useVoice";
-import { DESK_LINA_MAX, deskFit, deskFitMax, deskLinaMax, deskLinaSize } from "../lib/layout";
+import { DESK_LINA_MAX, DESK_WIDE_WIDTH, deskFit, deskFitMax, deskLinaMax, deskLinaSize } from "../lib/layout";
 import { angerLevel, linaLook, topicOf } from "../lib/lina";
 import { meshEnabled } from "../lib/rig";
 import { sceneOf } from "../lib/scene";
@@ -38,7 +38,7 @@ const LINA_MESH = meshEnabled(import.meta.env.VITE_LINA_MESH);
 /**
  * A MESA (web, 900 px ou mais). No cabeçalho, só o nome e o "Tente me enganar"; as perguntas de exemplo ficam logo
  * acima do campo. A Lina grande fala pelo balão à esquerda; a resposta escolhida fica aberta na mesa,
- * à direita, com as folhas de cada trecho empilhadas, e as anteriores viram uma pilha no pé da mesa. O placar do
+ * à direita, com as folhas de cada trecho empilhadas, e as anteriores vão para a barra à direita. O placar do
  * gabarito e o "Colocar no seu site" abrem por cima da mesa. A página tem a altura da janela e não rola: resposta
  * comprida rola dentro da mesa, com as perguntas anteriores sempre à vista no pé dela, e em janela baixa a Lina encolhe. Em cada resposta a Lina faz uma cena na mesa (LinaScene).
  */
@@ -101,7 +101,8 @@ export function DeskView({
     desk.addEventListener("animationend", fitDesk);
     return () => desk.removeEventListener("animationend", fitDesk);
   }, [fitDesk]);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // a barra das perguntas anteriores começa aberta só em janela larga, onde ela fica ao lado da mesa
+  const [historyOpen, setHistoryOpen] = useState(() => window.innerWidth >= DESK_WIDE_WIDTH);
   // o documento aberto para leitura por cima da mesa (uma pasta clicada, ou "Ver no documento inteiro" numa folha)
   const [reader, setReader] = useState<ReaderTarget | null>(null);
   const closeReader = useCallback(() => setReader(null), []);
@@ -135,37 +136,36 @@ export function DeskView({
   // procurando, ela olha para a mesa; digitando ou ouvindo, para o campo lá embaixo à direita
   const answer = turn?.status === "done" ? turn.answer : undefined;
   const readerOn = reader !== null && !embed?.open && !gab.open;
-  const covered = Boolean(embed?.open) || gab.open || historyOpen || readerOn;
+  const covered = Boolean(embed?.open) || gab.open || readerOn;
   const scene = useMemo(() => sceneOf({ phase, answer, gabarito: gab.status, poke: poke.mood, covered }), [phase, answer, gab.status, poke.mood, covered]);
   // durante a cena, ela olha para o que está fazendo
   const gaze = phase === "searching" && !poke.mood ? { x: 0.3, y: 0.4 } : (typing || listening) && !poke.mood ? { x: 0.75, y: 0.7 } : scene && sceneGaze ? sceneGaze : followed;
-  // no pé da mesa ficam as últimas; passando disso, "Ver todas" abre a lista inteira por cima da mesa
+  // as perguntas anteriores ficam na barra à direita da mesa
   const earlier = conv.turns.filter((other) => other.status === "done" && other.id !== turn?.id);
-  const pile = earlier.slice(-6);
   const { send: sendQuestion, select } = conv;
   const send = useCallback(
     (question: string) => {
-      setHistoryOpen(false);
       setReader(null);
       return sendQuestion(question);
     },
     [sendQuestion],
   );
+  // em janela estreita a barra fica por cima da mesa: escolhida a pergunta, ela fecha para a resposta aparecer
   const pick = useCallback(
     (id: string) => {
-      setHistoryOpen(false);
+      if (window.innerWidth < DESK_WIDE_WIDTH) setHistoryOpen(false);
       select(id);
     },
     [select],
   );
-  const closeHistory = useCallback(() => setHistoryOpen(false), []);
+  const toggleHistory = useCallback(() => setHistoryOpen((open) => !open), []);
   // o placar e o "Colocar no seu site" abrem no mesmo lugar: o documento em leitura sai
   const otherPanel = gab.open || Boolean(embed?.open);
   useEffect(() => {
     if (otherPanel) setReader(null);
   }, [otherPanel]);
 
-  // a resposta sendo lida saiu da mesa (foi para a pilha): sem o botão dela à vista, a leitura para
+  // a resposta sendo lida saiu da mesa (foi para as perguntas anteriores): sem o botão dela à vista, a leitura para
   const { speakingId, stop: stopSpeaking } = speaker;
   const onDesk = turn?.id;
   useEffect(() => {
@@ -290,42 +290,6 @@ export function DeskView({
               )}
             </div>
 
-            {pile.length > 0 && (
-              <div className="pile">
-                <p className="pile__title">
-                  <strong>{t.pileTitle}</strong>
-                  <span className="pile__hint"> · {t.pileHint}</span>
-                </p>
-                <div className="pile__sheets">
-                  {pile.map((old, i) => {
-                    const kind = old.answer?.kind ?? "abstained";
-                    const sheets = old.answer?.citations.length ?? 0;
-                    return (
-                      <button
-                        key={old.id}
-                        type="button"
-                        className={`pile__sheet pile__sheet--${kind}`}
-                        style={{ zIndex: i + 1, transform: `rotate(${[-4, 3, -2, 4, -3, 2][i % 6]}deg)` }}
-                        aria-label={t.bringBack(old.question)}
-                        onClick={() => conv.select(old.id)}
-                      >
-                        <span className="pile__tag">
-                          {t.pileTag[kind]}
-                          {sheets > 1 && ` · ${t.sheetsCount(sheets)}`}
-                        </span>
-                        <span className="pile__question">{old.question}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {earlier.length > 3 && (
-                  <button type="button" className={`pile__all${earlier.length > pile.length ? " pile__all--more" : ""}`} onClick={() => setHistoryOpen(true)}>
-                    {t.pileAll(earlier.length)}
-                  </button>
-                )}
-              </div>
-            )}
-
             {embed?.open ? (
               // por cima da página inteira, e não dentro da mesa: a prévia do widget precisa de altura para caber
               createPortal(
@@ -344,14 +308,10 @@ export function DeskView({
                 <div className="desk__overlay">
                   <GabaritoPanel gab={gab} />
                 </div>
-              ) : reader && documents.data ? (
-                <div className="desk__overlay">
-                  <DocumentPanel target={reader} documents={documents.data} onPick={setReader} onClose={closeReader} />
-                </div>
               ) : (
-                historyOpen && (
+                reader && documents.data && (
                   <div className="desk__overlay">
-                    <HistoryPanel turns={earlier} onPick={pick} onClose={closeHistory} />
+                    <DocumentPanel target={reader} documents={documents.data} onPick={setReader} onClose={closeReader} />
                   </div>
                 )
               )
@@ -363,6 +323,9 @@ export function DeskView({
           </div>
           <AskForm id="ask-desk" onSend={send} busy={conv.pending} onTyping={setTyping} onListening={setListening} onListenStart={speaker.stop} hush={hush} />
         </div>
+        {/* com um painel por cima da mesa (documento, placar), o botão de menu sairia em cima do "fechar" dele: a barra
+            só fica quando está aberta na própria coluna, em janela larga */}
+        {(!covered || (historyOpen && window.innerWidth >= DESK_WIDE_WIDTH)) && <HistoryPanel turns={earlier} open={historyOpen} onToggle={toggleHistory} onPick={pick} />}
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
       <Footer onEmbed={embed?.show} />
