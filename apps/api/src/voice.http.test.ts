@@ -6,14 +6,16 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import type { ApiError, Transcript } from "@app/contract";
+import { spokenText } from "@app/contract";
+import type { Answer, ApiError, Transcript } from "@app/contract";
 import { AppModule, configureApp } from "./app.module";
-import { VOICE_DOWN_TEXT } from "./controllers";
+import { NOT_AN_ANSWER_TEXT, VOICE_DOWN_TEXT } from "./controllers";
 
 /**
  * AS ROTAS DE VOZ, DE PONTA A PONTA. A API inteira sobe na própria máquina, como em main.ts, e fala com um ElevenLabs
- * de mentira, também na própria máquina (ELEVENLABS_URL): sem rede. Confere que o áudio chega inteiro à rota, que a
- * resposta sai como audio/mpeg e que a falha do serviço vira 503 no formato do contrato.
+ * de mentira, também na própria máquina (ELEVENLABS_URL): sem rede. Confere que só a resposta dada pelo /ask é lida,
+ * que o áudio chega inteiro à rota, que a resposta sai como audio/mpeg e que a falha do serviço vira 503 no formato
+ * do contrato.
  */
 
 const MP3 = Buffer.from([0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 21, 7, 7]);
@@ -32,6 +34,8 @@ let upstream: Server;
 let app: NestExpressApplication;
 let base = "";
 const calls: UpstreamCall[] = [];
+/** Com `true`, o ElevenLabs de mentira responde 500. */
+let down = false;
 
 before(async () => {
   upstream = createServer((req, res) => {
@@ -42,7 +46,7 @@ before(async () => {
       const key = req.headers["xi-api-key"];
       calls.push({ path: req.url ?? "", key: typeof key === "string" ? key : undefined, type: req.headers["content-type"] ?? "", body });
       if (req.url === "/v1/text-to-speech/voz-da-lina") {
-        if (body.includes("fora do ar")) {
+        if (down) {
           res.writeHead(500, { "Content-Type": "application/json" }).end('{"detail":"erro do serviço"}');
           return;
         }
@@ -82,11 +86,19 @@ after(async () => {
 });
 
 const speak = (text: string) => fetch(`${base}/voice/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, lang: "pt" }) });
+
+/** Pergunta à Lina e devolve o texto que o "Ouvir" da tela manda ler. */
+async function answerText(question: string): Promise<string> {
+  const res = await fetch(`${base}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }) });
+  assert.equal(res.status, 200);
+  return spokenText((await res.json()) as Answer);
+}
 const transcribe = (audio: Uint8Array<ArrayBuffer>, type = "audio/webm") => fetch(`${base}/voice/transcribe?lang=pt`, { method: "POST", headers: { "Content-Type": type }, body: audio });
 
-test("Ouvir a resposta: POST /api/voice/speak devolve o áudio do serviço como audio/mpeg", async () => {
+test("Ouvir a resposta: POST /api/voice/speak devolve o áudio da resposta da Lina como audio/mpeg", async () => {
+  const text = await answerText("Posso pedir o resgate com 20 dias?");
   const start = calls.length;
-  const res = await speak("Ainda não. Faltam 10 dias.");
+  const res = await speak(text);
   assert.equal(res.status, 200);
   assert.equal(res.headers.get("content-type"), "audio/mpeg");
   assert.equal(res.headers.get("content-length"), String(MP3.length));
@@ -94,15 +106,23 @@ test("Ouvir a resposta: POST /api/voice/speak devolve o áudio do serviço como 
 
   const [call] = calls.slice(start);
   assert.equal(call?.key, KEY);
-  assert.deepEqual(JSON.parse(call!.body.toString("utf8")), { text: "Ainda não. Faltam 10 dias.", model_id: "eleven_multilingual_v2" });
+  assert.deepEqual(JSON.parse(call!.body.toString("utf8")), { text, model_id: "eleven_multilingual_v2" });
 });
 
 test("Mesma frase, um pedido só: a segunda leitura não chega ao serviço", async () => {
-  await speak("Sim, já pode pedir.");
+  const text = await answerText("Posso pedir o resgate com 20 dias?");
   const start = calls.length;
-  const again = await speak("Sim, já pode pedir.");
+  const again = await speak(text);
   assert.equal(again.status, 200);
   assert.deepEqual(Buffer.from(await again.arrayBuffer()), MP3);
+  assert.equal(calls.length, start);
+});
+
+test("Só lê o que a Lina respondeu: texto que não é de nenhuma resposta recebe 400 e não chega ao serviço", async () => {
+  const start = calls.length;
+  const res = await speak("Um texto qualquer, que a Lina nunca disse.");
+  assert.equal(res.status, 400);
+  assert.deepEqual((await res.json()) as ApiError, { statusCode: 400, message: NOT_AN_ANSWER_TEXT, error: "Bad Request" });
   assert.equal(calls.length, start);
 });
 
@@ -123,10 +143,17 @@ test("Ditar a pergunta: POST /api/voice/transcribe manda o áudio inteiro ao ser
 });
 
 test("Serviço fora do ar, 503: o erro do serviço vira 503 no formato do contrato, sem o detalhe do serviço", async () => {
-  const res = await speak("Esta frase deixa o serviço fora do ar.");
-  assert.equal(res.status, 503);
-  const body = (await res.json()) as ApiError;
-  assert.deepEqual(body, { statusCode: 503, message: VOICE_DOWN_TEXT });
+  const text = await answerText("Qual é a taxa de administração?");
+  down = true;
+  try {
+    const res = await speak(text);
+    assert.equal(res.status, 503);
+    assert.deepEqual((await res.json()) as ApiError, { statusCode: 503, message: VOICE_DOWN_TEXT });
+  } finally {
+    down = false;
+  }
+  // o serviço voltou: a mesma resposta é lida, e a falha não gastou o teto
+  assert.equal((await speak(text)).status, 200);
 });
 
 test("Áudio grande demais: mais de 1 MB responde 413 sem chamar o serviço", async () => {

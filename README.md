@@ -230,8 +230,9 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 A Lina lê a resposta em voz alta ("Ouvir") e aceita a pergunta falada (microfone). Na demo pública (`VITE_VOICE_MODE=api`), os dois passam pela API: `POST /api/voice/speak` pede o áudio da resposta ao ElevenLabs, e `POST /api/voice/transcribe` manda o áudio gravado para transcrição. O que a pessoa diz vira texto e segue o caminho de uma pergunta digitada, com os mesmos detectores e a mesma conferência: a voz não muda o que a Lina responde.
 
 - A chave do ElevenLabs fica só na API (`ELEVENLABS_API_KEY`); o navegador nunca a vê.
+- A rota só lê em voz alta o texto de uma resposta que a própria API deu: texto de fora recebe `400`. Ela não serve de leitor para um texto qualquer.
 - O áudio de uma resposta já lida fica na memória da API, e a mesma frase não é pedida duas vezes.
-- Há limite por IP (`VOICE_RATE_LIMIT`) e um teto por dia (`VOICE_DAILY_CHARS`, `VOICE_DAILY_TRANSCRIPTS`), porque cada pedido gasta a cota do plano.
+- Há limite de pedidos por IP (`VOICE_RATE_LIMIT`) e um teto por dia, para todos e para cada IP (`VOICE_DAILY_CHARS`, `VOICE_DAILY_CHARS_PER_IP`, `VOICE_DAILY_TRANSCRIPTS`), porque cada pedido gasta a cota do plano.
 - Se o serviço falha, demora ou o teto acaba, a rota responde `503` e o "Ouvir" cai para a voz do navegador. O microfone avisa que não conseguiu ouvir e a pessoa digita.
 - O log da voz guarda tamanho, tempo e status, nunca o texto lido, o texto transcrito ou o áudio.
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, HttpException, HttpStatus, Inject, Ip, Logger, NotFoundException, Optional, Param, Patch, Post, Query, StreamableFile } from "@nestjs/common";
-import { exampleDocumentTexts, exampleDocuments, exampleItems, readableDocument, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem } from "@app/contract";
+import { exampleDocumentTexts, exampleDocuments, exampleItems, readableDocument, parseAsk, parseCreateItem, parseFeedback, parseHandoff, parseSpeak, parseUpdateItem, spokenText } from "@app/contract";
 import type { Answer, ApiError, DocumentSummary, DocumentText, Handoff, Health, Insights, Item, Transcript } from "@app/contract";
 import { ASK_ENGINE, AskEngine } from "./ia/engine";
 import { ComplianceInsights, INSIGHTS } from "./insights";
@@ -15,7 +15,7 @@ import type { LogSink } from "./security/log";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { suspiciousInText } from "./security/patterns";
 import { SUPPORT_DESK, SupportDesk } from "./support";
-import { VOICE_SERVICE, VoiceUnavailable } from "./voice";
+import { SPOKEN_ANSWERS, SpokenAnswers, VOICE_SERVICE, VoiceUnavailable } from "./voice";
 import type { VoiceService } from "./voice";
 
 /**
@@ -68,6 +68,7 @@ export class DocumentsController {
  * Antes de tudo, o limite por IP (rate-limit.ts): passou de ASK_RATE_LIMIT perguntas no minuto, responde 429.
  * Cada resposta sai numa linha JSON (security/answer-log.ts), sem a pergunta; a recusa também vira evento de
  * segurança (security/monitor.ts). E entra nas contagens do painel do compliance (insights.ts), também sem a pergunta.
+ * O texto falado da resposta fica anotado (voice.ts): é só o que o "Ouvir" pode pedir para ler.
  */
 /** Token do limite de POST /ask. Sem ele no módulo, o controller cria o seu, com o limite do ambiente. */
 export const ASK_LIMITER = Symbol("ASK_LIMITER");
@@ -101,6 +102,7 @@ export class AskController {
     @Optional() @Inject(ANSWER_LOG) private readonly answerLog: LogSink = stdoutSink,
     @Optional() @Inject(ASK_ENGINE) private readonly engine: AskEngine = AskEngine.fromEnv(),
     @Optional() @Inject(INSIGHTS) private readonly insights: ComplianceInsights = new ComplianceInsights(),
+    @Optional() @Inject(SPOKEN_ANSWERS) private readonly spoken: SpokenAnswers = new SpokenAnswers(),
   ) {}
 
   @Post()
@@ -135,6 +137,7 @@ export class AskController {
     }
     const latencyMs = performance.now() - started;
     answer.meta = { ...(answer.meta ?? { origin: "rule" }), latencyMs: Math.round(latencyMs) };
+    this.spoken.remember(spokenText(answer));
     const suspicious = suspiciousInText(question);
     this.answerLog({ ...answerRecord({ answer, reason, now, latencyMs, ip, suspicious }) });
     // a contagem é sinal para o painel: se ela falhar, a resposta sai do mesmo jeito
@@ -203,6 +206,9 @@ export const NO_VOICE_TEXT = "No voice service is connected.";
 /** A resposta das rotas de voz quando o serviço falha, demora ou o teto do dia acabou. */
 export const VOICE_DOWN_TEXT = "The voice service is not answering now.";
 
+/** A resposta de /voice/speak a um texto que não é de nenhuma resposta dada por esta API. */
+export const NOT_AN_ANSWER_TEXT = "Only an answer given by this API can be read aloud.";
+
 function noVoiceService(): never {
   const error: ApiError = { statusCode: HttpStatus.NOT_IMPLEMENTED, message: NO_VOICE_TEXT };
   throw new HttpException(error, HttpStatus.NOT_IMPLEMENTED);
@@ -218,13 +224,15 @@ function voiceDown(error: unknown): never {
 /**
  * VOZ. As rotas validam o pedido (400) e chamam o serviço de voz (voice.ts), cuja chave fica só aqui, na API: o
  * navegador nunca a vê. Sem serviço ligado (sem ELEVENLABS_API_KEY), respondem 501; com o serviço fora do ar, lento
- * ou com o teto do dia esgotado, 503, e o "Ouvir" da tela cai para a voz do navegador.
+ * ou com o teto do dia esgotado, 503, e o "Ouvir" da tela cai para a voz do navegador. O /voice/speak só lê o texto de
+ * uma resposta que o /ask deu (as últimas, anotadas em SpokenAnswers): texto de fora recebe 400.
  */
 @Controller("voice")
 export class VoiceController {
   constructor(
     @Optional() @Inject(ROUTE_LIMITS) private readonly limits: RouteLimits = new RouteLimits(),
     @Optional() @Inject(VOICE_SERVICE) private readonly voice: VoiceService | null = null,
+    @Optional() @Inject(SPOKEN_ANSWERS) private readonly spoken: SpokenAnswers = new SpokenAnswers(),
   ) {}
 
   /** Corpo: o áudio da pergunta (audio/webm), com ?lang=pt|en. Responde o que foi dito. */
@@ -255,7 +263,8 @@ export class VoiceController {
     limited(this.limits, "voice", ip);
     const { text, lang } = valid(parseSpeak(body));
     if (!this.voice?.canSpeak) noVoiceService();
-    return this.voice.speak(text, lang).then((audio) => new StreamableFile(audio, { type: "audio/mpeg", length: audio.length }), voiceDown);
+    if (!this.spoken.has(text)) throw new BadRequestException(NOT_AN_ANSWER_TEXT);
+    return this.voice.speak(text, lang, ip).then((audio) => new StreamableFile(audio, { type: "audio/mpeg", length: audio.length }), voiceDown);
   }
 }
 

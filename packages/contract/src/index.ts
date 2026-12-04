@@ -1,5 +1,6 @@
 export * from "./types";
 export * from "./validate";
+export { spokenText } from "./speech";
 export { items as exampleItems } from "./fixtures/items";
 export { insights as exampleInsights } from "./fixtures/insights";
 export { DIVERGENCES, FORWARDING, GAPS, KIT_ITEMS, documents as exampleDocuments, documentTexts as exampleDocumentTexts, readableDocument } from "./fixtures/documents";

@@ -12,7 +12,7 @@ import { SecurityInterceptor, securityMiddleware } from "./security/http";
 import { INCIDENT_SERVICE, IncidentService } from "./security/incident";
 import { SECURITY_MONITOR, SecurityMonitor } from "./security/monitor";
 import { SUPPORT_DESK, SupportDesk } from "./support";
-import { ElevenLabsVoice, VOICE_AUDIO_LIMIT, VOICE_SERVICE } from "./voice";
+import { ElevenLabsVoice, SPOKEN_ANSWERS, SpokenAnswers, VOICE_AUDIO_LIMIT, VOICE_SERVICE } from "./voice";
 
 const voiceLogger = new Logger("Voice");
 
@@ -34,6 +34,8 @@ const voiceLogger = new Logger("Voice");
     { provide: ROUTE_LIMITS, useFactory: () => new RouteLimits() },
     // um motor só: o circuit breaker da IA vale para a API inteira (LLM_ENABLED, IA_URL, IA_TIMEOUT_MS)
     { provide: ASK_ENGINE, useFactory: () => AskEngine.fromEnv() },
+    // uma lista só: o /ask anota o texto falado de cada resposta e o /voice/speak só lê o que está nela
+    { provide: SPOKEN_ANSWERS, useFactory: () => new SpokenAnswers() },
     // o serviço de voz, só com ELEVENLABS_API_KEY; sem a chave, as rotas de voz respondem 501
     { provide: VOICE_SERVICE, useFactory: () => ElevenLabsVoice.fromEnv(process.env, (line) => voiceLogger.log(line)) ?? null },
     { provide: APP_INTERCEPTOR, useClass: SecurityInterceptor },
