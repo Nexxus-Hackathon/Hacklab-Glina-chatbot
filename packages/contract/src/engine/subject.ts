@@ -291,7 +291,7 @@ function namesBaseCharge(clause: string, index: Index): boolean {
  * "rendimento da poupança", "lucro no extrato", "fundo de outro banco"), ele fica como está e segue para o filtro de
  * assunto, que não o conhece.
  */
-const GAIN = String.raw`(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b(?![^,;:?!]*\b(?:capital|poupanca|cdi|cdb|lci|lca|selic|tesouro|cupom|cupons|dividendos?|dolar|dolares|extrato|imposto|acao|acoes|bolsa|bitcoin|cripto\w*|imove(?:l|is)|imobiliari[oa]s?|aluguel|salario|outr[oa]s?\s+(?:banco|bancos|plataforma|corretora|fundo|fundos|produto|produtos|instituicao|lugar))\b)`;
+const GAIN = String.raw`(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b(?!\s+de\s+capital\b)(?![^,;:?!]*\b(?:poupanca|cdi|cdb|lci|lca|selic|tesouro|cupom|cupons|dividendos?|dolar|dolares|extrato|imposto|acao|acoes|bolsa|bitcoin|cripto\w*|imove(?:l|is)|imobiliari[oa]s?|aluguel|salario|outr[oa]s?\s+(?:banco|bancos|plataforma|corretora|fundo|fundos|produto|produtos|instituicao|lugar))\b)`;
 
 const CUSTOMER_CHARGE_NAMES: readonly { pattern: RegExp; base: string; when?: RegExp }[] = [
   // parte, percentual ou comissão sobre o ganho: a taxa de performance
