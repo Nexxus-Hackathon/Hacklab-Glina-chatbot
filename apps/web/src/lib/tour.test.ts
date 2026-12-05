@@ -69,6 +69,16 @@ describe("tour da primeira visita", () => {
     expect(visibleSteps(TOUR_STEPS.chat, () => false).map((step) => step.id)).toEqual(["welcome"]);
   });
 
+  it("O widget e o painel do compliance são passos próprios da mesa, apontando para os atalhos do rodapé, antes do canto do idioma", () => {
+    const ids = TOUR_STEPS.desk.map((step) => step.id);
+    expect(ids.slice(-3)).toEqual(["embed", "compliance", "tools"]);
+    expect(TOUR_STEPS.desk.find((step) => step.id === "embed")?.targets).toEqual([".footer__link--embed"]);
+    expect(TOUR_STEPS.desk.find((step) => step.id === "compliance")?.targets).toEqual([".footer__link--compliance"]);
+    // dentro de um iframe os atalhos não existem, e os dois passos somem
+    const onScreen = new Set([".lina-col__figure", ".footer__tools"]);
+    expect(visibleSteps(TOUR_STEPS.desk, (selector) => onScreen.has(selector)).map((step) => step.id)).toEqual(["welcome", "tools"]);
+  });
+
   it("O recorte usa os alvos visíveis e, sem nenhum, a reserva do passo (a barra aberta ou só o botão dela)", () => {
     const history = TOUR_STEPS.desk.find((step) => step.id === "history")!;
     expect(pickTargets(history, (selector) => selector === ".side__toggle")).toEqual([".side__toggle"]);

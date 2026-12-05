@@ -24,6 +24,11 @@ const visible = (selector: string) => elementsOf(selector).length > 0;
 
 const sameSteps = (a: TourStep[], b: TourStep[]) => a.length === b.length && a.every((step, i) => step.id === b[i]?.id);
 
+const sameBox = (a: Box | null, b: Box | null) => (a === null || b === null ? a === b : a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height);
+
+/** A posição anterior do cartão, se é a mesma; senão a nova. */
+const samePlace = (prev: CardPlace | null, next: CardPlace): CardPlace => (prev && prev.top === next.top && prev.left === next.left && prev.side === next.side && prev.caret === next.caret ? prev : next);
+
 /**
  * O TOUR por cima da tela de verdade. A página escurece, um recorte iluminado desliza de um elemento ao outro (a
  * união dos alvos do passo, lib/tour.ts) e o cartão fica ao lado, com a seta apontando para o alvo. Passo cujo
@@ -51,46 +56,44 @@ export function Tour({ layout, onClose }: { layout: Layout; onClose: () => void 
   const [place, setPlace] = useState<CardPlace | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const nextButton = useRef<HTMLButtonElement>(null);
-  const watched = useRef<ResizeObserver | null>(null);
 
-  // mede os alvos do passo e o cartão, e fica de olho no tamanho dos alvos
+  // mede os alvos do passo e o cartão; só troca o estado quando a medida mudou, para não redesenhar à toa
   const measure = useCallback(() => {
     if (!step) return;
     const next = visibleSteps(TOUR_STEPS[layout], visible);
     setList((prev) => (sameSteps(prev, next) ? prev : next));
-    const elements = pickTargets(step, visible).flatMap(elementsOf);
-    const union = unionBox(elements.map(boxOf));
+    const union = unionBox(pickTargets(step, visible).flatMap(elementsOf).map(boxOf));
     const view = viewport();
     const target = union ? spotBox(union, view) : null;
-    setSpot(target);
+    setSpot((prev) => (sameBox(prev, target) ? prev : target));
     const box = card.current;
-    if (box) setPlace(placeCard({ target, card: { width: box.offsetWidth, height: box.offsetHeight }, viewport: view }));
-    watched.current?.disconnect();
-    if (typeof ResizeObserver !== "undefined" && elements.length > 0) {
-      const observer = new ResizeObserver(() => measure());
-      elements.forEach((el) => observer.observe(el));
-      watched.current = observer;
-    }
+    if (box) setPlace((prev) => samePlace(prev, placeCard({ target, card: { width: box.offsetWidth, height: box.offsetHeight }, viewport: view })));
   }, [step, layout]);
-  useLayoutEffect(measure, [measure]);
+  // a cada passo, mede e fica de olho no tamanho dos alvos dele (um observador por passo: a primeira chamada dele é só mais uma medida)
+  useLayoutEffect(() => {
+    measure();
+    if (!step || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => measure());
+    pickTargets(step, visible).flatMap(elementsOf).forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [measure, step]);
   useEffect(() => {
     window.addEventListener("resize", measure);
-    return () => {
-      window.removeEventListener("resize", measure);
-      watched.current?.disconnect();
-    };
+    return () => window.removeEventListener("resize", measure);
   }, [measure]);
 
-  // o foco vai para o botão principal de cada passo e, ao fechar, volta para onde estava (o botão que abriu)
+  // o foco vai para o botão principal de cada passo, assim que o cartão tem lugar (antes disso ele está invisível e
+  // não aceita foco), e, ao fechar, volta para onde estava (o botão que abriu)
   useEffect(() => {
     const before = document.activeElement;
     return () => {
       if (before instanceof HTMLElement && before.isConnected) before.focus();
     };
   }, []);
+  const placed = place !== null;
   useEffect(() => {
-    nextButton.current?.focus({ preventScroll: true });
-  }, [step]);
+    if (placed) nextButton.current?.focus({ preventScroll: true });
+  }, [step, placed]);
 
   const forward = useCallback(() => {
     if (last) onClose();
@@ -99,23 +102,24 @@ export function Tour({ layout, onClose }: { layout: Layout; onClose: () => void 
   const back = useCallback(() => setIndex(Math.max(0, at - 1)), [at]);
 
   // As teclas são lidas na captura e param aí: a mesa (↑/↓) e o chat do widget (Esc) não as veem por trás do tour.
+  // Quem também ouve na captura e foi registrado antes (o leitor de documento) confere `.tour` na tela.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         onClose();
       } else if (event.key === "ArrowRight") {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         forward();
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
         back();
       } else if (event.key === "ArrowUp" || event.key === "ArrowDown" || event.key === "PageUp" || event.key === "PageDown") {
         event.preventDefault();
-        event.stopPropagation();
+        event.stopImmediatePropagation();
       } else if (event.key === "Tab") {
         const buttons = card.current?.querySelectorAll<HTMLElement>("button");
         if (!buttons?.length) return;

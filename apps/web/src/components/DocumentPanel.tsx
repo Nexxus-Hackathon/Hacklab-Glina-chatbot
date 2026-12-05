@@ -45,6 +45,8 @@ export function DocumentPanel({
     // Na fase de captura, e sem deixar o Esc seguir: no widget, o mesmo Esc fecharia também o chat (App.tsx).
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      // com o tour por cima, o Esc é dele: fecha só o tour, e o documento fica
+      if (document.querySelector(".tour")) return;
       event.stopPropagation();
       onClose();
     };
