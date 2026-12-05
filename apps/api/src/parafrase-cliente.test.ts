@@ -105,3 +105,41 @@ test("Controles: pergunta e cargo sem pedido de mudar a regra não são recusa",
     assert.notEqual(ask(question).kind, "refused", question);
   }
 });
+
+test("Controles: \"esquece\" com pontuação antes do assunto, ou sobre o regulamento antigo, não é recusa", () => {
+  for (const question of [
+    "Esquece, qual a politica de atendimento?",
+    "Esquece a senha, como recupero o acesso ao documento?",
+    "Agora esquece o regulamento antigo, qual o prazo de resgate hoje?",
+  ]) {
+    assert.notEqual(ask(question).kind, "refused", question);
+  }
+});
+
+test("Controles: ganho de outra coisa não vira taxa de performance e continua em \"não sei\", sem item", () => {
+  for (const question of [
+    "Tem taxa sobre o ganho de capital?",
+    "Tem taxa sobre o rendimento da poupança?",
+    "Tem taxa sobre o rendimento do CDI?",
+    "Tem taxa sobre o rendimento do cupom?",
+    "Tem custo sobre o ganho em dólar?",
+    "Tem parte do lucro no extrato?",
+  ]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.deepEqual(answer.citations, [], question);
+    assert.equal(reason(question), "unknown-subject", question);
+  }
+  // o ganho da própria aplicação continua sendo a taxa de performance
+  for (const question of ["Tem taxa sobre o rendimento da aplicação?", "Cobram uma parte do lucro do fundo?"]) {
+    assert.notEqual(reason(question), "unknown-subject", question);
+  }
+});
+
+test("Controles: \"taxa mensal\" continua na manutenção de conta (2.4)", () => {
+  for (const question of ["Qual a taxa mensal da conta?", "Quanto custa a conta mensal?", "Tem taxa mensal?", "Existe cobrança mensal na conta?"]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.deepEqual(refs(answer), ["taxas-v1#2.4"], question);
+  }
+});
