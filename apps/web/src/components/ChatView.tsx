@@ -131,7 +131,7 @@ export function ChatView({
         >
           <ShieldIcon />
         </button>
-        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} />
+        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} />
         {onClose && (
           <button type="button" className="icon-button" aria-label={t.widgetClose} onClick={onClose}>
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

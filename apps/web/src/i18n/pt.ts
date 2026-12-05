@@ -19,6 +19,7 @@ export const pt = {
   storePostgres: "PostgreSQL",
   disclaimer: "Cenário e documentos fictícios. Não é recomendação de investimento.",
   more: "Mais opções",
+  clearConversations: "Apagar conversas",
   languageGroup: "Idioma",
 
   examples: [

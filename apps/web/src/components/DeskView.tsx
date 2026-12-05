@@ -361,7 +361,7 @@ export function DeskView({
         {(!covered || (historyOpen && window.innerWidth >= DESK_WIDE_WIDTH)) && <HistoryPanel threads={threads} current={conv.thread} onDesk={onDeskId} open={historyOpen} onToggle={toggleHistory} onPick={pick} onNew={startThread} />}
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
-      <Footer onEmbed={embed?.show} />
+      <Footer onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} />
     </div>
   );
 }

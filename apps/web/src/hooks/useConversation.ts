@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import type { Answer, AnswerKind, FeedbackValue } from "@app/contract";
 import { api } from "../api";
@@ -6,6 +6,8 @@ import { rateLimitWait } from "../lib/limit";
 import { refusedCount } from "../lib/lina";
 import { handoffState, voteStep, withVote } from "../lib/support";
 import { freshPlace, placeOf } from "../lib/threads";
+import { highestCounter, keepBase, loadVisit, saveVisit } from "../lib/visit";
+import type { VisitState } from "../lib/visit";
 import type { Place } from "../lib/threads";
 import type { HandoffState, VoteEvent, VoteState } from "../lib/support";
 import type { Phase } from "../lib/lina";
@@ -29,6 +31,21 @@ const nextId = () => `t${++localId}`;
 let localThread = 0;
 const nextThread = () => `c${++localThread}`;
 
+/** Lê o que ficou guardado da visita anterior e põe os contadores de id depois do maior id guardado. */
+function restoreVisit(): VisitState | null {
+  const visit = loadVisit(new Date());
+  if (visit) {
+    localId = Math.max(localId, highestCounter(visit.turns.map((turn) => turn.id), "t"));
+    localThread = Math.max(localThread, highestCounter([...visit.turns.map((turn) => turn.thread), visit.place.thread], "c"));
+  }
+  return visit;
+}
+
+/** O joinha guardado conta como confirmado pela API: tocar no mesmo não manda de novo, e no outro manda a troca. */
+function confirmedVotes(feedback: Record<string, FeedbackValue> | undefined): Record<string, VoteState> {
+  return Object.fromEntries(Object.entries(feedback ?? {}).map(([id, value]) => [id, { shown: value, confirmed: value }]));
+}
+
 /** O que está na mesa para uma pergunta: procurando, erro ou o tipo da resposta. */
 export function phaseOf(turn: Turn | undefined): Phase {
   if (!turn) return "idle";
@@ -40,21 +57,28 @@ export function phaseOf(turn: Turn | undefined): Phase {
 export const kindsOf = (turns: Turn[]): (AnswerKind | undefined)[] => turns.map((turn) => turn.answer?.kind);
 
 /**
- * AS CONVERSAS DA VISITA (recarregar a página zera). Cada pergunta entra na conversa aberta e vai para a API, e a
- * resposta dela fica na mesa. Abrir uma resposta antiga abre a conversa dela, onde entra a pergunta seguinte, e
- * "Nova conversa" começa outra. Guarda também o joinha e o pedido de atendimento, que vão para a API. Uma pergunta
- * por vez: enquanto a Lina procura, um novo envio é ignorado.
+ * AS CONVERSAS DA VISITA. Cada pergunta entra na conversa aberta e vai para a API, e a resposta dela fica na mesa.
+ * Abrir uma resposta antiga abre a conversa dela, onde entra a pergunta seguinte, e "Nova conversa" começa outra.
+ * Guarda também o joinha e o pedido de atendimento, que vão para a API. Uma pergunta por vez: enquanto a Lina
+ * procura, um novo envio é ignorado. Tudo fica guardado no navegador (lib/visit.ts) e volta ao atualizar a página;
+ * "Apagar conversas" (`clear`) e "Tente me enganar" (`restart`) apagam da tela e do navegador.
  */
 export function useConversation() {
   const [mode, setMode] = useState<Mode>("normal");
-  const [turns, setTurns] = useState<Turn[]>([]);
+  // o que ficou da visita anterior, lido uma vez, antes dos estados que começam dele
+  const [restored] = useState(restoreVisit);
+  const [turns, setTurns] = useState<Turn[]>(() => restored?.turns ?? []);
   // a conversa aberta, onde entra a próxima pergunta, e a resposta que está na mesa
-  const [place, setPlace] = useState<Place>(() => ({ thread: nextThread(), turn: null }));
-  const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>({});
-  const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>({});
+  const [place, setPlace] = useState<Place>(() => restored?.place ?? { thread: nextThread(), turn: null });
+  const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>(() => restored?.feedback ?? {});
+  const [handoffs, setHandoffs] = useState<Record<string, HandoffState>>(() => restored?.handoffs ?? {});
   // O joinha de cada resposta, com o que está indo para a API e o que espera a vez (lib/support.ts). Fica num ref
   // porque a resposta da API chega depois, e precisa do estado de agora, não do da tela em que o voto saiu.
-  const votes = useRef<Record<string, VoteState>>({});
+  const votes = useRef<Record<string, VoteState>>(confirmedVotes(restored?.feedback));
+  // cada mudança vai para o navegador; sem pergunta nenhuma, o que estava guardado sai
+  useEffect(() => {
+    saveVisit({ turns, place, feedback, handoffs }, new Date());
+  }, [turns, place, feedback, handoffs]);
   // Troca de modo no meio de uma busca: a resposta que chegar depois é de uma conversa que não existe mais
   const generation = useRef(0);
   const ask = useMutation({ mutationFn: api.ask });
@@ -67,12 +91,13 @@ export function useConversation() {
   const run = useCallback(
     (question: string, id: string) => {
       const gen = generation.current;
-      const settle = (patch: Partial<Turn>) => {
-        if (gen === generation.current) setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)));
+      // resposta de outra versão da base: as respondidas com a base antiga saem (lib/visit.ts, keepBase)
+      const settle = (patch: Partial<Turn>, baseVersion?: string) => {
+        if (gen === generation.current) setTurns((all) => keepBase(all.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)), baseVersion));
       };
       ask.mutate(
         { question },
-        { onSuccess: (answer) => settle({ status: "done", answer }), onError: (error) => settle({ status: "error", limited: rateLimitWait(error) !== null }) },
+        { onSuccess: (answer) => settle({ status: "done", answer }, answer.meta?.baseVersion), onError: (error) => settle({ status: "error", limited: rateLimitWait(error) !== null }) },
       );
     },
     [ask],
@@ -164,6 +189,9 @@ export function useConversation() {
     [turns, handoffs, callHuman],
   );
 
+  /** "Apagar conversas": as conversas saem da tela e do navegador; o modo continua o mesmo. */
+  const clear = useCallback(() => restart(mode), [restart, mode]);
+
   /** O atendimento de uma resposta, já contando o encaminhamento que a API fez no "não sei". */
   const handoffOf = useCallback((id: string) => handoffState(handoffs[id], turns.find((turn) => turn.id === id)?.answer), [handoffs, turns]);
 
@@ -193,6 +221,7 @@ export function useConversation() {
     send,
     retry,
     restart,
+    clear,
     select,
     newThread,
     rate,

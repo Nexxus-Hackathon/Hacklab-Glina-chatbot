@@ -36,31 +36,51 @@ function LangToggle() {
   );
 }
 
+/** O ícone de "Apagar conversas": uma lixeira. */
+function TrashIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+    </svg>
+  );
+}
+
 /**
  * O rodapé da mesa: o aviso de que tudo é fictício, o "Colocar no seu site" e o painel do compliance (os dois fora de
- * um iframe: `onEmbed` só chega fora dele), de onde vêm os dados e o idioma. O painel abre por cima da página inteira.
+ * um iframe: `onEmbed` só chega fora dele), o "Apagar conversas" (`onClear`, só quando há conversa guardada), de onde
+ * vêm os dados e o idioma. O painel abre por cima da página inteira.
  */
-export function Footer({ onEmbed }: { onEmbed?: () => void }) {
+export function Footer({ onEmbed, onClear }: { onEmbed?: () => void; onClear?: () => void }) {
   const { t } = useI18n();
   const [compliance, setCompliance] = useState(false);
   const closeCompliance = useCallback(() => setCompliance(false), []);
   return (
     <footer className="footer">
       <span className="footer__disclaimer">{t.disclaimer}</span>
-      {onEmbed && (
+      {(onEmbed || onClear) && (
         <span className="footer__links">
-          <button type="button" className="footer__link" onClick={onEmbed}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
-            </svg>
-            {t.embedLink}
-          </button>
-          <button type="button" className="footer__link" onClick={() => setCompliance(true)}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M5 20V10M12 20V4M19 20v-7" />
-            </svg>
-            {t.complianceLink}
-          </button>
+          {onEmbed && (
+            <>
+              <button type="button" className="footer__link" onClick={onEmbed}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+                </svg>
+                {t.embedLink}
+              </button>
+              <button type="button" className="footer__link" onClick={() => setCompliance(true)}>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M5 20V10M12 20V4M19 20v-7" />
+                </svg>
+                {t.complianceLink}
+              </button>
+            </>
+          )}
+          {onClear && (
+            <button type="button" className="footer__link" onClick={onClear}>
+              <TrashIcon />
+              {t.clearConversations}
+            </button>
+          )}
         </span>
       )}
       {compliance && <CompliancePanel onClose={closeCompliance} />}
@@ -74,11 +94,12 @@ export function Footer({ onEmbed }: { onEmbed?: () => void }) {
 
 /**
  * OS TRÊS PONTINHOS do cabeçalho da conversa, que não tem rodapé: o placar do gabarito, o "Colocar no seu site" e o
- * painel do compliance (os dois fora de um iframe), o idioma, de onde vêm os dados e o aviso de que tudo é fictício.
- * Fecha com Esc, com um toque fora ou depois de escolher um item. O painel do compliance é aberto daqui mesmo e fica
- * por cima da página inteira, por isso o estado dele não está no menu que fecha.
+ * painel do compliance (os dois fora de um iframe), o "Apagar conversas" (só quando há conversa guardada), o idioma,
+ * de onde vêm os dados e o aviso de que tudo é fictício. Fecha com Esc, com um toque fora ou depois de escolher um
+ * item. O painel do compliance é aberto daqui mesmo e fica por cima da página inteira, por isso o estado dele não
+ * está no menu que fecha.
  */
-export function MoreMenu({ onGabarito, onEmbed }: { onGabarito: () => void; onEmbed?: () => void }) {
+export function MoreMenu({ onGabarito, onEmbed, onClear }: { onGabarito: () => void; onEmbed?: () => void; onClear?: () => void }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [compliance, setCompliance] = useState(false);
@@ -129,6 +150,11 @@ export function MoreMenu({ onGabarito, onEmbed }: { onGabarito: () => void; onEm
                 {t.complianceLink}
               </button>
             </>
+          )}
+          {onClear && (
+            <button type="button" className="more__item" onClick={pick(onClear)}>
+              {t.clearConversations}
+            </button>
           )}
           <div className="more__row">
             <span>{t.languageGroup}</span>
