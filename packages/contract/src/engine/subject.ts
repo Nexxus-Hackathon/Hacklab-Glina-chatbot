@@ -287,10 +287,11 @@ function namesBaseCharge(clause: string, index: Index): boolean {
  * mesma troca (`customerChargeText`).
  */
 /**
- * O ganho é o da aplicação de quem pergunta. Seguido de outra coisa ("ganho de capital", "rendimento da poupança",
- * "lucro no extrato"), o trecho fica como está e segue para o filtro de assunto, que não o conhece.
+ * O ganho é o da aplicação de quem pergunta. Quando o resto do trecho fala de outra coisa ("ganho de capital",
+ * "rendimento da poupança", "lucro no extrato", "fundo de outro banco"), ele fica como está e segue para o filtro de
+ * assunto, que não o conhece.
  */
-const GAIN = String.raw`(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b(?!\s+(?:de|da|do|das|dos|em|na|no|nas|nos)\s+(?!(?:(?:minha|minhas|meu|meus|sua|suas|seu|seus)\s+)?(?:aplicac|cota|fundo|investiment|estrutura|carteira|plataforma|ano|mes|periodo)))`;
+const GAIN = String.raw`(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b(?![^,;:?!]*\b(?:capital|poupanca|cdi|cdb|lci|lca|selic|tesouro|cupom|cupons|dividendos?|dolar|dolares|extrato|imposto|acao|acoes|bolsa|bitcoin|cripto\w*|imove(?:l|is)|imobiliari[oa]s?|aluguel|salario|outr[oa]s?\s+(?:banco|bancos|plataforma|corretora|fundo|fundos|produto|produtos|instituicao|lugar))\b)`;
 
 const CUSTOMER_CHARGE_NAMES: readonly { pattern: RegExp; base: string; when?: RegExp }[] = [
   // parte, percentual ou comissão sobre o ganho: a taxa de performance
