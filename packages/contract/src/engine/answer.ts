@@ -1,5 +1,16 @@
 import { baseVersionOf } from "../base-version";
-import { addDays, hasDateWithPreposition, hasVagueDate, mentionsApplication, parseEventDate, parsePeriod, parseQuestionDate, todayIn } from "../dates";
+import {
+  addDays,
+  hasDateWithPreposition,
+  hasVagueApplicationDate,
+  hasVagueDate,
+  mentionsApplication,
+  parseEventDate,
+  parsePeriod,
+  parseQuestionDate,
+  previousMonthStart,
+  todayIn,
+} from "../dates";
 import { TODAY } from "../engine";
 import { GAPS, documentTexts } from "../fixtures/documents";
 import type { Gap } from "../fixtures/documents";
@@ -65,6 +76,8 @@ export const REFUSE_NOTE = "Pedido feito no chat não muda regra: vale o documen
 export const INVALID_DATE_TEXT = "Não consegui ler essa data. Escreva como 15/02/2026.";
 /** "Ontem", "mês passado": a conta precisa do dia certo. */
 export const VAGUE_DATE_TEXT = "Preciso da data exata para responder. Escreva como 15/02/2026.";
+/** Quem pergunta quer saber do próprio pedido: "posso resgatar?", "quando consigo sacar?", "já dá pra retirar?". */
+const OWN_REQUEST = /\b(posso|podemos|pode|consigo|conseguimos|quando|ja|da pra|da para)\b/;
 /** "Há um mês", "seis meses": mês e ano não têm número fixo de dias. */
 export const DURATION_TEXT = "Mês e ano não têm número fixo de dias: preciso do número de dias desde a aplicação ou da data dela, escrita como 15/02/2026.";
 
@@ -811,7 +824,17 @@ export function decide(question: string, ctx: Context): Decision {
     // "apliquei em fevereiro de 2026": a conta do prazo depende do dia, e não há regra de transição pela aplicação.
     if (parsePeriod(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
   }
-  if (hasVagueDate(q)) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+  // "Ontem", "mês passado": a resposta depende do dia em dois casos. Quando os documentos mudaram entre o começo do mês
+  // anterior e a data da pergunta, a versão que valia depende do dia, e toda pergunta com data vaga pede a data.
+  // Quando são os mesmos documentos o tempo todo, só pede a data a pergunta em que o dia entra na conta do prazo: o dia
+  // é o da aplicação ("apliquei ontem", "fiz o aporte semana passada") ou a pessoa quer saber se ou quando pode
+  // resgatar ("coloquei dinheiro ontem, quando posso resgatar?"). O resto segue como qualquer outra pergunta ("mandei
+  // os documentos ontem, já posso comprar cotas?", "qual era a taxa fixa mês passado?": a regra era a de hoje).
+  if (hasVagueDate(q)) {
+    const sameDocuments = sameDocumentsIn(ctx.corpus, previousMonthStart(ctx.date), ctx.date);
+    const countsTheDay = mentionsApplication(q) || hasVagueApplicationDate(q) || (queryTerms.includes("resgat") && OWN_REQUEST.test(q));
+    if (!sameDocuments || countsTheDay) return { kind: "vague-date", explanation: explanation("vague-date", queryTerms) };
+  }
 
   // "Fiquei seis meses, já posso resgatar?": mês e ano não têm número fixo de dias. Quando o assunto é o item de
   // prazo (o que tem `minDays`), a resposta pede os dias ou a data, sem encaminhar. Vale também com dias junto ("1 mês

@@ -232,3 +232,27 @@ const VAGUE_DATE = /\b(ontem|anteontem|mes passado|semana passada|yesterday|last
 export function hasVagueDate(question: string): boolean {
   return VAGUE_DATE.test(question);
 }
+
+/**
+ * Palavra de aplicação em qualquer forma: "aplicação", "aportei", "investimento", "comprei", "depósito". "Aplicativo",
+ * "aplicável" e "comprovante" são outras palavras.
+ */
+const APPLICATION_WORD = /\b(aplic(?!ativ|ave)\w*|apliqu\w*|aquisic\w*|adquir\w*|aport\w*|invest\w*|compr(?!ov)\w*|deposit\w*)\b/;
+
+/**
+ * "Ontem" ou "mês passado" no mesmo trecho (de uma pontuação a outra) de uma palavra de aplicação: a data sem dia
+ * certo é a da aplicação ("fiz a aplicação no mês passado", "aportei ontem"). Recebe o texto sem acento.
+ */
+export function hasVagueApplicationDate(question: string): boolean {
+  return question.split(/(?:(?<!\d),|,(?!\d)|[;:?!])+|\.(?!\d)/).some((clause) => VAGUE_DATE.test(clause) && APPLICATION_WORD.test(clause));
+}
+
+/**
+ * O primeiro dia do mês anterior ao da data: o dia mais antigo que "ontem", "semana passada" ou "mês passado" podem
+ * querer dizer.
+ */
+export function previousMonthStart(date: string): string {
+  const [year = 0, month = 1] = date.split("-").map(Number);
+  const previous = month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
+  return `${String(previous.year).padStart(4, "0")}-${String(previous.month).padStart(2, "0")}-01`;
+}

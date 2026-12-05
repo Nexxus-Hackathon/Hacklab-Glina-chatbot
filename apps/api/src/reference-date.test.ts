@@ -259,6 +259,89 @@ test("Data vaga: \"ontem\" e \"mês passado\" pedem a data exata, sem folha", ()
   assert.equal(explainQuestion("Ontem pedi o resgate, quando o dinheiro cai?", now).reason, "gap");
 });
 
+test("Data vaga: \"ontem\" e \"mês passado\" que contam outra coisa não pedem a data", () => {
+  const cases: [string, string][] = [
+    ["Meu cadastro foi recusado anteontem, posso mandar de novo?", "kyc-v1#3.8"],
+    ["Mês passado me mudei, tenho quanto tempo para avisar o novo endereço?", "kyc-v1#3.10"],
+    ["Vi um aviso ontem de mudança no regulamento, com quanto tempo de antecedência vocês avisam?", "regulamento-v2#6.2"],
+    ["Meu documento foi devolvido ontem por estar ilegível; o que acontece com o cadastro até eu reenviar?", "kyc-v1#3.5"],
+  ];
+  for (const [question, item] of cases) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "answered", question);
+    assert.equal(refs(answer)[0], item, question);
+  }
+  // Sem as palavras do item, o motor de regras não sabe, mas a pergunta segue para a busca (e para a IA, quando ligada).
+  for (const question of [
+    "Mandei os documentos ontem e o cadastro ainda está em análise, já posso comprar cotas?",
+    "Semana passada me disseram que mudou o prazo de resgate, qual é o prazo agora?",
+  ]) {
+    assert.notEqual(explainQuestion(question, now).reason, "vague-date", question);
+    assert.notEqual(ask(question).text, VAGUE_DATE_TEXT, question);
+    assert.equal(prepare(question, { id: "t", now }).closed, false, question);
+  }
+});
+
+test("Data vaga: o dia da aplicação e o pedido de resgate continuam pedindo a data exata", () => {
+  for (const question of [
+    // a aplicação contada de outro jeito, no mesmo trecho de "ontem" ou "mês passado"
+    "Fiz a aplicação no mês passado e quero resgatar hoje, pode?",
+    "Aportei ontem, posso resgatar?",
+    "Fiz um aporte semana passada, quando posso sacar?",
+    "Meu investimento foi anteontem. Já posso pedir o resgate?",
+    // quem pergunta se ou quando pode resgatar: o dia é o da aplicação, sem a palavra
+    "Coloquei dinheiro ontem, quando posso resgatar?",
+    "Tenho cotas desde ontem, posso resgatar?",
+    "Minha cota foi registrada ontem, quando posso resgatar?",
+    "Fiz a aplicação. Foi ontem. Quando posso resgatar?",
+  ]) {
+    const answer = ask(question);
+    assert.equal(answer.kind, "abstained", question);
+    assert.equal(answer.text, VAGUE_DATE_TEXT, question);
+    assert.equal(explainQuestion(question, now).reason, "vague-date", question);
+    assert.equal(prepare(question, { id: "t", now }).closed, true, question);
+  }
+});
+
+test("Data vaga: com os mesmos documentos desde o começo do mês anterior, a regra de antes é a de hoje e a resposta não pede a data", () => {
+  const cases: [string, string][] = [
+    ["Qual foi a taxa fixa mês passado?", "taxas-v1#2.1"],
+    ["A taxa de administração semana passada foi quanto?", "taxas-v1#2.5"],
+    ["A taxa fixa de ontem, qual é?", "taxas-v1#2.1"],
+  ];
+  // hoje (03/12/2026), no primeiro dia do mês seguinte ao da troca de versão e antes dela
+  for (const opts of [{}, { referenceDate: "2026-11-01" }, { referenceDate: "2026-09-15" }]) {
+    for (const [question, item] of cases) {
+      const answer = ask(question, opts);
+      assert.equal(answer.kind, "answered", `${question} ${opts.referenceDate ?? ""}`);
+      assert.equal(refs(answer)[0], item, `${question} ${opts.referenceDate ?? ""}`);
+    }
+  }
+  // "Mudou mês passado?" é a pergunta do que mudou: responde pela versão que vale, sem pedir a data.
+  const changed = ask("O regulamento mudou mês passado?");
+  assert.equal(changed.kind, "answered");
+  assert.equal(refs(changed)[0], "regulamento-v2#1.1");
+});
+
+test("Data vaga: quando os documentos mudaram desde o começo do mês anterior, toda pergunta com \"ontem\" ou \"mês passado\" pede a data exata", () => {
+  // A v2 do regulamento vale desde 01/10/2026: em outubro, "ontem" e "mês passado" podem cair na v1.
+  for (const referenceDate of ["2026-10-01", "2026-10-15", "2026-10-31"]) {
+    for (const question of [
+      "A taxa fixa de ontem, qual é?",
+      "Qual foi o prazo de resgate mês passado?",
+      "O regulamento mudou mês passado?",
+      "Meu cadastro foi recusado anteontem, posso mandar de novo?",
+      "Mandei os documentos ontem e o cadastro ainda está em análise, já posso comprar cotas?",
+    ]) {
+      const answer = ask(question, { referenceDate });
+      assert.equal(answer.kind, "abstained", `${question} ${referenceDate}`);
+      assert.equal(answer.text, VAGUE_DATE_TEXT, `${question} ${referenceDate}`);
+      assert.deepEqual(answer.citations, [], `${question} ${referenceDate}`);
+      assert.equal(prepare(question, { id: "t", now, referenceDate }).closed, true, `${question} ${referenceDate}`);
+    }
+  }
+});
+
 test("Data vaga: data futura gera aviso e a resposta usa hoje", () => {
   for (const opts of [{ referenceDate: "2027-09-15" }, {}]) {
     const question = "referenceDate" in opts ? "Qual o prazo para pedir o resgate?" : "Em 15/09/2027, qual vai ser o prazo para pedir o resgate?";
