@@ -18,7 +18,7 @@ export const TOUR_VERSION = 1;
 /** Folga do recorte em volta do elemento, em px. */
 export const SPOT_PAD = 8;
 
-export type TourStepId = "welcome" | "ask" | "desk" | "trick" | "gabarito" | "history" | "tools" | "chatAsk" | "chatNew" | "chatTrick" | "chatMore";
+export type TourStepId = "welcome" | "ask" | "desk" | "trick" | "gabarito" | "history" | "embed" | "compliance" | "tools" | "chatAsk" | "chatNew" | "chatTrick" | "chatMore";
 
 /**
  * Um passo: os seletores do que iluminar (a união dos visíveis). Sem nenhum visível, vale `fallback`; sem nada, o
@@ -40,6 +40,9 @@ export const TOUR_STEPS: Record<Layout, TourStep[]> = {
     { id: "trick", targets: [".trick-toggle"] },
     { id: "gabarito", targets: [".gabarito-teaser", ".gabarito-card"] },
     { id: "history", targets: [".side__panel"], fallback: [".side__toggle"] },
+    // os dois atalhos do rodapé só existem fora de um iframe: dentro dele, os passos somem
+    { id: "embed", targets: [".footer__link--embed"] },
+    { id: "compliance", targets: [".footer__link--compliance"] },
     { id: "tools", targets: [".footer__tools"] },
   ],
   chat: [
