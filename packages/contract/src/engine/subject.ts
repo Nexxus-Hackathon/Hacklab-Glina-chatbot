@@ -13,7 +13,8 @@ import { STOPWORDS, SYNONYMS, normalize, stem, terms, textTerms, tokenize } from
  *   extrato mensal") não diz que a coisa existe.
  *
  * O assunto é o que sobra do trecho da pergunta (de uma pontuação a outra) sem a palavra de cobrança ou de existência
- * e sem palavras de apoio (pedido, lugar, tempo, advérbio em "-mente"):
+ * e sem palavras de apoio, que não são nome de coisa (pedido, lugar, tempo, escrita de chat, verbo auxiliar, advérbio em
+ * "-mente" e, só em pergunta de existência, substantivo de apoio como "possibilidade" e "opção"):
  *
  * - palavra do assunto que nenhum item vigente usa, nem o glossário da busca: a base não fala dessa coisa, e a resposta
  *   é "não sei", sem escolher item e sem chamar a IA ("taxa de corretagem na aplicação", "transferir para um banco no
@@ -40,23 +41,100 @@ import { STOPWORDS, SYNONYMS, normalize, stem, terms, textTerms, tokenize } from
 const CHARGE_WORD =
   /^(?:taxas?|tarifas?|cust(?:o|os|a|am|ar|aria|ariam|ou|ando)|cobr(?:a|am|ar|ou|aram|ado|ada|ados|adas|anca|ancas|ando|aria|ariam)|pag(?:o|a|os|as|ar|am|amos|aria|ariam|arei|ara|uei|ou|aram|ando)|fees?|costs?|charges?|charged)$/;
 
-/** Trecho que pergunta se uma coisa existe: "Vocês têm...", "Tem...", "Existe...", "A Plataforma oferece...". */
-const EXISTENCE = /^\s*(?:(?:voces|a plataforma|o fundo)\s+)?(?:tem|possui|possuem|oferece|oferecem|disponibiliza|disponibilizam|existe|existem)\b(?!\s+como\b)/;
+/**
+ * Trecho que pergunta se uma coisa existe: "Vocês têm...", "vcs tem...", "Tem...", "Existe...", "A Plataforma
+ * oferece...", com ou sem cumprimento ("Boa tarde vocês têm...") e pedido na frente ("Gostaria de saber se vocês
+ * oferecem..."). "Mas tem...", "E tem..." e "Há algum..." ficam de fora: "há algum tempo abri a conta" conta tempo.
+ */
+const EXISTENCE = new RegExp(
+  String.raw`^\s*(?:(?:ola|oi|bom dia|boa tarde|boa noite|prezad[oa]s?|por favor)\s+)*` +
+    String.raw`(?:(?:gostaria|queria|quero|preciso|poderia|poderiam|pode|podem|sabe|sabem)\s+(?:de\s+)?(?:saber|me dizer|me informar|informar|dizer)\s+se\s+)?` +
+    String.raw`(?:(?:voces|voce|vcs|vc|a plataforma|o fundo)\s+)?(?:tem|possui|possuem|oferece|oferecem|disponibiliza|disponibilizam|existe|existem)\b(?!\s+como\b)`,
+);
+
+/**
+ * Substantivo de apoio: "existe a possibilidade de...", "tem a opção de...", "existe um lugar onde...", "algum canal
+ * de...", "em formato de...", "por meio de...". O que se pergunta vem depois dele. Só fica de fora do assunto em
+ * pergunta de existência (`ONLY_IN_EXISTENCE`): em cobrança, "o custo do meio de pagamento" e "a taxa por tipo de cota"
+ * perguntam o preço de uma coisa que a Tabela de Taxas não nomeia.
+ */
+const SUPPORT_NOUN: ReadonlySet<string> = new Set([
+  "possibilidade", "possibilidades", "opcao", "opcoes", "chance", "chances", "jeito", "forma", "formas", "formato",
+  "maneira", "modo", "meio", "meios", "lugar", "canal", "canais", "exigencia", "necessidade", "tipo",
+]);
 
 /**
  * Palavras que não dizem o assunto: pedido ("quero"), existência ("existe", "oferecem"), lugar ("aqui") e tempo
- * ("mês"). Advérbio em "-mente" também não.
+ * ("mês", "semana"). Advérbio em "-mente" também não. Elas acompanham a coisa perguntada: produto, serviço ou tarifa de
+ * fora, ao lado delas, continua sendo palavra que a base não conhece.
  */
 const NOT_SUBJECT: ReadonlySet<string> = new Set([
   "quero", "queria", "gostaria", "favor",
   "existe", "existem", "possui", "possuem", "oferece", "oferecem", "disponibiliza", "disponibilizam",
   "aqui", "ai", "la", "ca",
-  "mes", "meses", "semana", "semanas",
+  "mes", "meses", "semana", "semanas", "tempo", "tempos",
   // Quantidade, ordem e frequência não dizem o que se cobra: "toda vez", "no total", "só na primeira", "sempre".
   "vez", "vezes", "total", "todo", "toda", "todos", "todas", "primeiro", "primeira", "ultimo", "ultima",
-  "sempre", "nunca", "apenas", "algo", "nada", "tudo",
+  "sempre", "nunca", "apenas", "algo", "nada", "tudo", "pouco", "pouca", "poucos", "poucas",
+  // Escrita de chat para palavras que a busca já descarta: "qto" (quanto), "vcs" (vocês), "tb" (também), "pq"
+  // (porque), "hj" (hoje), "mto" (muito), "eh" (é), "né".
+  "qto", "qnto", "qnt", "qt", "qta", "qtos", "qtas", "vc", "vcs", "tb", "tbm", "pq", "hj", "td", "oq", "eh", "ne", "mto", "mt",
+  // Demonstrativo e contração que a lista da busca não traz: "nessa plataforma", "desse fundo", "pros meus".
+  "nesse", "nessa", "nesses", "nessas", "neste", "nesta", "nestes", "nestas", "nisso", "nisto",
+  "desse", "dessa", "desses", "dessas", "deste", "desta", "destes", "destas", "disso", "disto",
+  "esses", "essas", "estes", "estas", "aquele", "aquela", "aqueles", "aquelas", "aquilo",
+  "naquele", "naquela", "daquele", "daquela", "nele", "nela", "neles", "nelas", "deles", "delas",
+  "pros", "pras", "dum", "duma",
+  // Formas de "ser", "estar", "poder", "querer", "saber", "ficar" e "vir": "será que tem taxa?", "onde eu possa ver",
+  // "gostaria de saber se", "pra ela ficar aberta", "já vem descontada".
+  "sera", "seria", "era", "eram", "estao", "estava", "estavam", "poder", "possa", "possam", "poderia", "poderiam",
+  "queira", "quer", "querem", "quiser", "saber", "sabe", "sabem", "sei", "ficar", "fica", "ficam", "fique", "vem", "vir",
+  // Palavra de conversa e de cumprimento: "é de graça mesmo?", "então pago?", "obrigado".
+  "mesmo", "mesma", "entao", "assim", "ainda", "afinal", "enfim", "alias", "talvez", "caso",
+  "ola", "oi", "prezado", "prezada", "prezados", "prezadas", "obrigado", "obrigada",
+  // "Conta ativa" e "conta aberta" são a conta de quem já é cliente.
+  "ativa", "aberta",
 ]);
 const ADVERB = /^\w{3,}mente$/;
+
+/**
+ * Quando a coisa acontece: "tem atendimento no sábado?", "à noite?", "existe revisão periódica?". Só não conta como
+ * assunto em pergunta de existência: em cobrança ("quanto custa o atendimento à noite?"), o preço por dia ou horário
+ * é coisa que a base não tem.
+ */
+const WHEN_WORD: ReadonlySet<string> = new Set([
+  "manha", "tarde", "noite", "sabado", "sabados", "domingo", "domingos", "feriado", "feriados",
+  "periodico", "periodica", "periodicos", "periodicas",
+]);
+
+/**
+ * O que só fica de fora do assunto em pergunta de existência: quando a coisa acontece, o substantivo de apoio e "tirar"
+ * ("existe atendimento pra tirar dúvida?"). Em cobrança contam: "cobram pra tirar dinheiro?" pergunta o preço do saque.
+ */
+const ONLY_IN_EXISTENCE: ReadonlySet<string> = new Set([...WHEN_WORD, ...SUPPORT_NOUN, "tirar", "tira", "tiro"]);
+
+/**
+ * O que só fica de fora do assunto em pergunta de cobrança: "de graça" e "grátis" dizem o preço, ao lado da palavra de
+ * cobrança ("tem algum custo pra abrir conta ou é de graça?"). Em pergunta de existência contam: "Tem chat de graça?"
+ * pergunta um preço que a base não tem.
+ */
+const ONLY_IN_CHARGE: ReadonlySet<string> = new Set(["graca", "gratis"]);
+
+/** Locução de forma do pedido, por preposição: "por meio de", "em forma de", "via canal de". */
+const QUALIFIER_LOCUTION: Readonly<Record<string, ReadonlySet<string>>> = {
+  por: new Set(["meio", "meios"]),
+  em: new Set(["forma", "formato"]),
+  via: new Set(["canal", "canais"]),
+};
+
+/**
+ * Locução que faz papel de preposição: "por meio de Pix", "em forma de token". O substantivo dela não é assunto nem em
+ * cobrança ("Tem taxa para mandar dinheiro por meio de Pix?").
+ */
+const LOCUTION = /\b(?:por|pelo|pelos)\s+meios?\s+(?=d[aeo]s?\b)|\bem\s+(?:forma|formato)\s+(?=d[aeo]s?\b)/g;
+
+/** Cumprimento no começo do trecho, sem vírgula depois: "Boa tarde vocês cobram...". */
+const GREETING = /^\s*(?:(?:ola|oi|bom dia|boa tarde|boa noite|prezad[oa]s?)\s+)+/;
 
 /** Substantivo de cobrança: o nome do que se cobra vem logo depois ("taxa fixa", "taxa de administração"). */
 const CHARGE_NOUN = /^(?:taxas?|tarifas?|custos?|cobrancas?|fees?)$/;
@@ -65,8 +143,14 @@ const NAME_LINK: ReadonlySet<string> = new Set(["de", "da", "do", "das", "dos"])
 /** Marca de moeda ao lado de um valor: "US$ 10", "10 dólares", "R$ 5". */
 const CURRENCY: ReadonlySet<string> = new Set(["us", "usd", "r", "dolar", "dolares", "real", "reais"]);
 
-/** Pontuação que separa trechos da pergunta. O ponto entre algarismos ("US$ 1.000", "item 2.1") não separa. */
-const CLAUSE_BREAK = /[,;:?!]+|\.(?!\d)/;
+/**
+ * Pontuação que separa trechos da pergunta. O ponto e a vírgula entre algarismos ("US$ 1.000", "item 2.1", "1,2% ao
+ * ano") não separam.
+ */
+const BREAK = String.raw`(?:(?<!\d),|,(?!\d)|[;:?!])+|\.(?!\d)`;
+const CLAUSE_BREAK = new RegExp(BREAK);
+/** A mesma pontuação, guardada na divisão: os separadores ficam nas posições ímpares. */
+const CLAUSE_BREAK_KEPT = new RegExp(`(${BREAK})`);
 
 /**
  * Sigla com algarismo ("B3") é nome de coisa, mesmo que a busca descarte palavra com dígito. Versão de documento ("v2")
@@ -130,9 +214,12 @@ export function asksCharge(text: string): boolean {
   return tokenize(text).some((word) => CHARGE_WORD.test(word));
 }
 
-/** O assunto: os termos do texto sem as palavras de cobrança e de apoio, mais as siglas com algarismo. */
-export function subjectTerms(text: string): string[] {
-  const words = tokenize(text).filter((word) => !CHARGE_WORD.test(word) && !NOT_SUBJECT.has(word) && !ADVERB.test(word));
+/**
+ * O assunto: os termos do texto sem as palavras de cobrança e de apoio, mais as siglas com algarismo. `apart` são as
+ * palavras que também ficam de fora neste trecho.
+ */
+export function subjectTerms(text: string, apart?: ReadonlySet<string>): string[] {
+  const words = tokenize(text).filter((word) => !CHARGE_WORD.test(word) && !NOT_SUBJECT.has(word) && !ADVERB.test(word) && !apart?.has(word));
   return [...new Set([...terms(words.join(" ")), ...words.filter((word) => CODE.test(word))])];
 }
 
@@ -156,7 +243,16 @@ function qualifierWords(text: string, operation: RegExp = OPERATION): string[] {
       const before = words.slice(Math.max(0, at - OPERATION_REACH), at);
       if (!before.some((previous) => operation.test(previous))) return;
       let next = at + 1;
-      while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
+      const skipDeterminers = (): void => {
+        while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
+      };
+      skipDeterminers();
+      // "por meio de bitcoin", "em forma de token", "via canal do WhatsApp": a forma vem depois da locução. Fora dela
+      // ("transferir pelo meio indicado", "com a forma de pagamento cartão"), o substantivo de apoio é a própria forma.
+      if (QUALIFIER_LOCUTION[word]?.has(words[next] ?? "") && NAME_LINK.has(words[next + 1] ?? "")) {
+        next += 2;
+        skipDeterminers();
+      }
       const qualifier = words[next];
       // Letra solta não é palavra: "R$" vira "r", e a busca também não conta palavra de uma letra.
       if (qualifier === undefined || qualifier.length < 2 || STOPWORDS.has(qualifier) || NOT_SUBJECT.has(qualifier) || ADVERB.test(qualifier)) return;
@@ -312,7 +408,7 @@ const CUSTOMER_CHARGE_NAMES: readonly { pattern: RegExp; base: string; when?: Re
 
 /** A pergunta com os nomes de cliente de cobrança trocados pelos da Tabela de Taxas, trecho a trecho. */
 export function customerChargeText(text: string, index: Index): string {
-  const parts = normalize(text).split(/([,;:?!]+|\.(?!\d))/);
+  const parts = normalize(text).split(CLAUSE_BREAK_KEPT);
   let changed = false;
   const out = parts.map((part, at) => {
     // os separadores ficam nas posições ímpares
@@ -329,15 +425,36 @@ export function customerChargeText(text: string, index: Index): string {
 }
 
 /**
+ * O nome que vem depois de "taxa de", "tarifa de", "custo de" ou "cobrança de" é palavra que a base não tem. Aqui a
+ * palavra é conferida inteira (`knownWord`): em "taxa de cancelamento", o radical é o de "cancelar conta", palavra-chave
+ * do encerramento da conta, que não é uma cobrança.
+ */
+function unknownChargeName(clause: string, index: Index): boolean {
+  const words = tokenize(clause);
+  return words.some((word, at) => {
+    if (!CHARGE_NOUN.test(word) || !NAME_LINK.has(words[at + 1] ?? "")) return false;
+    let next = at + 2;
+    while (DETERMINER.has(words[next] ?? "")) next++;
+    const name = words[next];
+    if (name === undefined || valueWord(name) || CHARGE_WORD.test(name) || NOT_SUBJECT.has(name) || ADVERB.test(name)) return false;
+    return terms(name).length > 0 && !knownWord(name, index);
+  });
+}
+
+/**
  * Algum trecho de cobrança ou de existência tem, no assunto, palavra que nenhum item vigente usa nem o glossário
- * conhece. A resposta é "não sei", sem item. Trecho que nomeia uma cobrança da base não conta: palavra de fora ali é
- * do resto da frase, e a pergunta segue para a busca e para a IA, que ainda têm de citar item que nomeie o assunto.
+ * conhece, ou dá à cobrança um nome que a base não tem. A resposta é "não sei", sem item. Trecho que nomeia uma
+ * cobrança da base não conta: palavra de fora ali é do resto da frase, e a pergunta segue para a busca e para a IA,
+ * que ainda têm de citar item que nomeie o assunto.
  */
 export function unknownSubject(question: string, index: Index): boolean {
-  return question
-    .split(CLAUSE_BREAK)
-    .filter((clause) => asksCharge(clause) || EXISTENCE.test(normalize(clause)))
-    .some((clause) => !namesBaseCharge(clause, index) && subjectTerms(clause).some((term) => unknownTerm(term, index)));
+  return question.split(CLAUSE_BREAK).some((part) => {
+    const clause = normalize(part).replace(GREETING, "");
+    const charge = asksCharge(clause);
+    if (!charge && !EXISTENCE.test(clause)) return false;
+    if (namesBaseCharge(clause, index)) return false;
+    return subjectTerms(charge ? clause.replace(LOCUTION, " ") : clause, charge ? ONLY_IN_CHARGE : ONLY_IN_EXISTENCE).some((term) => unknownTerm(term, index)) || unknownChargeName(clause, index);
+  });
 }
 
 /**
@@ -346,7 +463,7 @@ export function unknownSubject(question: string, index: Index): boolean {
  */
 export function namesCharge(question: string, items: readonly Located[]): boolean {
   if (!asksCharge(question)) return true;
-  const subject = subjectTerms(question);
+  const subject = subjectTerms(question, ONLY_IN_CHARGE);
   if (subject.length === 0) return true;
   const named = new Set(items.flatMap(itemTerms));
   return subject.some((term) => named.has(term));
