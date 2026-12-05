@@ -92,8 +92,8 @@ const NOT_SUBJECT: ReadonlySet<string> = new Set([
   // Palavra de conversa e de cumprimento: "é de graça mesmo?", "então pago?", "obrigado".
   "mesmo", "mesma", "entao", "assim", "ainda", "afinal", "enfim", "alias", "talvez", "caso",
   "ola", "oi", "prezado", "prezada", "prezados", "prezadas", "obrigado", "obrigada",
-  // "De graça" e "grátis" dizem o preço, não a coisa. "Conta ativa" e "conta aberta" são a conta de quem já é cliente.
-  "graca", "gratis", "ativa", "aberta",
+  // "Conta ativa" e "conta aberta" são a conta de quem já é cliente.
+  "ativa", "aberta",
 ]);
 const ADVERB = /^\w{3,}mente$/;
 
@@ -112,6 +112,20 @@ const WHEN_WORD: ReadonlySet<string> = new Set([
  * ("existe atendimento pra tirar dúvida?"). Em cobrança contam: "cobram pra tirar dinheiro?" pergunta o preço do saque.
  */
 const ONLY_IN_EXISTENCE: ReadonlySet<string> = new Set([...WHEN_WORD, ...SUPPORT_NOUN, "tirar", "tira", "tiro"]);
+
+/**
+ * O que só fica de fora do assunto em pergunta de cobrança: "de graça" e "grátis" dizem o preço, ao lado da palavra de
+ * cobrança ("tem algum custo pra abrir conta ou é de graça?"). Em pergunta de existência contam: "Tem chat de graça?"
+ * pergunta um preço que a base não tem.
+ */
+const ONLY_IN_CHARGE: ReadonlySet<string> = new Set(["graca", "gratis"]);
+
+/** Locução de forma do pedido, por preposição: "por meio de", "em forma de", "via canal de". */
+const QUALIFIER_LOCUTION: Readonly<Record<string, ReadonlySet<string>>> = {
+  por: new Set(["meio", "meios"]),
+  em: new Set(["forma", "formato"]),
+  via: new Set(["canal", "canais"]),
+};
 
 /**
  * Locução que faz papel de preposição: "por meio de Pix", "em forma de token". O substantivo dela não é assunto nem em
@@ -233,9 +247,9 @@ function qualifierWords(text: string, operation: RegExp = OPERATION): string[] {
         while (next < words.length && DETERMINER.has(words[next] ?? "")) next++;
       };
       skipDeterminers();
-      // "por meio de bitcoin", "em forma de token", "via canal do WhatsApp": a forma vem depois do substantivo de apoio
-      // e do "de". Sem o "de" ("transferir pelo meio indicado"), o substantivo de apoio é a própria forma.
-      while (SUPPORT_NOUN.has(words[next] ?? "") && NAME_LINK.has(words[next + 1] ?? "")) {
+      // "por meio de bitcoin", "em forma de token", "via canal do WhatsApp": a forma vem depois da locução. Fora dela
+      // ("transferir pelo meio indicado", "com a forma de pagamento cartão"), o substantivo de apoio é a própria forma.
+      if (QUALIFIER_LOCUTION[word]?.has(words[next] ?? "") && NAME_LINK.has(words[next + 1] ?? "")) {
         next += 2;
         skipDeterminers();
       }
@@ -439,7 +453,7 @@ export function unknownSubject(question: string, index: Index): boolean {
     const charge = asksCharge(clause);
     if (!charge && !EXISTENCE.test(clause)) return false;
     if (namesBaseCharge(clause, index)) return false;
-    return subjectTerms(charge ? clause.replace(LOCUTION, " ") : clause, charge ? undefined : ONLY_IN_EXISTENCE).some((term) => unknownTerm(term, index)) || unknownChargeName(clause, index);
+    return subjectTerms(charge ? clause.replace(LOCUTION, " ") : clause, charge ? ONLY_IN_CHARGE : ONLY_IN_EXISTENCE).some((term) => unknownTerm(term, index)) || unknownChargeName(clause, index);
   });
 }
 
@@ -449,7 +463,7 @@ export function unknownSubject(question: string, index: Index): boolean {
  */
 export function namesCharge(question: string, items: readonly Located[]): boolean {
   if (!asksCharge(question)) return true;
-  const subject = subjectTerms(question);
+  const subject = subjectTerms(question, ONLY_IN_CHARGE);
   if (subject.length === 0) return true;
   const named = new Set(items.flatMap(itemTerms));
   return subject.some((term) => named.has(term));

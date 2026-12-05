@@ -252,6 +252,9 @@ test("Substantivo de apoio em cobrança é assunto: \"custo do meio de pagamento
     "vcs cobram pra tirar dinheiro?",
     // a locução "por meio de" sai, e o que vem depois dela é que a base não nomeia
     "Quanto custa pagar por meio de boleto?",
+    // "de graça" só é palavra de apoio ao lado da palavra de cobrança: em existência, pergunta um preço que a base não tem
+    "Tem chat de graça?",
+    "Tem jeito de resgatar de graça?",
   ]) {
     const { fake, ask } = engineWith({ mode: "ok", body: answer(["taxas-v1#2.1"]) });
     const { answer: result } = await ask(question);
@@ -302,8 +305,9 @@ test("Forma do pedido depois de substantivo de apoio: \"por meio de bitcoin\", \
     "Quero resgatar em forma de bitcoin",
     "Posso aplicar por meio de cheque?",
     "Posso pedir o resgate via canal do WhatsApp?",
-    // sem "de" depois, o substantivo de apoio é a própria forma, e a base não nomeia meio nenhum
+    // fora da locução, o substantivo de apoio é a própria forma, e a base não nomeia meio nenhum
     "Posso transferir por outro meio?",
+    "Posso resgatar com a forma de pagamento cartão de crédito?",
   ]) {
     const { fake, ask } = engineWith({ mode: "ok", body: answer(["regulamento-v2#7.2"]) });
     const { answer: result } = await ask(question);
