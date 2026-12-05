@@ -38,6 +38,7 @@ export function ChatView({
   embed,
   hush,
   onClose,
+  onTour,
 }: {
   conv: Conversation;
   documents: UseQueryResult<DocumentSummary[]>;
@@ -48,6 +49,8 @@ export function ChatView({
   /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
   hush: number;
   onClose?: () => void;
+  /** O "Refazer o tour" do menu dos três pontinhos. */
+  onTour: () => void;
 }) {
   const { t } = useI18n();
   // o documento aberto para leitura por cima da conversa ("Ver no documento inteiro" numa folha)
@@ -131,7 +134,7 @@ export function ChatView({
         >
           <ShieldIcon />
         </button>
-        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} />
+        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} onTour={onTour} />
         {onClose && (
           <button type="button" className="icon-button" aria-label={t.widgetClose} onClick={onClose}>
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">

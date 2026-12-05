@@ -99,9 +99,9 @@ export function App() {
     <>
       <div className="app" aria-hidden={splash || undefined}>
         {layout === "desk" ? (
-          <DeskView conv={conversation} documents={documents} gab={gabarito} speaker={speaker} embed={embed} hush={hush} />
+          <DeskView conv={conversation} documents={documents} gab={gabarito} speaker={speaker} embed={embed} hush={hush} onTour={tour.start} />
         ) : (
-          <ChatView conv={conversation} documents={documents} embedded={embedded} gab={gabarito} speaker={speaker} embed={embed} hush={hush} onClose={inWidget ? closeWidget : undefined} />
+          <ChatView conv={conversation} documents={documents} embedded={embedded} gab={gabarito} speaker={speaker} embed={embed} hush={hush} onClose={inWidget ? closeWidget : undefined} onTour={tour.start} />
         )}
       </div>
       {tour.active && !splash && <Tour layout={layout} onClose={tour.close} />}
