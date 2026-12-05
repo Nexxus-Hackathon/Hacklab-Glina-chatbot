@@ -52,6 +52,7 @@ export function DeskView({
   speaker,
   embed,
   hush,
+  onTour,
 }: {
   conv: Conversation;
   documents: UseQueryResult<DocumentSummary[]>;
@@ -60,6 +61,8 @@ export function DeskView({
   embed: EmbedPage | null;
   /** Muda quando o microfone precisa parar sem enviar nada. */
   hush: number;
+  /** O "Refazer o tour" do rodapé. */
+  onTour: () => void;
 }) {
   const { t, lang } = useI18n();
   const linaRef = useRef<HTMLDivElement>(null);
@@ -287,7 +290,7 @@ export function DeskView({
               {t.retry}
             </button>
           )}
-          <div ref={linaRef}>
+          <div ref={linaRef} className="lina-col__figure">
             <Lina
               ref={linaHandle}
               mesh={LINA_MESH}
@@ -361,7 +364,7 @@ export function DeskView({
         {(!covered || (historyOpen && window.innerWidth >= DESK_WIDE_WIDTH)) && <HistoryPanel threads={threads} current={conv.thread} onDesk={onDeskId} open={historyOpen} onToggle={toggleHistory} onPick={pick} onNew={startThread} />}
         <LinaScene scene={scene} sceneKey={`${scene?.kind}:${turn?.id ?? ""}`} lina={linaHandle} onGaze={setSceneGaze} />
       </main>
-      <Footer onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} />
+      <Footer onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} onTour={onTour} />
     </div>
   );
 }

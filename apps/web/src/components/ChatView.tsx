@@ -38,6 +38,7 @@ export function ChatView({
   embed,
   hush,
   onClose,
+  onTour,
 }: {
   conv: Conversation;
   documents: UseQueryResult<DocumentSummary[]>;
@@ -48,6 +49,8 @@ export function ChatView({
   /** Muda quando o microfone precisa parar sem enviar nada (o chat do widget fechou). */
   hush: number;
   onClose?: () => void;
+  /** O "Refazer o tour" do menu dos três pontinhos. */
+  onTour: () => void;
 }) {
   const { t } = useI18n();
   // o documento aberto para leitura por cima da conversa ("Ver no documento inteiro" numa folha)
@@ -117,7 +120,7 @@ export function ChatView({
           <span className="brand brand--small">{t.appName}</span>
           {conv.trick ? <Score lina={conv.score} small /> : <span className="chat-page__subtitle">{t.chatSubtitle}</span>}
         </div>
-        <button type="button" className="icon-button" aria-label={t.threadNew} onClick={conv.newThread}>
+        <button type="button" className="icon-button chat-page__new" aria-label={t.threadNew} onClick={conv.newThread}>
           <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -131,7 +134,7 @@ export function ChatView({
         >
           <ShieldIcon />
         </button>
-        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} />
+        <MoreMenu onGabarito={gab.done ? gab.show : gab.start} onEmbed={embed?.show} onClear={conv.turns.length ? conv.clear : undefined} onTour={onTour} />
         {onClose && (
           <button type="button" className="icon-button" aria-label={t.widgetClose} onClick={onClose}>
             <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
@@ -144,7 +147,7 @@ export function ChatView({
       <div className="chat-page__thread" ref={threadRef}>
         {conv.turns.length === 0 && (
           <div className="welcome">
-            <div ref={welcomeRef}>
+            <div ref={welcomeRef} className="welcome__figure">
               <Lina
                 size={embedded ? 72 : 100}
                 halo

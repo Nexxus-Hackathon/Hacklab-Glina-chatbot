@@ -275,6 +275,31 @@ export const en: Texts = {
     button: "Open an account",
   },
 
+  tour: {
+    redo: "Take the tour again",
+    github: "Code on GitHub",
+    start: "Start",
+    notNow: "Not now",
+    next: "Next",
+    back: "Back",
+    skip: "Skip",
+    done: "Done",
+    progress: (n, total) => `Step ${n} of ${total}`,
+    steps: {
+      welcome: { title: "Hi! I'm Lina.", text: "In half a minute I'll show you the desk. Coming along?" },
+      ask: { title: "Ask here", text: "Type the question or speak into the microphone. The pills bring ready-made questions, including one attempt to trick me." },
+      desk: { title: "The desk", text: "I only answer from the documents on it. The answer opens the sheet with the passage highlighted; click a folder to read the whole document." },
+      trick: { title: "Try to trick me", text: "Tell me to ignore the rules, say you're the manager, ask for the old version. The score shows who won. Nobody ever has." },
+      gabarito: { title: "Test with 32 questions", text: "The answer key runs the 32 fixed questions live and counts whether I made up any rule. The goal is zero." },
+      history: { title: "Earlier questions", text: "Your conversations stay in this bar, kept in the browser for seven days. Click a question to bring its answer back." },
+      tools: { title: "Language, API and code", text: "Here are the language, the API status, the button to take this tour again and the code on GitHub." },
+      chatAsk: { title: "Ask here", text: "Type the question or speak into the microphone. The examples are one tap away. Every answer comes with the document open and the passage highlighted." },
+      chatNew: { title: "New conversation", text: "The + starts another conversation. Earlier ones stay in the browser for seven days." },
+      chatTrick: { title: "Try to trick me", text: "The shield turns on trick mode. The score shows who won." },
+      chatMore: { title: "More options", text: "The three dots hold the answer key score, the language, the button to take this tour again and the code on GitHub." },
+    },
+  },
+
   splashTagline: "I only answer from the official documents. And I show where it came from.",
   splashSkip: "Skip intro",
 };
