@@ -19,14 +19,17 @@ import type { SecurityMonitor } from "./monitor";
  *    (`gravidade`, `what` = "O que houve", `where` = "Onde olhar", `now` = "O que fazer agora"), sem IP completo e
  *    sem texto de pergunta.
  * 2. Com `LLM_ENABLED=1` e o serviço de IA no ar, envia só o resumo estruturado + modelo fixo para `POST /v1/incident`
- *    (prazo de 3 s, cache de 5 min) e confere estritamente as frases reescritas: nenhum número fora do resumo, nenhuma
+ *    (prazo de 10 s, cache de 5 min) e confere estritamente as frases reescritas: nenhum número fora do resumo, nenhuma
  *    rede nova ou IP completo e nenhum comando inventado. Falhou qualquer etapa, devolve o modelo fixo.
  */
 
 export const INCIDENT_SERVICE = Symbol("INCIDENT_SERVICE");
 
-/** Prazo máximo da chamada à IA para reescrever o alerta (3 segundos). */
-export const INCIDENT_IA_TIMEOUT_MS = 3_000;
+/**
+ * Prazo máximo da chamada à IA para reescrever o alerta (10 segundos). Cabem duas tentativas do modelo, a segunda com
+ * o motivo da recusa da primeira. Quem lê o alerta é a pessoa de plantão, e a reescrita aceita fica 5 minutos em cache.
+ */
+export const INCIDENT_IA_TIMEOUT_MS = 10_000;
 
 /** Tempo de cache para o alerta reescrito quando o resumo não mudou (5 minutos). */
 export const INCIDENT_CACHE_TTL_MS = 5 * 60_000;
@@ -258,13 +261,25 @@ function allowedTechnicalLabels(template: IncidentSections): Set<number> {
   return allowed;
 }
 
+/** As faixas "N-M" que o próprio modelo fixo escreve (a frase da força bruta traz "rajada 400-429"). */
+function templateRanges(template: IncidentSections): string[] {
+  const templateText = [...template.what, ...template.where, ...template.now].join("\n");
+  return [...new Set(templateText.match(/(?<![\d-])\d+-\d+(?![\d-])/g) ?? [])];
+}
+
 function checkNumbers(lines: string[], summary: IncidentSecuritySummary, template: IncidentSections, windowMinutes: number): string | undefined {
   const summaryNums = allowedSummaryNumbers(summary, windowMinutes);
   const techNums = allowedTechnicalLabels(template);
+  const ranges = templateRanges(template);
 
   for (const line of lines) {
-    const scrubbed = stripAllowedNetworks(stripAllowedCommands(line), summary)
+    let scrubbed = stripAllowedNetworks(stripAllowedCommands(line), summary)
       .replace(/\bSECURITY_BLOCK\s*=\s*1\b/g, "SECURITY_BLOCK");
+    // Só a faixa que o modelo fixo escreve é lida como dois números. Em qualquer outro lugar o hífen antes do dígito
+    // é sinal de negativo e o número é recusado: a reescrita não ganha faixa nova, nem feita de números do resumo.
+    for (const range of ranges) {
+      scrubbed = scrubbed.replace(new RegExp(`(?<![\\d-])${escapeRegex(range)}(?![\\d-])`, "g"), range.replace("-", " "));
+    }
     for (const match of scrubbed.matchAll(/-?\d+(?:[.,]\d+)?/g)) {
       const raw = match[0];
       const value = Number(raw.replace(",", "."));
