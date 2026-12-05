@@ -140,6 +140,16 @@ describe("conversas guardadas no navegador", () => {
     expect(keepBase(noVersion, "base-b")).toBe(noVersion);
   });
 
+  it("Tudo isso volta ao atualizar a página: a pergunta feita no modo 'Tente me enganar' volta marcada, e marca que não é verdadeiro cai", () => {
+    const visit = state();
+    visit.turns[1] = { ...visit.turns[1], trick: true };
+    const back = readVisit(writeVisit(visit, NOW), NOW);
+    expect(back?.turns.map((turn) => turn.trick)).toEqual([undefined, true]);
+    const odd = JSON.parse(writeVisit(visit, NOW)) as { state: { turns: { trick?: unknown }[] } };
+    odd.state.turns[1].trick = "sim";
+    expect(readVisit(JSON.stringify(odd), NOW)?.turns[1].trick).toBeUndefined();
+  });
+
   it("Os contadores de id continuam de onde pararam: a próxima pergunta não repete um id guardado", () => {
     expect(highestCounter(["t1", "t12", "t3"], "t")).toBe(12);
     expect(highestCounter(["c2", "t40", "x"], "c")).toBe(2);

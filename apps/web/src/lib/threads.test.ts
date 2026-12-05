@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { freshPlace, neighbor, placeOf, threadsOf } from "./threads";
+import { freshPlace, modeOf, neighbor, placeOf, refusedIn, threadsOf } from "./threads";
 
 const turn = (id: string, thread: string) => ({ id, thread });
 
@@ -66,5 +66,26 @@ describe("conversas da visita", () => {
     const turns = [turn("t1", "c1"), turn("t2", "c1")];
     expect(neighbor(turns, "t9", 1)).toBeUndefined();
     expect(neighbor(turns, undefined, 1)).toBeUndefined();
+  });
+});
+
+describe("o modo de cada conversa", () => {
+  const t = (id: string, thread: string, extra: { trick?: boolean; kind?: "answered" | "refused" } = {}) => ({ id, thread, trick: extra.trick, answer: extra.kind ? { kind: extra.kind } : undefined });
+
+  it("Cada conversa lembra o modo em que foi feita: a de tentativas abre no modo 'Tente me enganar', a outra no normal", () => {
+    const turns = [t("t1", "c1"), t("t2", "c2", { trick: true })];
+    expect(modeOf(turns, "c2")).toBe("trick");
+    expect(modeOf(turns, "c1")).toBe("normal");
+  });
+
+  it("Conversa sem pergunta ainda: modo normal", () => {
+    expect(modeOf([t("t1", "c1", { trick: true })], "c9")).toBe("normal");
+  });
+
+  it("O placar conta só a conversa aberta: recusa de outra conversa não entra", () => {
+    const turns = [t("t1", "c1", { kind: "refused" }), t("t2", "c2", { trick: true, kind: "refused" }), t("t3", "c2", { trick: true, kind: "refused" }), t("t4", "c2", { trick: true, kind: "answered" }), t("t5", "c2", { trick: true })];
+    expect(refusedIn(turns, "c2")).toBe(2);
+    expect(refusedIn(turns, "c1")).toBe(1);
+    expect(refusedIn(turns, "c3")).toBe(0);
   });
 });
