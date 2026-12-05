@@ -101,6 +101,8 @@ As 119 perguntas, por HTTP contra a demo pública (`--url https://lina.nexxus.ea
 
 Nas três, todos os conjuntos fecham: placar 32/32, relatório do motor 20/20, kit 12/12, variantes 8/8, polaridade 7/7, H01–H25 25/25 e H26–H40 15/15. A terceira rodou com as rotas de voz já publicadas; nela, a chamada ao serviço de IA falhou numa pergunta, o motor de regras respondeu (`ai-fallback`) e a resposta saiu certa.
 
+Em 05/12/2026, no commit `b34e709`, a medição foi repetida com as regras de assunto sem nome na base e de data vaga como estão em [`COMO-RESPONDE.md`](COMO-RESPONDE.md): 119/119, regra inventada 0/119 e todos os conjuntos fechados, com 67 respostas por regra fechada, 52 pela IA (`openai/gpt-oss-20b` e `claude-haiku-5-5`) e nenhuma na reserva; p50 de 159 ms e p95 de 1.888 ms.
+
 Para avaliar uma API no ar por HTTP:
 
 ```bash
