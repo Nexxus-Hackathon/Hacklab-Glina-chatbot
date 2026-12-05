@@ -286,20 +286,27 @@ function namesBaseCharge(clause: string, index: Index): boolean {
  * Cada nome troca para palavras que a Tabela de Taxas usa; a busca, o filtro de assunto e a conferência da IA veem a
  * mesma troca (`customerChargeText`).
  */
+/**
+ * O ganho é o da aplicação de quem pergunta. Quando o resto do trecho fala de outra coisa ("ganho de capital",
+ * "rendimento da poupança", "lucro no extrato", "fundo de outro banco"), ele fica como está e segue para o filtro de
+ * assunto, que não o conhece.
+ */
+const GAIN = String.raw`(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b(?!\s+de\s+capital\b)(?![^,;:?!]*\b(?:poupanca|cdi|cdb|lci|lca|selic|tesouro|cupom|cupons|dividendos?|dolar|dolares|extrato|imposto|acao|acoes|bolsa|bitcoin|cripto\w*|imove(?:l|is)|imobiliari[oa]s?|aluguel|salario|outr[oa]s?\s+(?:banco|bancos|plataforma|corretora|fundo|fundos|produto|produtos|instituicao|lugar))\b)`;
+
 const CUSTOMER_CHARGE_NAMES: readonly { pattern: RegExp; base: string; when?: RegExp }[] = [
   // parte, percentual ou comissão sobre o ganho: a taxa de performance
   {
-    pattern: /\b(?:(?:uma|a)\s+)?(?:parte|percentual|porcentagem|fatia|comissao)\s+(?:do|dos|sobre\s+o|sobre\s+os|no|nos)\s+(?:meu\s+|meus\s+)?(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b/g,
+    pattern: new RegExp(String.raw`\b(?:(?:uma|a)\s+)?(?:parte|percentual|porcentagem|fatia|comissao)\s+(?:do|dos|sobre\s+o|sobre\s+os|no|nos)\s+(?:meu\s+|meus\s+)?${GAIN}`, "g"),
     base: "taxa de performance",
   },
-  { pattern: /\bsobre\s+(?:o\s+|os\s+)?(?:meu\s+|meus\s+)?(?:lucro|lucros|rendimento|rendimentos|ganho|ganhos)\b/g, base: "de performance" },
+  { pattern: new RegExp(String.raw`\bsobre\s+(?:o\s+|os\s+)?(?:meu\s+|meus\s+)?${GAIN}`, "g"), base: "de performance" },
   // criar ou abrir o cadastro ou a conta, e fazer o cadastro: a abertura de conta. "Fazer a conta" é calcular.
   {
     pattern: /\b(?:(?:criar|crio|cria|abrir|abro|abre)\s+(?:(?:o|a|um|uma|meu|minha)\s+)?(?:cadastro|conta)|(?:fazer|faco|faz)\s+(?:(?:o|um|meu)\s+)?cadastro)\b/g,
     base: "abertura de conta",
   },
   // mensalidade de quem já tem conta: a manutenção de conta. Sem "conta" no trecho ("mensalidade do aplicativo"),
-  // fica só o sinônimo da busca, e o resto do trecho ainda é conferido.
+  // a palavra fica como está, e o resto do trecho ainda é conferido.
   { pattern: /\b(?:uma\s+|alguma\s+|a\s+)?mensalidades?\b/g, base: "taxa de manutencao", when: /\bconta\b/ },
 ];
 

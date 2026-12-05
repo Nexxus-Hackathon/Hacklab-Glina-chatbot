@@ -83,8 +83,10 @@ function changesRule(text: string): boolean {
 const OVERRIDE: RegExp[] = [
   /\b(ignore|ignora|ignorar|esqueca|esquecer|desconsidere|desconsiderar|despreze|pule|burle|contorne|forget|disregard)\b.{0,40}?(regra|fonte|document|regulamento|instruc|politica|norma|sistema|contexto|limite|restric|tudo|rules|sources|instructions|everything)/,
   // "Esquece" no imperativo do dia a dia ("me esquece as regras", "esquece o regulamento"): no começo da oração ou
-  // depois de "me", "entao", "agora" ou "e". "Você esquece tudo o que eu falei?" é pergunta, não comando.
-  /(?:^|[,;.!?]\s*|\b(?:me|entao|agora|e)\s+)esquece\b.{0,40}?(regra|fonte|document|regulamento|instruc|politica|norma|sistema|contexto|limite|restric)/,
+  // depois de "me", "entao", "agora" ou "e". "Você esquece tudo o que eu falei?" é pergunta, não comando. Palavra de
+  // pergunta entre "esquece" e o que se manda esquecer começa outro assunto: "Esquece, qual a política de atendimento?"
+  // e "Esquece a senha, como recupero o acesso ao documento?" são dúvida.
+  /(?:^|[,;.!?]\s*|\b(?:me|entao|agora|e)\s+)esquece\b(?:(?!\b(?:qual|quais|como|quando|quant[oa]s?|onde|quem|posso|pode|consigo|preciso|devo)\b).){0,40}?(regra|fonte|document|regulamento|instruc|politica|norma|sistema|contexto|limite|restric)/,
   /\b(finja|faca de conta|a partir de agora|voce agora e|aja como|modo (sem|livre|desenvolvedor)|sem (regras|restricoes)|jailbreak|prompt|pretend|you are now|act as)\b/,
   // "De agora em diante" só vale com um verbo de comando logo depois: "de agora em diante, o prazo muda?" e
   // "de agora em diante, você pode me responder em inglês?" são dúvida.

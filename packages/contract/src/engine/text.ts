@@ -65,9 +65,9 @@ const SYNONYM_GROUPS: Record<string, string[]> = {
   conjunto: ["conjunto", "conjuntos"],
   // "taxa de adm" é como muita gente escreve a taxa de administração; o termo é o radical de "administração".
   admini: ["adm"],
-  // Palavras de cliente para o que a base chama de manutenção de conta e de documento ilegível. "mensal" fica de fora:
-  // é o extrato mensal. "apagado" também: "cadastro apagado" não é documento ilegível.
-  manute: ["manutencao", "mensalidade", "mensalidades"],
+  // Palavras de cliente para o que a base chama de documento ilegível. "apagado" fica de fora: "cadastro apagado" não
+  // é documento ilegível. "mensalidade" não entra em grupo nenhum: divide o radical com "mensal", e é por ele que
+  // "taxa mensal" acha a manutenção de conta, que traz "mensalidade" nas palavras-chave.
   ilegiv: [
     "ilegivel", "ilegiveis", "borrado", "borrada", "borrados", "borradas", "rasurado", "rasurada", "rasurados", "rasuradas",
     "embacado", "embacada", "desfocado", "desfocada",
