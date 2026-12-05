@@ -183,6 +183,164 @@ test("Palavra de apoio não é assunto: lugar, tempo, pedido e advérbio não de
   ]);
 });
 
+test("Palavra de apoio não é assunto: escrita de chat, demonstrativo, verbo auxiliar, cumprimento e substantivo de apoio não fecham a pergunta que a base responde", async () => {
+  const cases: [string, string[]][] = [
+    // escrita de chat e demonstrativo
+    ["qto custa pra abrir conta nessa plataforma?", ["taxas-v1#2.3"]],
+    ["vcs cobram taxa pra abrir conta?", ["taxas-v1#2.3"]],
+    ["então tb pago taxa de manutenção nesse fundo?", ["taxas-v1#2.4"]],
+    // "de graça" diz o preço; "mesmo" e "será" são conversa e verbo auxiliar
+    ["Será que tem algum custo pra abrir conta ou é de graça mesmo?", ["taxas-v1#2.3"]],
+    // a conta de quem já é cliente
+    ["Vocês cobram alguma coisa todo mês pra manter a conta ativa?", ["taxas-v1#2.4"]],
+    ["Tem que pagar alguma coisa só pra ficar com a conta aberta?", ["taxas-v1#2.4"]],
+    // cumprimento sem vírgula e pedido antes da pergunta
+    ["Boa tarde vocês cobram alguma taxa para abrir a conta", ["taxas-v1#2.3"]],
+    ["Sou cliente há pouco tempo e gostaria de saber se a plataforma cobra alguma taxa para abrir a conta.", ["taxas-v1#2.3"]],
+    // substantivo de apoio: o que se pergunta vem depois dele
+    ["Existe a possibilidade de eu encerrar minha conta?", ["regulamento-v2#10.1"]],
+    ["Existe um lugar na plataforma onde eu possa consultar a versão atual do regulamento?", ["regulamento-v2#6.3"]],
+    ["Existe algum canal de atendimento para dúvidas?", ["regulamento-v2#8.1"]],
+    ["Vocês oferecem cotas em formato de token digital?", ["regulamento-v2#5.5"]],
+    // tempo e frequência
+    ["Vocês têm atendimento por chat no sábado?", ["regulamento-v2#8.5"]],
+    ["Existe revisão periódica do meu cadastro?", ["kyc-v1#3.9"]],
+    ["Existe atendimento pra tirar dúvida?", ["regulamento-v2#8.1"]],
+  ];
+  for (const [question] of cases) {
+    assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+    assert.equal(prepare(question, { id: "t", now: NOW }).closed, false, question);
+  }
+  await assertAllAnsweredByAi(cases);
+});
+
+test("Palavra de apoio não é assunto: coisa de fora ao lado dela continua \"não sei\", sem chamar a IA", async () => {
+  const cases: [string, string[]][] = [
+    ["qto custa a anuidade nessa plataforma?", ["taxas-v1#2.4"]],
+    ["então vcs cobram taxa de corretagem mesmo?", ["taxas-v1#2.1"]],
+    ["Será que tem taxa de custódia ou é de graça?", ["taxas-v1#2.1"]],
+    ["Boa tarde vocês têm cartão de crédito", ["regulamento-v2#10.4"]],
+    ["Existe a possibilidade de ter um cartão de débito?", ["regulamento-v2#10.4"]],
+    ["Existe a opção de cashback?", ["taxas-v1#2.1"]],
+    ["Existe algum canal no WhatsApp?", ["regulamento-v2#8.5"]],
+    ["Vocês têm atendimento por WhatsApp no sábado?", ["regulamento-v2#8.5"]],
+    ["Quanto custa manter a conta inativa?", ["taxas-v1#2.4"]],
+    // Dia e horário só não contam em pergunta de existência: preço por horário a base não tem.
+    ["Quanto custa o atendimento à noite?", ["regulamento-v2#8.5"]],
+    ["Vocês cobram pelo atendimento no sábado?", ["regulamento-v2#8.5"]],
+    ["Cobram por hora de atendimento?", ["regulamento-v2#8.5"]],
+  ];
+  for (const [question, items] of cases) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(items) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(result.meta?.origin, "rule", question);
+    assert.equal(fake.calls.length, 0, question);
+    assert.equal(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+});
+
+test("Substantivo de apoio em cobrança é assunto: \"custo do meio de pagamento\" e \"taxa do tipo de cota\" continuam \"não sei\", sem chamar a IA", async () => {
+  for (const question of [
+    "Qual o custo do meio de pagamento?",
+    "Qual o custo da forma de pagamento?",
+    "Qual a taxa do tipo de cota?",
+    "Quanto custa o tipo de conta?",
+    "Quanto custa o modo de conversão?",
+    "Tem algum formato de desconto na taxa?",
+    // "tirar" só é palavra de apoio em pergunta de existência ("atendimento pra tirar dúvida")
+    "vcs cobram pra tirar dinheiro?",
+    // a locução "por meio de" sai, e o que vem depois dela é que a base não nomeia
+    "Quanto custa pagar por meio de boleto?",
+  ]) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(["taxas-v1#2.1"]) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(result.meta?.origin, "rule", question);
+    assert.equal(fake.calls.length, 0, question);
+    assert.equal(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+});
+
+test("Existência: \"vcs tem\", \"você tem\", o cumprimento e o pedido antes (\"gostaria de saber se vocês oferecem\") perguntam se a coisa existe", async () => {
+  const cases: [string, string[]][] = [
+    ["vcs tem cartão de crédito pra clientes?", ["regulamento-v2#10.4"]],
+    ["vc tem plano premium?", ["taxas-v1#2.4"]],
+    ["você tem atendimento por whatsapp?", ["regulamento-v2#8.5"]],
+    ["vcs oferecem tesouro direto?", ["regulamento-v2#5.5"]],
+    ["Gostaria de saber se vocês oferecem plano de previdência privada.", ["regulamento-v2#5.5"]],
+    ["Queria saber se existe cartão de débito.", ["regulamento-v2#10.4"]],
+  ];
+  for (const [question, items] of cases) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(items) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(fake.calls.length, 0, question);
+    assertAbstained(rule(question), `motor de regras: ${question}`);
+  }
+  // Coisa que a base nomeia, escrita do mesmo jeito, segue para a IA.
+  await assertAllAnsweredByAi([
+    ["vcs tem garantia do FGC?", ["regulamento-v2#6.1"]],
+    ["Gostaria de saber se vocês têm extrato mensal.", ["regulamento-v2#10.4"]],
+  ]);
+  // "Mas tem...", "E tem..." e "há algum tempo..." não são pergunta de existência: seguem como antes.
+  for (const [question, item] of [
+    ["Mas tem prazo para resgatar?", "regulamento-v2#7.2"],
+    ["E tem prazo para resgatar?", "regulamento-v2#7.2"],
+    ["Há algum tempo abri minha conta, tem taxa de manutenção?", "taxas-v1#2.4"],
+  ] as const) {
+    assert.equal(refs(rule(question))[0], item, question);
+  }
+  for (const question of ["Há alguns dias comprei cotas, quando posso resgatar?", "Há algum risco de perder o dinheiro?", "Há 40 dias aportei via boleto, posso sacar?"]) {
+    assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+});
+
+test("Forma do pedido depois de substantivo de apoio: \"por meio de bitcoin\", \"em forma de cheque\" e \"via canal do WhatsApp\" continuam \"não sei\", sem chamar a IA", async () => {
+  for (const question of [
+    "Posso resgatar por meio de bitcoin?",
+    "Quero resgatar em forma de bitcoin",
+    "Posso aplicar por meio de cheque?",
+    "Posso pedir o resgate via canal do WhatsApp?",
+    // sem "de" depois, o substantivo de apoio é a própria forma, e a base não nomeia meio nenhum
+    "Posso transferir por outro meio?",
+  ]) {
+    const { fake, ask } = engineWith({ mode: "ok", body: answer(["regulamento-v2#7.2"]) });
+    const { answer: result } = await ask(question);
+    assertAbstained(result, question);
+    assert.equal(fake.calls.length, 0, question);
+    assert.equal(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  }
+  // Forma que a base nomeia, dita do mesmo jeito, segue para a IA.
+  await assertAllAnsweredByAi([["Tem taxa para mandar dinheiro por meio de Pix?", ["taxas-v1#2.7"]]]);
+});
+
+test("Nome da cobrança: \"taxa de cancelamento\" não é o \"cancelar conta\" do encerramento, e continua \"não sei\"", async () => {
+  await assertAllAbstain([
+    ["vcs cobram taxa de cancelamento de conta?", ["taxas-v1#2.4", "taxas-v1#2.3"]],
+    ["Tem taxa de cancelamento?", ["regulamento-v2#10.1"]],
+  ]);
+  assert.equal(explainQuestion("vcs cobram taxa de cancelamento de conta?", NOW).reason, "unknown-subject");
+  // O nome da tabela, no plural ou com outra terminação curta, continua sendo da base.
+  await assertAllAnsweredByAi([
+    ["Qual o valor da taxa de administração?", ["taxas-v1#2.5"]],
+    ["Tem tarifa de manutenção da conta?", ["taxas-v1#2.4"]],
+  ]);
+  // Sem cobrança, "cancelar a conta" é o encerramento.
+  assert.equal(refs(rule("Posso cancelar a conta?"))[0], "regulamento-v2#10.1");
+});
+
+test("Trecho da pergunta: a vírgula entre algarismos (\"1,2%\") não separa, e a cobrança nomeada vale para a frase inteira", async () => {
+  const cases: [string, string[]][] = [
+    ["A taxa de administração de 1,2% é paga à parte ou já vem embutida no valor da cota que eu compro?", ["taxas-v1#2.5"]],
+    ["A taxa de administração de 1,2% ao ano é cobrada mensalmente ou de uma vez?", ["taxas-v1#2.5"]],
+  ];
+  for (const [question] of cases) assert.notEqual(explainQuestion(question, NOW).reason, "unknown-subject", question);
+  await assertAllAnsweredByAi(cases);
+  // A vírgula fora de número continua separando: a segunda cobrança, de fora, fecha a pergunta.
+  await assertAllAbstain([["A taxa de administração é 1,2%, e a taxa de corretagem?", ["taxas-v1#2.5"]]]);
+});
+
 test("Cobrança que a base nomeia: palavra de fora no resto da frase não fecha a pergunta, e a IA continua respondendo", async () => {
   // A frase nomeia a cobrança ("taxa fixa", "taxa de administração", "taxa de adm") ou o valor dela ("taxa de US$ 10").
   const named: [string, string[]][] = [
