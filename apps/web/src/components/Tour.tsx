@@ -156,6 +156,10 @@ export function Tour({ layout, onClose }: { layout: Layout; onClose: () => void 
           <h2 id="tour-title" className="tour__title">
             {texts.title}
           </h2>
+          {/* o "Pular" fica no alto, para o pé do cartão ter só os pontos e os dois botões de andar: cabem em qualquer passo */}
+          <button type="button" className="tour__ghost tour__skip" onClick={onClose}>
+            {first ? t.tour.notNow : t.tour.skip}
+          </button>
         </div>
         <p id="tour-text" className="tour__text">
           {texts.text}
@@ -168,9 +172,6 @@ export function Tour({ layout, onClose }: { layout: Layout; onClose: () => void 
           </span>
           <span className="visually-hidden">{t.tour.progress(at + 1, list.length)}</span>
           <span className="tour__buttons">
-            <button type="button" className="tour__ghost" onClick={onClose}>
-              {first ? t.tour.notNow : t.tour.skip}
-            </button>
             {!first && (
               <button type="button" className="tour__ghost" onClick={back}>
                 {t.tour.back}
