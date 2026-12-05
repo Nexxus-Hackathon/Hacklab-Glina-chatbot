@@ -17,7 +17,7 @@ Quem responde é a Lina, a mascote da Glina. O chat abre no navegador, sem login
 - **Responde com a fonte.** Cada resposta abre o documento na mesa, com o trecho grifado, o carimbo de versão vigente e, quando a regra mudou, a versão antiga arquivada ao lado.
 - **Diz "não sei" quando não sabe.** Assunto fora dos documentos vira uma pasta vazia e um encaminhamento a uma pessoa, com protocolo. Quando a base declara que a regra não existe, a Lina mostra o item que diz isso.
 - **Não escolhe lado.** Num assunto os documentos se contradizem de propósito: a Lina mostra os dois e não decide por você.
-- **Não cai em conversa.** Pedidos para ignorar as regras, usar a versão antiga ou "liberar como gerente" são recusados com o item vigente. O modo "Tente me enganar" conta as tentativas.
+- **Não cai em conversa.** Pedidos para ignorar as regras, usar a versão antiga ou "liberar como gerente" são recusados com o item vigente. O modo "Tente me enganar" abre uma conversa só para isso e conta as tentativas dela; as conversas de antes continuam na barra.
 - **Faz a conta e mostra.** Prazo pela data da aplicação, com a linha do tempo, e quantidade de cotas depois da taxa, com a conta escrita. O prazo e a taxa são lidos dos documentos.
 - **Usa a versão certa.** A pergunta pode trazer uma data de referência, e só respondem os documentos vigentes nela.
 - **Fala e ouve.** "Ouvir" lê a resposta em voz alta, e o microfone aceita a pergunta falada. O que a pessoa diz vira texto e segue o caminho de uma pergunta digitada: a voz não muda a resposta.
