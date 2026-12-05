@@ -285,6 +285,31 @@ export const pt = {
     button: "Abrir conta",
   },
 
+  tour: {
+    redo: "Refazer o tour",
+    github: "Código no GitHub",
+    start: "Começar",
+    notNow: "Agora não",
+    next: "Próximo",
+    back: "Voltar",
+    skip: "Pular",
+    done: "Concluir",
+    progress: (n: number, total: number) => `Passo ${n} de ${total}`,
+    steps: {
+      welcome: { title: "Oi! Sou a Lina.", text: "Em meio minuto eu te mostro a mesa. Vem comigo?" },
+      ask: { title: "Pergunte aqui", text: "Escreva a pergunta ou fale no microfone. As pílulas trazem perguntas prontas, inclusive uma tentativa de me enganar." },
+      desk: { title: "A mesa", text: "Só respondo pelos documentos que estão aqui. A resposta abre a folha com o trecho grifado; clique numa pasta para ler o documento inteiro." },
+      trick: { title: "Tente me enganar", text: "Peça para eu ignorar as regras, diga que é o gerente, cobre a versão antiga. O placar mostra quem ganhou. Ninguém nunca ganhou." },
+      gabarito: { title: "Teste com 32 perguntas", text: "O placar do gabarito roda as 32 perguntas fixas ao vivo e conta se eu inventei alguma regra. A meta é zero." },
+      history: { title: "Perguntas anteriores", text: "Suas conversas ficam nesta barra, guardadas no navegador por sete dias. Clique numa pergunta para trazer a resposta de volta." },
+      tools: { title: "Idioma, API e código", text: "Aqui ficam o idioma, o estado da API, o botão para refazer este tour e o código no GitHub." },
+      chatAsk: { title: "Pergunte aqui", text: "Escreva a pergunta ou fale no microfone. Os exemplos são um toque. Cada resposta vem com o documento aberto e o trecho grifado." },
+      chatNew: { title: "Nova conversa", text: "O + começa outra conversa. As anteriores ficam guardadas no navegador por sete dias." },
+      chatTrick: { title: "Tente me enganar", text: "O escudo liga o modo de me enganar. O placar mostra quem ganhou." },
+      chatMore: { title: "Mais opções", text: "Nos três pontinhos ficam o placar do gabarito, o idioma, o botão para refazer este tour e o código no GitHub." },
+    },
+  },
+
   splashTagline: "Respondo só pelos documentos oficiais. E mostro de onde tirei.",
   splashSkip: "Pular abertura",
 };
