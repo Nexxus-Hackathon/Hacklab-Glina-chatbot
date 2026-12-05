@@ -287,7 +287,7 @@ export function DeskView({
               {t.retry}
             </button>
           )}
-          <div ref={linaRef}>
+          <div ref={linaRef} className="lina-col__figure">
             <Lina
               ref={linaHandle}
               mesh={LINA_MESH}

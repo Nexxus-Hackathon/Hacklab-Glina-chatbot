@@ -5,17 +5,20 @@ import { ChatView } from "./components/ChatView";
 import { DeskView } from "./components/DeskView";
 import type { EmbedPage } from "./components/EmbedPanel";
 import { Splash } from "./components/Splash";
+import { Tour } from "./components/Tour";
 import { useConversation } from "./hooks/useConversation";
 import { useGabarito } from "./hooks/useGabarito";
+import { useTour } from "./hooks/useTour";
 import { useViewport } from "./hooks/useViewport";
 import { useSpeaker } from "./hooks/useVoice";
 import { splashMs } from "./lib/layout";
+import { loadTourSeen, tourAutoStart } from "./lib/tour";
 import { isWidgetMessage, pageParams, widgetMessage } from "./lib/widget";
 
 /**
  * A tela da Lina. A partir de 900 px de largura, a mesa; abaixo disso (celular e iframe), a conversa. As duas usam a
  * mesma conversa, o mesmo placar do gabarito e a mesma voz: virar o celular não perde nada. A abertura toca uma vez,
- * por cima, ao abrir a página. Aberta pelo widget (?widget=1), Esc e "Fechar" pedem à página de fora para fechar o chat.
+ * por cima, ao abrir a página, e na primeira visita o tour vem depois dela. Aberta pelo widget (?widget=1), Esc e "Fechar" pedem à página de fora para fechar o chat.
  */
 export function App() {
   const { layout, reducedMotion, embedded } = useViewport();
@@ -27,6 +30,9 @@ export function App() {
   const gabarito = useGabarito();
   const speaker = useSpeaker();
   const [inWidget] = useState(() => embedded && pageParams(window.location.search).widget);
+  // o tour da primeira visita abre quando a abertura acaba: só fora de um iframe e sem pergunta pronta no link
+  const [autoTour] = useState(() => tourAutoStart({ seen: loadTourSeen(), embedded, linkedQuestion: pageParams(window.location.search).question !== null }));
+  const tour = useTour({ autoStart: autoTour && !splash });
 
   // link com a pergunta pronta (?q=...): ela é feita uma vez, ao abrir a página
   const linked = useRef(false);
@@ -98,6 +104,7 @@ export function App() {
           <ChatView conv={conversation} documents={documents} embedded={embedded} gab={gabarito} speaker={speaker} embed={embed} hush={hush} onClose={inWidget ? closeWidget : undefined} />
         )}
       </div>
+      {tour.active && !splash && <Tour layout={layout} onClose={tour.close} />}
       {splash && <Splash duration={splashFor} documents={documents.data} onDone={hideSplash} />}
     </>
   );
