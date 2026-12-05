@@ -2,7 +2,7 @@
 
 **Tire dúvidas sobre regras, taxas e KYC, com o trecho exato da fonte em cada resposta.**
 
-Projeto do Time Nexxus para o Hacklab Glina 2026, desafio 7: Compliance que fala português.
+Projeto do Time Nexxus para o Hacklab Glina 2026, desafio 7: Compliance que fala português. Na tela, o chat é a **Lina**, a mascote da Glina: é esse o nome que aparece no site, na aba do navegador e neste documento. "Compliance Chat" é o nome do projeto.
 
 **[Abrir a demo](https://lina.nexxus.earth)** · [Como testar](#como-testar) · [O que o desafio pede](#o-que-o-desafio-pede--onde-está) · [Critérios do edital](#critérios-do-edital--onde-ver) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [Documentação](#documentação)
 
@@ -10,7 +10,7 @@ Projeto do Time Nexxus para o Hacklab Glina 2026, desafio 7: Compliance que fala
 
 Quem usa uma plataforma financeira esbarra em regulamento, tabela de taxas e política de verificação de identidade (KYC), escritos em linguagem difícil e que mudam de versão. O Compliance Chat responde em português simples e mostra, em cada resposta, o trecho literal do documento de onde ela saiu. Quando a resposta não está nos documentos, ou quando eles dizem coisas diferentes, ele diz que não sabe em vez de inventar ou escolher um lado.
 
-Quem responde é a Lina, a mascote da Glina. O chat abre no navegador, sem login nem cadastro.
+O chat abre no navegador, sem login nem cadastro.
 
 ## O que ele faz
 
