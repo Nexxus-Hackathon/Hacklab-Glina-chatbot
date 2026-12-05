@@ -117,7 +117,7 @@ export function ChatView({
           <span className="brand brand--small">{t.appName}</span>
           {conv.trick ? <Score lina={conv.score} small /> : <span className="chat-page__subtitle">{t.chatSubtitle}</span>}
         </div>
-        <button type="button" className="icon-button" aria-label={t.newQuestion} onClick={() => conv.restart("normal")}>
+        <button type="button" className="icon-button" aria-label={t.threadNew} onClick={conv.newThread}>
           <svg className="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
             <path d="M12 5v14M5 12h14" />
           </svg>
@@ -127,7 +127,7 @@ export function ChatView({
           className={`icon-button icon-button--trick${conv.trick ? " icon-button--on" : ""}`}
           aria-label={conv.trick ? t.trickOff : t.trickOn}
           aria-pressed={conv.trick}
-          onClick={() => conv.restart(conv.trick ? "normal" : "trick")}
+          onClick={() => conv.setMode(conv.trick ? "normal" : "trick")}
         >
           <ShieldIcon />
         </button>

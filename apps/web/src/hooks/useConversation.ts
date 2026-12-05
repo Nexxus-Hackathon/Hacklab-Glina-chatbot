@@ -3,9 +3,8 @@ import { useMutation } from "@tanstack/react-query";
 import type { Answer, AnswerKind, FeedbackValue } from "@app/contract";
 import { api } from "../api";
 import { rateLimitWait } from "../lib/limit";
-import { refusedCount } from "../lib/lina";
 import { handoffState, voteStep, withVote } from "../lib/support";
-import { freshPlace, placeOf } from "../lib/threads";
+import { freshPlace, modeOf, placeOf, refusedIn } from "../lib/threads";
 import { highestCounter, keepBase, loadVisit, saveVisit } from "../lib/visit";
 import type { VisitState } from "../lib/visit";
 import type { Place } from "../lib/threads";
@@ -22,6 +21,8 @@ export interface Turn {
   answer?: Answer;
   /** O erro foi o limite da API (429): a tela pede para esperar um pouco, em vez de dizer que algo quebrou. */
   limited?: boolean;
+  /** Feita no modo "Tente me enganar": a conversa dela abre nesse modo. */
+  trick?: boolean;
 }
 
 export type Mode = "normal" | "trick";
@@ -61,13 +62,14 @@ export const kindsOf = (turns: Turn[]): (AnswerKind | undefined)[] => turns.map(
  * Abrir uma resposta antiga abre a conversa dela, onde entra a pergunta seguinte, e "Nova conversa" começa outra.
  * Guarda também o joinha e o pedido de atendimento, que vão para a API. Uma pergunta por vez: enquanto a Lina
  * procura, um novo envio é ignorado. Tudo fica guardado no navegador (lib/visit.ts) e volta ao atualizar a página;
- * "Apagar conversas" (`clear`) e "Tente me enganar" (`restart`) apagam da tela e do navegador.
+ * "Apagar conversas" (`clear`) apaga da tela e do navegador. O modo ("Tente me enganar" ou normal) é o da conversa
+ * aberta: trocar de modo (`setMode`) começa uma conversa no outro modo e deixa as anteriores na lista.
  */
 export function useConversation() {
-  const [mode, setMode] = useState<Mode>("normal");
   // o que ficou da visita anterior, lido uma vez, antes dos estados que começam dele
   const [restored] = useState(restoreVisit);
   const [turns, setTurns] = useState<Turn[]>(() => restored?.turns ?? []);
+  const [mode, setModeState] = useState<Mode>(() => (restored ? modeOf(restored.turns, restored.place.thread) : "normal"));
   // a conversa aberta, onde entra a próxima pergunta, e a resposta que está na mesa
   const [place, setPlace] = useState<Place>(() => restored?.place ?? { thread: nextThread(), turn: null });
   const [feedback, setFeedback] = useState<Record<string, FeedbackValue>>(() => restored?.feedback ?? {});
@@ -109,12 +111,12 @@ export function useConversation() {
       const question = raw.trim();
       if (!question || pending) return false;
       const id = nextId();
-      setTurns((all) => [...all, { id, thread: place.thread, question, status: "pending" }]);
+      setTurns((all) => [...all, { id, thread: place.thread, question, status: "pending", ...(mode === "trick" ? { trick: true } : {}) }]);
       setPlace({ thread: place.thread, turn: id });
       run(question, id);
       return true;
     },
-    [pending, run, place.thread],
+    [pending, run, place.thread, mode],
   );
 
   /** Manda de novo uma pergunta que deu erro, no mesmo lugar da conversa. */
@@ -122,26 +124,32 @@ export function useConversation() {
     (id: string) => {
       const turn = turns.find((t) => t.id === id);
       if (!turn || pending) return;
-      setTurns((all) => all.map((t) => (t.id === id ? { id, thread: t.thread, question: t.question, status: "pending" } : t)));
+      setTurns((all) => all.map((t) => (t.id === id ? { id, thread: t.thread, question: t.question, status: "pending", ...(t.trick ? { trick: true } : {}) } : t)));
       setPlace({ thread: turn.thread, turn: id });
       run(turn.question, id);
     },
     [turns, pending, run],
   );
 
-  /** Recomeça no modo pedido: as conversas da visita saem todas. */
-  const restart = useCallback(
+  /** "Apagar conversas": as conversas da visita saem todas, da tela e do navegador; o modo continua o mesmo. */
+  const clear = useCallback(() => {
+    generation.current += 1;
+    ask.reset();
+    setTurns([]);
+    setPlace({ thread: nextThread(), turn: null });
+    votes.current = {};
+    setFeedback({});
+    setHandoffs({});
+  }, [ask]);
+
+  /** Entra ou sai do "Tente me enganar": começa uma conversa no outro modo, e as anteriores continuam na lista. */
+  const setMode = useCallback(
     (next: Mode) => {
-      generation.current += 1;
-      ask.reset();
-      setMode(next);
-      setTurns([]);
-      setPlace({ thread: nextThread(), turn: null });
-      votes.current = {};
-      setFeedback({});
-      setHandoffs({});
+      if (next === mode) return;
+      setModeState(next);
+      setPlace(freshPlace(turns, place.thread, nextThread));
     },
-    [ask],
+    [mode, turns, place.thread],
   );
 
   /** Um passo do joinha de uma resposta: atualiza a tela e manda para a API o voto da vez, se houver. */
@@ -189,17 +197,16 @@ export function useConversation() {
     [turns, handoffs, callHuman],
   );
 
-  /** "Apagar conversas": as conversas saem da tela e do navegador; o modo continua o mesmo. */
-  const clear = useCallback(() => restart(mode), [restart, mode]);
-
   /** O atendimento de uma resposta, já contando o encaminhamento que a API fez no "não sei". */
   const handoffOf = useCallback((id: string) => handoffState(handoffs[id], turns.find((turn) => turn.id === id)?.answer), [handoffs, turns]);
 
-  /** Traz uma resposta para a mesa e abre a conversa dela: a próxima pergunta entra nessa conversa. */
+  /** Traz uma resposta para a mesa e abre a conversa dela, no modo dela: a próxima pergunta entra nessa conversa. */
   const select = useCallback(
     (id: string) => {
       const to = placeOf(turns, id);
-      if (to) setPlace(to);
+      if (!to) return;
+      setPlace(to);
+      setModeState(modeOf(turns, to.thread));
     },
     [turns],
   );
@@ -216,11 +223,12 @@ export function useConversation() {
     thread: place.thread,
     pending,
     selected,
-    score: refusedCount(kindsOf(turns)),
+    // o placar do "Tente me enganar": só a conversa aberta
+    score: refusedIn(turns, place.thread),
     feedback,
     send,
     retry,
-    restart,
+    setMode,
     clear,
     select,
     newThread,

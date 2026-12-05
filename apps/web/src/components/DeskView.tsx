@@ -255,7 +255,7 @@ export function DeskView({
 
   // o botão aparece em dois lugares, um de cada vez (styles.css): no pé da coluna da Lina e, em janela baixa, no cabeçalho
   const trickToggle = (
-    <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.restart(conv.trick ? "normal" : "trick")}>
+    <button type="button" className={`trick-toggle${conv.trick ? " trick-toggle--on" : ""}`} aria-pressed={conv.trick} onClick={() => conv.setMode(conv.trick ? "normal" : "trick")}>
       <ShieldIcon />
       {conv.trick ? t.trickOff : t.trickOn}
     </button>
