@@ -67,10 +67,12 @@ function isAnswer(v: unknown): v is Answer {
 /** Uma pergunta guardada. A que estava em busca quando a página fechou volta como erro, com o "Tentar de novo". */
 function readTurn(v: unknown): Turn | null {
   if (!isObject(v) || !isString(v.id) || !isString(v.thread) || !isString(v.question)) return null;
-  if (v.status === "pending") return { id: v.id, thread: v.thread, question: v.question, status: "error" };
-  if (v.status === "error") return { id: v.id, thread: v.thread, question: v.question, status: "error", ...(v.limited === true ? { limited: true } : {}) };
+  // a pergunta feita no "Tente me enganar" volta marcada: é o que diz o modo da conversa dela
+  const base = { id: v.id, thread: v.thread, question: v.question, ...(v.trick === true ? { trick: true } : {}) };
+  if (v.status === "pending") return { ...base, status: "error" };
+  if (v.status === "error") return { ...base, status: "error", ...(v.limited === true ? { limited: true } : {}) };
   if (v.status !== "done" || !isAnswer(v.answer)) return null;
-  return { id: v.id, thread: v.thread, question: v.question, status: "done", answer: v.answer };
+  return { ...base, status: "done", answer: v.answer };
 }
 
 function readFeedback(v: unknown, ids: Set<string>): Record<string, FeedbackValue> | null {

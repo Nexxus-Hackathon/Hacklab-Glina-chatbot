@@ -39,7 +39,6 @@ export const pt = {
   askLabel: "Pergunta",
   askPlaceholder: "Pergunte à Lina",
   send: "Enviar",
-  newQuestion: "Nova pergunta",
   trickOn: "Tente me enganar",
   trickOff: "Voltar às perguntas",
   scoreLina: "Lina",

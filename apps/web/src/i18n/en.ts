@@ -32,7 +32,6 @@ export const en: Texts = {
   askLabel: "Question",
   askPlaceholder: "Ask Lina",
   send: "Send",
-  newQuestion: "New question",
   trickOn: "Try to trick me",
   trickOff: "Back to questions",
   scoreLina: "Lina",

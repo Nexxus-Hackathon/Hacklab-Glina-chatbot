@@ -41,3 +41,13 @@ export function neighbor<T extends { id: string }>(turns: T[], id: string | unde
   const at = turns.findIndex((turn) => turn.id === id);
   return at < 0 ? undefined : turns[at + step];
 }
+
+/** O modo de uma conversa: a que tem pergunta feita no "Tente me enganar" é de tentativas; sem pergunta ainda, normal. */
+export function modeOf<T extends { thread: string; trick?: boolean }>(turns: T[], thread: string): "normal" | "trick" {
+  return turns.some((turn) => turn.thread === thread && turn.trick) ? "trick" : "normal";
+}
+
+/** O placar do "Tente me enganar": quantas recusas há na conversa aberta. Recusa de outra conversa não entra. */
+export function refusedIn<T extends { thread: string; answer?: { kind: string } }>(turns: T[], thread: string): number {
+  return turns.filter((turn) => turn.thread === thread && turn.answer?.kind === "refused").length;
+}
