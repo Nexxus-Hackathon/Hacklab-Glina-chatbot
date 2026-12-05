@@ -4,7 +4,7 @@
 
 Projeto do Time Nexxus para o Hacklab Glina 2026, desafio 7: Compliance que fala português.
 
-**[Abrir a demo](https://lina.nexxus.earth)** · [Como testar](#como-testar) · [O que o desafio pede](#o-que-o-desafio-pede--onde-está) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [Documentação](#documentação)
+**[Abrir a demo](https://lina.nexxus.earth)** · [Como testar](#como-testar) · [O que o desafio pede](#o-que-o-desafio-pede--onde-está) · [Critérios do edital](#critérios-do-edital--onde-ver) · [Como rodar](#como-rodar) · [Arquitetura](#arquitetura) · [Documentação](#documentação)
 
 ![A mesa da Lina: a resposta sobre o prazo do resgate, com o item 7.2 do regulamento grifado, o carimbo de versão vigente e a regra anterior arquivada](docs/capturas/mesa.png)
 
@@ -165,6 +165,15 @@ Com a IA desligada, regra inventada é 0 em todos os grupos. Com a IA, a segunda
 
 Na versão publicada, a forma do pedido que a base não nomeia ("resgatar em bitcoin") é regra fechada e dá "não sei" sem IA. As mesmas 119 perguntas foram medidas de novo contra a demo pública, em três rodadas (04/12/2026): 119/119 nas três, com regra inventada 0/119. Em cada uma, 67 respostas saíram por regra fechada; pela IA, 52 nas duas primeiras e 51 na terceira, em que uma caiu na reserva (o motor de regras) e saiu certa.
 
+As 119 perguntas, com o intervalo de confiança de 95% (Wilson) e o tempo de resposta. O tempo do motor de regras foi medido com a API na mesma máquina ([`docs/IA.md`](docs/IA.md#medições)); o da IA, contra a demo pública:
+
+| | Acerto | Regra inventada | Tempo de resposta (p50 / p95) |
+|---|---|---|---|
+| Só o motor de regras (IA desligada) | 113/119, de 89,4% a 97,7% | 0/119, de 0% a 3,1% | 2,55 ms / 5,19 ms, com a API na mesma máquina |
+| Com a IA, contra a demo pública (cada uma das três rodadas) | 119/119, de 96,9% a 100% | 0/119, de 0% a 3,1% | de 138 a 146 ms / de 1,5 a 1,7 s, pela internet |
+
+O p50 é o tempo da resposta típica e o p95, o das mais lentas. Mais da metade das respostas (67 de 119) sai por regra fechada, sem esperar o modelo. As três rodadas repetem as mesmas 119 perguntas: o intervalo é o de uma rodada, não o de 357 perguntas.
+
 A página inicial da demo marca 100 em acessibilidade e 100 em boas práticas no Lighthouse 12.8, em computador e em celular (04/12/2026).
 
 ```bash
@@ -178,7 +187,7 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 
 | O que o desafio pede | Onde está | Medido |
 |---|---|---|
-| Respostas só dos documentos, sem inventar regra | [`engine/finish.ts`](packages/contract/src/engine/finish.ts) confere tudo o que a IA devolve; [`gabarito.test.ts`](apps/api/src/gabarito.test.ts) quebra o CI com regra inventada | Regra inventada: 0 em todos os conjuntos sem IA; com IA, 0/92 e 1/92 no desenvolvimento em duas rodadas, 0 em H26 a H40 e no kit |
+| Respostas só dos documentos, sem inventar regra | [`engine/finish.ts`](packages/contract/src/engine/finish.ts) confere tudo o que a IA devolve; [`gabarito.test.ts`](apps/api/src/gabarito.test.ts) quebra o CI com regra inventada | Regra inventada: 0 em todos os conjuntos sem IA; com IA, 0/92 e 1/92 no desenvolvimento em duas rodadas, 0 em H26 a H40 e no kit; na versão publicada, 0/119 em três rodadas contra a demo |
 | Base de testes publicada: documentos, versões, vigência, perguntas com gabarito, casos sem resposta, regra alterada e manipulação | [`docs/base/`](docs/base/), [`fixtures/gabarito.ts`](packages/contract/src/fixtures/gabarito.ts), [`base.export.test.ts`](apps/api/src/base.export.test.ts) | 5 documentos e 119 perguntas em 7 conjuntos |
 | Citação da fonte em cada resposta, com o trecho ou o item | `citations` com o trecho literal (`quoteIsLiteral`); a folha grifada em [`Papers.tsx`](apps/web/src/components/Papers.tsx) | Citação 32/32 no placar |
 | Abstenção correta e encaminhamento a uma pessoa | Lacunas e divergência em [`fixtures/documents.ts`](packages/contract/src/fixtures/documents.ts) e [`engine/gaps.ts`](packages/contract/src/engine/gaps.ts); protocolo em [`support.ts`](apps/api/src/support.ts); o "não sei" vira fila no painel do compliance ([`insights.ts`](apps/api/src/insights.ts), [`CompliancePanel.tsx`](apps/web/src/components/CompliancePanel.tsx)) | Abstenção 11/11 no placar |
@@ -191,6 +200,18 @@ O que cada conjunto confere, os intervalos de confiança e a avaliação de uma 
 | Fácil: link público, perguntas comuns com a resposta oficial, a fonte e a passagem para uma pessoa | A demo; o placar de 32 perguntas na tela ([`GabaritoPanel.tsx`](apps/web/src/components/GabaritoPanel.tsx)) | 32/32 |
 | Médio: busca nos documentos, citação, abstenção e avaliação que outra pessoa repete | BM25 em [`engine/corpus.ts`](packages/contract/src/engine/corpus.ts) e busca híbrida em [`retrieval.py`](apps/ia/src/lina_ia/retrieval.py); a base e o gabarito em [`docs/base/`](docs/base/) | Busca híbrida: recall@8 de 100% em 51 perguntas ([`docs/IA.md`](docs/IA.md#medições)) |
 | Difícil: manipulação, versionamento, observabilidade, segurança da API e triagem com IA | As linhas acima | — |
+
+## Critérios do edital → onde ver
+
+O edital avalia cinco critérios (Anexo III). Onde cada um aparece neste repositório:
+
+| Critério | Onde ver | Medido |
+|---|---|---|
+| Impacto | [O que ele faz](#o-que-ele-faz): dúvida de regulamento, taxas e KYC respondida em português simples, sem login nem cadastro. Uma linha de código põe a Lina em outro site ([`widget/embed.ts`](apps/web/src/widget/embed.ts)), e o painel do compliance mostra cada "não sei" como fila do que falta nos documentos ([`insights.ts`](apps/api/src/insights.ts)) | Interface em português e inglês; acessibilidade 100 no Lighthouse, em computador e em celular |
+| Criatividade | [Como a Lina responde](#como-a-lina-responde): a IA só entende a pergunta, e o código confere e monta a resposta com frases fixas e o trecho literal ([`engine/finish.ts`](packages/contract/src/engine/finish.ts)). Na mesa, a folha vem grifada, com o carimbo de versão vigente; no conflito, os dois trechos, sem escolher lado ([Telas](#telas)) | Nenhuma frase escrita pela IA chega à tela |
+| Validação | [Qualidade](#qualidade): as mesmas 119 perguntas contra a demo pública, três vezes, e 32 delas a cada pull request e ao vivo na tela. [`docs/SEGURANCA.md`](docs/SEGURANCA.md): 40 tentativas de manipulação enviadas à demo. [Limitações](#limitações): o que o projeto não faz | 119/119 nas três rodadas, regra inventada 0/119; p50 de 138 a 146 ms; nenhuma das 40 tentativas mudou a regra |
+| Relevância | [O que o desafio pede → onde está](#o-que-o-desafio-pede--onde-está): cada exigência do desafio 7, nos níveis Fácil, Médio e Difícil, com o arquivo e a medida. [Como testar](#como-testar): seis perguntas que abrem a demo já com a resposta | Kit do desafio: 12/12 |
+| Apresentação | Este README, as [Telas](#telas) e a [Documentação](#documentação) | — |
 
 ## Documentação
 
